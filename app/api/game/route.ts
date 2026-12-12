@@ -51,11 +51,11 @@ export async function POST(request: NextRequest) {
   const error = validateLineup(lineup, body.mode, challenge.day);
   if (error) return respond({error}, 400, browser, request);
 
-  if (body.mode !== "daily") return respond({result: simulateTournament(lineup)}, 200, browser, request);
+  if (body.mode !== "daily") return respond({result: simulateTournament(lineup, randomUUID())}, 200, browser, request);
 
   const existing = findRun(challenge.day, browser.id);
   if (existing) return respond({result: existing}, 200, browser, request);
-  const result = simulateTournament(lineup);
+  const result = simulateTournament(lineup, challenge.day);
   return respond({result: saveRun(challenge.day, browser.id, result)}, 200, browser, request);
 }
 

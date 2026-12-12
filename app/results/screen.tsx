@@ -4,8 +4,9 @@ import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {useCallback, useEffect, useMemo, useState} from "react";
 import {BarChart3, ChevronDown, CircleDot, Copy, Flag, Play, RotateCcw, Trophy} from "lucide-react";
-import {playersById, type Mode} from "../../lib/draft";
-import {leagueMatches, playerScale, qualifyingWins, teamScale} from "../../lib/rules";
+import {playersById, preferredRatedPlayer, roleNames, roles, type Mode} from "../../lib/draft";
+import {seasonRatingDetails} from "../../lib/ratings";
+import {eliteOpponentStrength, leagueMatches, qualifyingWins, teamScale} from "../../lib/rules";
 import type {Innings, Match, RunResult} from "../../lib/simulation";
 import {clearDraft} from "../draft-session";
 import {Pitch} from "../pitch";
@@ -56,17 +57,23 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
     const player = playersById.get(id);
     return player ? [player] : [];
   });
-  const mvp = useMemo(() => {
-    if (result.playerRatings) {
-      const leader = [...result.playerRatings].sort((a, b) => (b.rating?.overall ?? 0) - (a.rating?.overall ?? 0))[0];
-      return leader?.rating ? {name: leader.name, value: `${leader.rating.overall}/${playerScale}`} : undefined;
+  const roleLeaders = useMemo(() => {
+    const seasonRatings = result.playerRatings;
+    if (seasonRatings) {
+      return roles.flatMap((role) => {
+        const candidates = seasonRatings.filter((player) => player.rating?.role === role);
+        const leader = preferredRatedPlayer(candidates, (player) => player.rating?.overall);
+        return leader?.rating ? [{
+          label: `Top ${roleNames[role].toLowerCase()}`, name: leader.name, value: String(leader.rating.overall),
+        }] : [];
+      });
     }
     const leaders = result.matches[0].stats.map((stat) => ({
       name: stat.name,
       points: result.matches.reduce((sum, match) => sum + (match.stats.find((p) => p.id === stat.id)?.points?.total ?? 0), 0),
     }));
     const leader = leaders.sort((a, b) => b.points - a.points)[0];
-    return leader ? {name: leader.name, value: `${leader.points.toFixed(1)} pts`} : undefined;
+    return leader ? [{label: "Top performer", name: leader.name, value: `${leader.points.toFixed(1)} pts`}] : [];
   }, [result]);
 
   useEffect(() => {
@@ -100,10 +107,10 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
       await navigator.clipboard.writeText([
         `100xCricket · ${result.name}`, `${result.stage} · ${result.wins}/${result.matches.length} wins`,
         result.teamRating === undefined ? `${result.averagePoints?.toFixed(1) ?? "–"} avg pts` : `Team rating ${result.teamRating.toFixed(1)}/${teamScale}`,
-        ...result.matches.map((match) => `${match.stage} vs ${match.opponent}: ${match.ours.runs}/${match.ours.wickets} – ${match.theirs.runs}/${match.theirs.wickets} (${match.result})`),
+        ...result.matches.map((match) => `${match.stage} vs ${match.opponent}${match.opponentStrength === undefined ? "" : ` (${match.opponentStrength}/${teamScale} strength)`}: ${match.ours.runs}/${match.ours.wickets} – ${match.theirs.runs}/${match.theirs.wickets} (${match.result})`),
         "Playing XI", ...xi.map((p, i) => {
           const score = result.playerRatings?.find((entry) => entry.id === p.id)?.rating;
-          return `${i + 1}. ${p.name} · ${p.club} ${p.year}${p.id === result.lineup.captain ? " (C)" : ""}${score ? ` · ${score.overall}/${playerScale}` : ""}`;
+          return `${i + 1}. ${p.name} · ${p.club} ${p.year} · ${roleNames[p.role]}${p.id === result.lineup.captain ? " (C)" : ""}${score ? ` · ${score.overall}` : ""}`;
         }),
       ].join("\n"));
       setCopyState("Result copied");
@@ -114,7 +121,7 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
 
   return <div className="tournament">
     <div className="draft-masthead">
-      <div><p className="eyebrow"><Trophy size={16} /> ROAD TO THE FINAL</p><h1>Tournament run</h1>
+      <div><h1>Tournament scorecard</h1>
         <p>{result.name} · {captain}, captain</p></div>
       <Link className="outline" href={draftRoute[mode]}>Draft room</Link>
     </div>
@@ -143,7 +150,7 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
       {result.matches.slice(0, revealed).map((match, index) => <section key={index} className="panel revealed-match">
         <button className="match-result-row" aria-expanded={selected === index} onClick={() => setSelected(selected === index ? -1 : index)}>
           <span className="match-stage">{fixtureLabel(match, index)}</span>
-          <strong>{match.opponent}</strong>
+          <span className="match-opponent"><strong>{match.opponent}</strong><OpponentStrength match={match} /></span>
           <span className="match-score">{match.ours.runs}/{match.ours.wickets} <small>vs</small> {match.theirs.runs}/{match.theirs.wickets}</span>
           <span className={`outcome ${match.result.toLowerCase()}`}>{match.result}</span><ChevronDown size={17} />
         </button>
@@ -166,7 +173,9 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
     </section>}
     {finished && <section className="result-hero finish-card">
       <div><p className="hero-label"><Trophy size={17} /> FINAL RESULT</p><h2>{result.stage}</h2><p>{result.name}</p>
-        {mvp && <p>Top performer <strong>{mvp.name}</strong> · {mvp.value}</p>}
+        {roleLeaders.length > 0 && <ul className="result-role-leaders" aria-label={result.playerRatings ? "Top-rated players by role" : "Top performer"}>
+          {roleLeaders.map(({label, name, value}) => <li key={label}><span>{label}</span><strong>{name}</strong><b>{value}</b></li>)}
+        </ul>}
         <div className="result-actions">
           <button className="primary" onClick={() => setShowLineup(!showLineup)} aria-expanded={showLineup}><BarChart3 size={17} /> Team card</button>
           <button className="outline" onClick={replay}><RotateCcw size={16} /> Replay</button>
@@ -191,7 +200,7 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
           const rating = entry?.rating;
           return <li key={p.id}><strong>{p.name}</strong> <span>{p.club} {p.year} · {p.role}</span>
             {p.id === result.lineup.captain && <b className="captain-tag">C</b>}{p.id === result.lineup.keeper && <b className="captain-tag">WK</b>}
-            {rating && <b className="season-rating" title={`Performance ${rating.performance} · Impact ${rating.impact} · Importance ${rating.importance} · ${entry.gamesRated} rated matches`}>{rating.overall}/{playerScale}</b>}</li>;
+            {rating && <b className="season-rating" title={seasonRatingDetails(rating)}>{rating.overall}</b>}</li>;
         })}</ol>
       </div>
     </section>}
@@ -232,7 +241,7 @@ function LiveMatch({match, stage, team, tempo, onComplete}: {
 
   const frame = frames[step];
   return <section className="panel live-match" aria-label="Match in progress">
-    <div className="live-match-heading"><span>{stage} · vs {match.opponent}</span><button className="quiet" onClick={onComplete}>Skip to score</button></div>
+    <div className="live-match-heading"><span>{stage} · vs {match.opponent} <OpponentStrength match={match} /></span><button className="quiet" onClick={onComplete}>Skip to score</button></div>
     <div className="live-score"><strong>{frame?.score ?? "–"}</strong>
       <div><b>{frame?.name}</b><span>{frame?.overs} overs</span></div></div>
     <p>{frame?.event ?? "Following the innings…"}</p>
@@ -240,14 +249,25 @@ function LiveMatch({match, stage, team, tempo, onComplete}: {
   </section>;
 }
 
+function OpponentStrength({match}: {match: Match}) {
+  if (match.opponentStrength === undefined) return null;
+  const elite = match.stage !== "League stage" && match.opponentStrength >= eliteOpponentStrength;
+  return <small className={`opponent-strength${elite ? " elite-opponent" : ""}`}>
+    {elite ? "Elite" : "Strength"} {match.opponentStrength}/{teamScale}
+  </small>;
+}
+
 function Scorecard({result, match}: {result: RunResult; match: Match}) {
   const innings = [{name: result.name, data: match.ours}, {name: match.opponent, data: match.theirs}];
   const rated = match.teamRating !== undefined;
+  const margin = match.result === "Tied" ? "Match tied"
+    : match.margin === "Super Over" ? `${match.result} in the Super Over`
+      : match.margin === "Higher league seed" ? `${match.result} on league seeding` : `${match.result} by ${match.margin}`;
   if (match.battingFirst === "theirs") innings.reverse();
   return <div className="revealed-body">
     <div className="score-strip">
       <div><span>{result.name}</span><strong>{match.ours.runs}/{match.ours.wickets}</strong><small>{overs(match.ours.balls)} overs</small></div>
-      <span className="versus">{match.margin}</span>
+      <span className="versus">{margin}</span>
       <div><span>{match.opponent}</span><strong>{match.theirs.runs}/{match.theirs.wickets}</strong><small>{overs(match.theirs.balls)} overs</small></div>
     </div>
     {innings.some(({data}) => data.highlights?.length) && <div className="innings-highlights">
@@ -256,18 +276,19 @@ function Scorecard({result, match}: {result: RunResult; match: Match}) {
     <div className="table-scroll">
       <table className={`performance-table${rated ? " rated-scorecard" : ""}`}>
         <thead><tr><th>Player</th><th>Batting</th><th>Bowling</th>
-          {rated ? <><th>Fielding</th><th title="Execution for the player's opportunities">Performance</th>
-            <th title="Value of runs, wickets and fielding">Impact</th><th title="Workload and pressure contributions">Importance</th><th>Rating /{playerScale}</th></>
+          {rated ? <><th>Fielding</th><th title="Execution in the player's historical IPL season">Season performance</th>
+            <th title="Runs added or saved, wickets and fielding in the player's historical IPL season">Season impact</th><th>Rating</th></>
             : <><th>Field pts</th><th>Points</th></>}</tr></thead>
-        <tbody>{match.stats.map((stat) => <tr key={stat.id}><th>{stat.name} {stat.id === result.lineup.captain && <span className="captain-tag">C</span>}</th>
+        <tbody>{match.stats.map((stat) => <tr key={stat.id}><th>{stat.name} {stat.id === result.lineup.captain && <span className="captain-tag">C</span>}
+          {stat.rating && <span className="scorecard-role">{roleNames[stat.rating.role]}</span>}</th>
           <td>{stat.faced || stat.out ? `${stat.runs}${stat.out ? "" : "*"} (${stat.faced})` : "–"}</td>
           <td>{stat.balls ? `${stat.wickets}/${stat.conceded} (${overs(stat.balls)})` : "–"}</td>
           {rated ? <><td>{stat.catches || stat.stumpings || stat.runOuts
             ? [stat.catches && `${stat.catches} ct`, stat.stumpings && `${stat.stumpings} st`, stat.runOuts && `${stat.runOuts} ro`].filter(Boolean).join(" · ") : "–"}</td>
             <td>{stat.rating?.performance ?? "–"}</td><td>{stat.rating?.impact ?? "–"}</td>
-            <td>{stat.rating?.importance ?? "–"}</td><td className="rating-cell">{stat.rating?.overall ?? "–"}</td></>
+            <td className="rating-cell" title={stat.rating ? seasonRatingDetails(stat.rating) : undefined}>{stat.rating?.overall ?? "–"}</td></>
             : <><td>{stat.points?.field || "–"}</td><td>{stat.points?.total ?? "–"}</td></>}</tr>)}
-        </tbody><tfoot><tr><th colSpan={rated ? 7 : 4}>{rated ? "Team match rating" : "Team performance points"}</th>
+        </tbody><tfoot><tr><th colSpan={rated ? 6 : 4}>{rated ? "Team match rating" : "Team performance points"}</th>
           <td>{rated ? `${match.teamRating?.toFixed(1)}/${teamScale}` : match.points}</td></tr></tfoot>
       </table>
     </div>

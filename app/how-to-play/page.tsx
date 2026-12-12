@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {Dices} from "lucide-react";
-import {leagueMatches, playerScale, qualifyingWins, teamScale} from "../../lib/rules";
+import {impactWeight, performanceWeight} from "../../lib/ratings";
+import {eliteOpponentStrength, leagueMatches, qualifyingWins, teamScale} from "../../lib/rules";
 
 export default function HowToPlayPage() {
   return <main className="shell content-page">
@@ -8,13 +9,15 @@ export default function HowToPlayPage() {
     <div className="panel rules-grid">
       <section><h2>Roll and draft</h2><p>Each roll reveals one IPL franchise from a specific season. Pick one player from that roster, then roll again. You get three re-rolls. In Free Draft, browse any available roster.</p></section>
       <section><h2>Set your XI</h2><p>Spend up to 100 credits on 11 distinct players. Include a wicketkeeper and five bowling options, with at most four overseas players. Set your batting order and choose a captain.</p></section>
-      <section><h2>Play the tournament</h2><p>Play {leagueMatches} league matches against seven opponents. Win at least {qualifyingWins} to enter the semifinal alongside the three highest-ranked opponents. Win the semifinal to reach the final.</p></section>
-      <section><h2>Rank your team</h2><p>League standings sort by wins and net run rate. The Daily and All-Time leaderboards sort by total wins, including knockouts, then team rating. Daily entries close at midnight IST.</p></section>
-      <section className="rules-points"><h2>Player ratings out of {playerScale}</h2>
-        <ul><li><strong>Performance (50%)</strong> measures batting, bowling, and fielding execution for the player’s opportunities and conditions.</li>
-          <li><strong>Impact (35%)</strong> measures runs added or saved and the value of wickets and fielding. Taking a set batter’s wicket is worth more than dismissing the tail.</li>
-          <li><strong>Importance (15%)</strong> reflects workload and contributions under pressure, including close chases.</li></ul>
-        <p>Draft cards use historical season data. The team’s match rating out of {teamScale} combines player contributions (75%) with the result and run-rate margin (25%). The captain’s rating carries 1.5× weight within the player contribution. Runs and wickets decide matches.</p>
+      <section><h2>Play the tournament</h2><p>Play {leagueMatches} randomly drawn historical IPL opponents. Win at least {qualifyingWins} to reach the semifinal. Both knockout opponents have a historical strength of at least {eliteOpponentStrength}/{teamScale} and play with a tougher match setting.</p></section>
+      <section><h2>Rank your team</h2><p>League standings sort by wins and net run rate. The Daily Draft gives everyone the same opponents for that day. Daily and All-Time rankings sort by total wins, including knockouts, then team rating.</p></section>
+      <section className="rules-points"><h2>Player ratings</h2>
+        <p>Each role uses {performanceWeight * 100}% season performance and {impactWeight * 100}% season impact.</p>
+        <ul><li><strong>Batters</strong> earn their rating through runs and scoring rate relative to the season and innings phase.</li>
+          <li><strong>Bowlers</strong> earn their rating through wickets and runs saved relative to the season and innings phase.</li>
+          <li><strong>All-rounders</strong> get equal weight for batting and bowling.</li>
+          <li><strong>Wicketkeepers</strong> get 75% from batting and 25% from catches and stumpings.</li></ul>
+        <p>A player’s rating is the same in the draft, archive, and results. The team’s match rating out of {teamScale} combines the XI’s season ratings (75%) with the match result and run-rate margin (25%). The captain’s rating carries 1.5× weight in the XI average.</p>
       </section>
     </div>
     <Link className="primary" href="/play"><Dices size={18} /> Play solo</Link>

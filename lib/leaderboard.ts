@@ -2,9 +2,10 @@ import {mkdirSync} from "node:fs";
 import {dirname, resolve} from "node:path";
 import {DatabaseSync} from "node:sqlite";
 import {leagueVersion} from "./rules";
-import type {RatedRun, RunResult} from "./simulation";
+import {scoreTournament, type RatedRun, type RunResult} from "./simulation";
 
 let database: DatabaseSync | undefined;
+const ratingRevision = 2;
 
 function store() {
   if (database) return database;
@@ -40,8 +41,34 @@ function store() {
     CREATE INDEX IF NOT EXISTS league_wins_rank
       ON league_entries (version, wins DESC, team_rating DESC, day);
   `);
+  updateLeaderboardRatings(connection);
   database = connection;
   return connection;
+}
+
+function updateLeaderboardRatings(connection: DatabaseSync) {
+  const revision = () => Number(connection.prepare("PRAGMA user_version").get()?.user_version);
+  if (revision() >= ratingRevision) return;
+  connection.exec("BEGIN IMMEDIATE");
+  try {
+    if (revision() < ratingRevision) {
+      // Update the ranking cache while retaining the original scorecard payload.
+      const runs = connection.prepare("SELECT rowid FROM league_entries WHERE version = ?").all(leagueVersion);
+      const read = connection.prepare("SELECT result FROM league_entries WHERE rowid = ?");
+      const update = connection.prepare("UPDATE league_entries SET team_rating = ? WHERE rowid = ?");
+      for (const {rowid} of runs) {
+        const result = JSON.parse(read.get(rowid)?.result as string) as RatedRun;
+        const {teamRating} = scoreTournament(result.lineup, result.matches);
+        update.run(teamRating, rowid);
+      }
+      connection.exec(`PRAGMA user_version = ${ratingRevision}`);
+    }
+    connection.exec("COMMIT");
+  } catch (error) {
+    connection.exec("ROLLBACK");
+    connection.close();
+    throw error;
+  }
 }
 
 export type RankingView = "daily" | "all" | "previous";
@@ -63,7 +90,9 @@ export function findRun(day: string, browser: string) {
   const record = store().prepare(
     "SELECT result FROM league_entries WHERE version = ? AND day = ? AND browser = ?",
   ).get(leagueVersion, day, browser);
-  return record ? JSON.parse(record.result as string) as RatedRun : null;
+  if (!record) return null;
+  const result = JSON.parse(record.result as string) as RatedRun;
+  return {...result, ...scoreTournament(result.lineup, result.matches)};
 }
 
 export function saveRun(day: string, browser: string, result: RatedRun) {

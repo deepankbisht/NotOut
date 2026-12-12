@@ -13,8 +13,8 @@ import {
   type Lineup, type Mode, type Player, type Role,
 } from "../lib/draft";
 import type {RunResult} from "../lib/simulation";
-import {playerRatings} from "../lib/ratings";
-import {leagueMatches, playerScale, qualifyingWins} from "../lib/rules";
+import {playerRatings, seasonRatingDetails} from "../lib/ratings";
+import {leagueMatches, qualifyingWins} from "../lib/rules";
 import {readDraft, rememberDraft, type DraftState} from "./draft-session";
 import {rememberRun} from "./results/run-storage";
 import {Pitch} from "./pitch";
@@ -346,8 +346,8 @@ function PlayerCard({player, added, selected, unavailable, onSelect}: {
   return <article className={`player-card role-${player.role.toLowerCase()} ${selected || added ? "picked" : ""}`}
     style={{"--club": clubColors[player.club]} as CSSProperties}>
     <div className="player-top"><span className="player-monogram" aria-hidden>{initials(player.name)}</span>
-      <span className="card-rating" title={`Season rating · Performance ${rating.performance} · Impact ${rating.impact} · Importance ${rating.importance}`}
-        aria-label={`Season rating ${rating.overall} out of ${playerScale}`}><strong>{rating.overall}</strong><small>/{playerScale}</small></span>
+      <span className="card-rating" title={seasonRatingDetails(rating)}
+        aria-label={`Season rating ${rating.overall}`}><strong>{rating.overall}</strong></span>
       <span className="player-price" title={`${player.cost} credits`}><Zap size={13} /> {player.cost}</span></div>
     <h3 title={player.name}>{player.name}</h3>
     <div className="player-meta"><span className="role-badge">{roleNames[player.role]}</span>
