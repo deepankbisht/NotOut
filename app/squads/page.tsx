@@ -1,21 +1,25 @@
 import Link from "next/link";
-import type {CSSProperties} from "react";
-import {clubColors, squads} from "../../lib/draft";
+import {redirect} from "next/navigation";
+import {ChevronRight} from "lucide-react";
+import {archiveByYear, archiveMatchCount, archiveSeasons, archiveTeams} from "../../lib/ipl-history";
 
-export default async function SquadsPage({searchParams}: {searchParams: Promise<{season?: string}>}) {
+export default async function ArchivePage({searchParams}: {searchParams: Promise<{season?: string}>}) {
   const {season} = await searchParams;
-  const seasons = [...new Set(squads.map((squad) => squad.year))].sort((a, b) => b - a);
-  const wanted = seasons.includes(Number(season)) ? Number(season) : null;
+  if (season && archiveByYear.has(season)) redirect(`/seasons/${season}`);
+
   return <main className="shell content-page">
-    <header className="section-heading"><div><h1>IPL squad archive</h1><p>Browse historical franchise rosters and their season stats.</p></div></header>
-    <nav className="archive-filter segments" aria-label="Filter by season">
-      <Link href="/squads" aria-current={wanted === null ? "page" : undefined}>All seasons</Link>
-      {seasons.map((year) => <Link key={year} href={`/squads?season=${year}`} aria-current={year === wanted ? "page" : undefined}>{year}</Link>)}
-    </nav>
-    <div className="squad-tiles">{squads.filter((squad) => wanted === null || squad.year === wanted).map((squad) =>
-      <Link key={squad.id} href={`/squads/${squad.id}`} className="squad-tile" style={{"--club": clubColors[squad.short]} as CSSProperties}>
-        <span className="tile-code">{squad.short}</span><div><strong>{squad.club}</strong><span>{squad.year} · {squad.players.length} players</span></div>
-      </Link>
-    )}</div>
+    <header className="section-heading">
+      <div><p className="eyebrow">2008–2026</p><h1>IPL archive</h1>
+        <p>{archiveSeasons.length} seasons · {archiveMatchCount.toLocaleString("en-IN")} recorded matches</p></div>
+    </header>
+    <div className="squad-tiles season-tiles">
+      {archiveSeasons.map((entry) => <Link key={entry.year} href={`/seasons/${entry.year}`} className="squad-tile">
+        <b>{entry.year}</b>
+        <div><strong>{archiveTeams.get(entry.champion)?.name}</strong>
+          <span>Champions · {entry.teams.length} teams · {entry.matches.length} matches</span></div>
+        <ChevronRight size={17} />
+      </Link>)}
+    </div>
+    <p className="archive-note">Match records and player figures are drawn from <a href="https://cricsheet.org/downloads/">Cricsheet</a>.</p>
   </main>;
 }
