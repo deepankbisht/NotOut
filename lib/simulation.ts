@@ -2,6 +2,10 @@ import {
   baselines, canBowl, maxOverseas, playersById, randomFor, squadsById,
   type Lineup, type Player,
 } from "./draft";
+import {
+  emptyImpact, expectedRuns, pressureForBall,
+  type MatchImpact, type Rating,
+} from "./ratings";
 
 export const rulesVersion = "ipl-v1";
 export const stages = ["League stage", "Eliminator", "Qualifier 2", "Runner-up", "Champion"] as const;
@@ -29,18 +33,15 @@ export interface Performance {
   stumpings: number;
   runOuts: number;
 }
-export interface Points {
-  bat: number;
-  bowl: number;
-  field: number;
-  captain: number;
-  total: number;
-}
+type LivePerformance = Performance & {impact: MatchImpact};
+export type Points = {bat: number; bowl: number; field: number; captain: number; total: number};
+
 export interface Innings {
   runs: number;
   wickets: number;
   balls: number;
   overs: number[];
+  highlights?: {ball: string; text: string; kind: "wicket" | "six" | "milestone"}[];
 }
 export interface Match {
   stage: string;
@@ -49,9 +50,13 @@ export interface Match {
   theirs: Innings;
   result: "Won" | "Lost" | "Tied";
   margin: string;
-  stats: (Performance & {points: Points})[];
+  battingFirst?: "ours" | "theirs";
+  stats: (Performance & {rating?: Rating | null; points: Points})[];
+  teamRating?: number;
   points: number;
 }
+export type SeasonPlayerRating = {id: string; name: string; gamesRated: number; rating: Rating | null};
+
 export interface RunResult {
   name: string;
   lineup: Lineup;
@@ -59,15 +64,18 @@ export interface RunResult {
   stageRank: number;
   matches: Match[];
   wins: number;
+  leagueWins?: number;
+  teamRating?: number;
+  playerRatings?: SeasonPlayerRating[];
   averagePoints: number;
-  standings: {team: string; played: number; wins: number; points: number; nrr: number}[];
+  standings: {team: string; played: number; wins: number; points: number; nrr: number; yours?: boolean}[];
 }
 
 function newScorecard(team: Team) {
   return new Map(team.players.map((player) => [player.id, {
     id: player.id, name: player.name, faced: 0, runs: 0, out: false, balls: 0,
-    conceded: 0, wickets: 0, dots: 0, catches: 0, stumpings: 0, runOuts: 0,
-  } satisfies Performance]));
+    conceded: 0, wickets: 0, dots: 0, catches: 0, stumpings: 0, runOuts: 0, impact: emptyImpact(),
+  } satisfies LivePerformance]));
 }
 
 function sum(values: number[]) {
@@ -114,7 +122,7 @@ function selectFielder(fielders: Player[], random: Random) {
 }
 
 function innings(
-  batting: Team, bowling: Team, battingStats: Map<string, Performance>, bowlingStats: Map<string, Performance>,
+  batting: Team, bowling: Team, battingStats: Map<string, LivePerformance>, bowlingStats: Map<string, LivePerformance>,
   random: Random, target = Infinity, length = 120,
 ): Innings {
   const order = bowlingOrder(bowling);
@@ -127,6 +135,7 @@ function innings(
   let wickets = 0;
   let balls = 0;
   const overs: number[] = [];
+  const highlights: NonNullable<Innings["highlights"]> = [];
   while (balls < length && wickets < wicketLimit && runs < target) {
     const over = Math.floor(balls / 6);
     const phase = over < 6 ? 0 : over < 16 ? 1 : 2;
@@ -135,11 +144,14 @@ function innings(
     const bowler = order[bowlingRotation[over]];
     const bat = battingStats.get(batter.id)!;
     const bowl = bowlingStats.get(bowler.id)!;
+    const pressure = pressureForBall(phase, target - runs, length - balls, wicketLimit - wickets);
+    const expected = (expectedRuns(batter.year, phase) + expectedRuns(bowler.year, phase)) / 2;
     overs[over] ??= 0;
 
     if (random() < (bowler.wides + 1.5) / (bowler.delivered + 36)) {
       runs++;
       bowl.conceded++;
+      bowl.impact.bowlingValue -= pressure;
       overs[over]++;
       continue;
     }
@@ -148,7 +160,14 @@ function innings(
     balls++;
     bat.faced++;
     bowl.balls++;
+    bat.impact.expectedBatRuns += expected;
+    bowl.impact.expectedBowlRuns += expected;
+    const ball = `${over}.${(balls - 1) % 6 + 1}`;
     if (outcome === 7) {
+      // A set batter or a top-order wicket costs more than a tail-end wicket.
+      const wicketValue = 3.7 + (10 - striker) * .48 + Math.min(55, bat.runs) * .045;
+      bat.impact.battingValue -= (expected + wicketValue) * pressure;
+      bowl.impact.bowlingValue += expected * pressure;
       wickets++;
       bowl.dots++;
       bat.out = true;
@@ -156,27 +175,44 @@ function innings(
       const dismissal = random();
       if (dismissal < 0.035) {
         const fielder = selectFielder(bowling.players, random);
-        bowlingStats.get(fielder.id)!.runOuts++;
+        const fielding = bowlingStats.get(fielder.id)!;
+        fielding.runOuts++;
+        fielding.impact.fieldingValue += wicketValue * pressure * .7;
+        highlights.push({ball, text: `${batter.name} run out by ${fielder.name}`, kind: "wicket"});
       } else {
         bowl.wickets++;
+        bowl.impact.bowlingValue += wicketValue * pressure * .82;
+        bowl.impact.pressureValue += wicketValue * (pressure - .7);
+        highlights.push({ball, text: `${bowler.name} dismisses ${batter.name}`, kind: "wicket"});
         if (dismissal < 0.08) {
-          bowlingStats.get(bowling.keeper)!.stumpings++;
+          const fielding = bowlingStats.get(bowling.keeper)!;
+          fielding.stumpings++;
+          fielding.impact.fieldingValue += wicketValue * pressure * .58;
         } else if (dismissal < 0.68) {
           const catcher = selectFielder(bowling.players.filter((player) => player.id !== bowler.id), random);
-          bowlingStats.get(catcher.id)!.catches++;
+          const fielding = bowlingStats.get(catcher.id)!;
+          fielding.catches++;
+          fielding.impact.fieldingValue += wicketValue * pressure * .4;
         }
       }
     } else {
       runs += outcome;
       overs[over] += outcome;
       bat.runs += outcome;
+      bat.impact.battingValue += (outcome - expected) * pressure;
+      bowl.impact.bowlingValue += (expected - outcome) * pressure;
+      bat.impact.pressureValue += Math.max(0, outcome - expected) * (pressure - .7);
+      bowl.impact.pressureValue += Math.max(0, expected - outcome) * (pressure - .7);
+      if (outcome === 6) highlights.push({ball, text: `${batter.name} hits a six`, kind: "six"});
+      const milestone = [50, 100].find((score) => bat.runs >= score && bat.runs - outcome < score);
+      if (milestone) highlights.push({ball, text: `${batter.name} reaches ${milestone}`, kind: "milestone"});
       bowl.conceded += outcome;
       if (outcome === 0) bowl.dots++;
       if (outcome % 2) [striker, nonStriker] = [nonStriker, striker];
     }
     if (balls % 6 === 0) [striker, nonStriker] = [nonStriker, striker];
   }
-  return {runs, wickets, balls, overs};
+  return {runs, wickets, balls, overs, highlights};
 }
 
 export function performancePoints(stat: Performance, isCaptain: boolean): Points {
@@ -226,7 +262,7 @@ function play(first: Team, second: Team, key: string, knockout: boolean) {
     winner = bowling.id;
     margin = `${wickets} ${wickets === 1 ? "wicket" : "wickets"}`;
   }
-  return {a: aInnings, b: bInnings, stats: a, winner, margin};
+  return {a: aInnings, b: bInnings, stats: a, winner, margin, firstBats};
 }
 
 const benchmarkIds = ["mi-2020", "csk-2018", "srh-2019", "dc-2020", "kkr-2018"];
@@ -272,7 +308,7 @@ export function simulateTournament(lineup: Lineup): RunResult {
       matches.push({
         stage, opponent: second.label, ours: game.a, theirs: game.b,
         result: game.winner === ourId ? "Won" : game.winner ? "Lost" : "Tied",
-        margin: game.margin, stats, points: sum(stats.map((stat) => stat.points.total)),
+        margin: game.margin, battingFirst: game.firstBats ? "ours" : "theirs", stats, points: sum(stats.map((stat) => stat.points.total)),
       });
     }
     if (league) {
