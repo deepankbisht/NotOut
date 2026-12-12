@@ -1,6 +1,6 @@
 # 100xCricket
 
-Roll historical IPL squads, draft a playing XI, and play 14 league matches. Eight wins earn a semifinal spot, followed by a final if you win your semifinal. Reveal each match yourself or watch automatic playback.
+Roll historical IPL squads, draft a playing XI, and face 14 randomly drawn historical opponents. Eight wins earn a semifinal spot, followed by a final if you win your semifinal. Both knockout opponents come from the 90+/100 strength pool.
 
 ## Run locally
 
@@ -19,24 +19,22 @@ Open [localhost:3000](http://localhost:3000). Use `npm run check` for TypeScript
 - Pick 11 distinct cricketers within 100 credits, with one designated wicketkeeper, at least five bowlers, and up to four overseas players. Arrange the batting order and name a captain, whose rating carries 1.5× weight in the team rating.
 - In Solo and Daily Draft, roll a franchise-season roster and take exactly one player. You have three re-rolls and can undo your latest pick. Free Draft lets you browse any available squad directly.
 - The Daily Draft uses the same roll sequence for everyone and allows one ranked run per browser session identifier. It resets at midnight IST. The All-Time board includes runs from closed days and reveals their lineups.
-- Ratings out of 99 combine performance (50%), contextual impact (35%), and workload and pressure importance (15%). Player cards use franchise-season data. Match scorecards use simulated events. The team rating out of 100 combines player contributions with match outcomes and run-rate performance.
+- League opponents come from 166 team-seasons across 2008–2026. Everyone in the same Daily Draft gets the same schedule. Solo and Free Draft draw a fresh schedule each run. Three elite opponents are reserved in each league draw so both knockout opponents meet the 90/100 minimum.
+- Each player has one role-specific rating for their IPL season, calculated from season performance (80%) and season impact (20%). Batters use batting, bowlers use bowling, all-rounders use both equally, and wicketkeepers use batting and keeping. The draft groups and results leaders compare players within each role. The archive shows the same ratings. The team rating out of 100 combines the captain-weighted XI rating (75%) with simulated match outcomes and run-rate margins (25%).
 - Daily and All-Time rankings sort by total wins, then team rating. League standings sort by wins, then net run rate. The Previous Format tab retains entries from the original five-match league.
 
 ## Storage and data
 
 Next.js runs the simulator on the server and stores ranked runs in SQLite. The database defaults to `.local/100xcricket.sqlite`. Set `CRICKET_DB_PATH` to place it on another writable persistent disk. Browser-session identification is anonymous and is stored in an HTTP-only cookie. This setup supports a single persistent application instance without an external database.
 
-Player profiles are derived from [Cricsheet's IPL match archive](https://cricsheet.org/downloads/), under the [Open Data Commons Attribution License](https://cricsheet.org/licensing/). Role labels, overseas status, and the displayed roster subset are curated in the importer. The original license is in `data/CRICSHEET-LICENSE.txt`.
+Player profiles are derived from [Cricsheet's IPL match archive](https://cricsheet.org/downloads/), under the [Open Data Commons Attribution License](https://cricsheet.org/licensing/). The draft card roles and overseas status are curated. Opponent XIs use a representative match roster and that team's season data. Historical opponent strength uses league win rate and playoff finish. The original license is in `data/CRICSHEET-LICENSE.txt`.
 
-To regenerate the bundled profiles:
+The IPL archive includes all 19 seasons from 2008 to 2026, 166 franchise-season records, and 1,243 Cricsheet match records. It includes finalists, seasonal leaders, league records, lineups, batting and bowling scorecards, and over-by-over totals. League records count matches in the source archive. The season player lists include match lineups and recorded substitutes. Season ratings require a recorded lineup appearance. Super Over statistics appear in their own scorecards and are excluded from season player totals.
+
+To regenerate the bundled profiles and archive:
 
 ```sh
 curl -fL https://cricsheet.org/downloads/ipl_json.zip -o /tmp/ipl_json.zip
 python3 scripts/import_ipl.py /tmp/ipl_json.zip
+python3 -B scripts/import_ipl_history.py /tmp/ipl_json.zip
 ```
-
-## Stadium image
-
-`public/stadium.jpg` was generated with built-in ImageGen and encoded as a local JPEG.
-
-> Use case: photorealistic-natural. Asset type: 100xCricket game dashboard hero backdrop, wide landscape 1536x1024. Cinematic sports editorial photograph of night-time T20 cricket in a large Indian stadium. Right half composition: one anonymous helmeted batter in a dark teal green uniform, seen three-quarter from behind and from a low ground-level viewpoint, holding a realistic cricket bat down at their side, walking onto the pitch. Beautiful bright warm lime-white stadium floodlights in right upper quadrant, faint evening haze, crowd softly out of focus, vivid deep forest green and nearly-black shadows, subtle grain, sports campaign quality. Left 45 percent mostly empty and extremely dark forest green with soft atmosphere, ideal background for overlaid white text. Keep the player and lighting legible in a shallow panoramic website crop. Strictly no letters, numbers, logos, watermarks, sponsor marks, or recognizable players.
