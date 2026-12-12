@@ -1,4 +1,4 @@
-"""Build the curated player-season cards from Cricsheet's IPL JSON archive."""
+"""Build draft cards, historical opponent XIs and season rating profiles."""
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -91,6 +91,14 @@ class Profile:
     stumpings: int = 0
 
 
+@dataclass
+class Season:
+    rosters: Counter = field(default_factory=Counter)
+    decisions: int = 0
+    wins: int = 0
+    finish: int = 0
+
+
 def add_delivery(ball, phase, batting, bowling):
     extras = ball.get("extras", {})
     if extras.get("wides"):
@@ -119,27 +127,38 @@ def import_archive(archive):
     baselines = defaultdict(Profile)
     names = {}
     batting_positions = defaultdict(Counter)
+    seasons = defaultdict(Season)
 
     with zipfile.ZipFile(archive) as matches:
         license_path = Path(__file__).resolve().parents[1] / "data" / "CRICSHEET-LICENSE.txt"
         license_path.write_bytes(matches.read("LICENSE.txt"))
-        for filename in matches.namelist():
+        for filename in sorted(matches.namelist()):
             if not filename.endswith(".json"):
                 continue
             match = json.loads(matches.read(filename))
             info = match["info"]
-            year = int(str(info["season"]).split("/")[0])
-            if year not in {2018, 2019, 2020}:
-                continue
-
+            # Early IPL editions use season strings like 2007/08 and 2009/10.
+            year = int(info["dates"][0][:4])
             player_ids = info["registry"]["people"]
+            winner = info["outcome"].get("winner", info["outcome"].get("eliminator"))
+            stage = info.get("event", {}).get("stage")
             for team, players in info["players"].items():
                 for player in players:
                     key = year, team, player_ids[player]
                     profiles[key].matches += 1
                     names[year, team, player] = key
+                if match.get("innings"):
+                    season = seasons[year, team]
+                    season.rosters[tuple(sorted(player_ids[player] for player in players))] += 1
+                    if winner and stage is None:
+                        season.decisions += 1
+                        season.wins += int(winner == team)
+                    if stage == "Final":
+                        season.finish = 3 if winner == team else 2
+                    elif stage not in {None, "3rd Place Play-Off"}:
+                        season.finish = max(season.finish, 1)
 
-            for innings in match["innings"]:
+            for innings in match.get("innings", []):
                 if innings.get("super_over"):
                     continue
                 team = innings["team"]
@@ -165,11 +184,14 @@ def import_archive(archive):
                                 profile.stumpings += int(wicket["kind"] == "stumped")
                 for participant, position in batted.items():
                     batting_positions[year, team, participant][position] += 1
-    return profiles, baselines, names, batting_positions
+    return profiles, baselines, names, batting_positions, seasons
 
 
-def build_cards(archive):
-    profiles, baselines, names, positions = import_archive(archive)
+def batting_order(counts):
+    return round(sum(position * count for position, count in counts.items()) / (sum(counts.values()) or 1) or 11, 1)
+
+
+def build_cards(profiles, baselines, names, positions):
     squads = []
     for (year, team), specification in SQUADS.items():
         short, players = specification.split("|")
@@ -178,8 +200,6 @@ def build_cards(archive):
         for name in players.split(","):
             key = names[year, team, name]
             profile = profiles[key]
-            position = positions[key]
-            average_order = sum(p * count for p, count in position.items()) / (sum(position.values()) or 1)
             cards.append({
                 "id": f"{squad_id}-{key[2]}", "person": key[2], "name": NAMES.get(name, name),
                 "role": ROLES.get(name, "BOWL"), "overseas": name in OVERSEAS,
@@ -187,15 +207,114 @@ def build_cards(archive):
                 "wickets": profile.wickets, "conceded": profile.conceded, "delivered": profile.delivered,
                 "wides": profile.wides, "batting": profile.batting, "bowling": profile.bowling,
                 "catches": profile.catches, "stumpings": profile.stumpings,
-                "order": round(average_order or 11, 1),
+                "order": batting_order(positions[key]),
             })
         squads.append({"id": squad_id, "club": team, "short": short, "year": year, "players": cards})
     return {
         "squads": squads,
-        "baselines": {year: profile.batting for year, profile in baselines.items()},
+        "baselines": {year: baselines[year].batting for year in (2018, 2019, 2020)},
+    }
+
+
+def build_opponents(profiles, baselines, names, positions, seasons):
+    display = {key: NAMES.get(name, name) for (_, _, name), key in names.items()}
+    keepers = {key[2] for (_, _, name), key in names.items() if ROLES.get(name) == "WK"}
+    keepers.update(person for (_, _, person), profile in profiles.items() if profile.stumpings)
+    opponents = []
+
+    for (year, club), season in sorted(seasons.items()):
+        def profile(person):
+            return profiles[year, club, person]
+
+        # Use one actual match roster. Modern match files can also include an Impact Player.
+        eligible = [
+            (roster, uses) for roster, uses in season.rosters.items()
+            if len(roster) >= 11 and sum(profile(person).delivered >= 12 for person in roster) >= 5
+        ]
+        if not eligible:
+            raise ValueError(f"No playable opponent XI for {club} {year}")
+        roster, _ = max(eligible, key=lambda item: (
+            any(person in keepers for person in item[0]),
+            item[1],
+            sum(profile(person).matches for person in item[0]),
+        ))
+        keeper = max(roster, key=lambda person: (
+            person in keepers, profile(person).stumpings, profile(person).delivered < 12,
+            profile(person).catches, profile(person).matches,
+        ))
+        bowling = sorted(
+            (person for person in roster if person != keeper and profile(person).delivered >= 12),
+            key=lambda person: (profile(person).delivered, profile(person).wickets), reverse=True,
+        )
+        if len(bowling) < 5:
+            keeper = max((person for person in roster if profile(person).delivered < 12), key=lambda person: (
+                person in keepers, profile(person).stumpings, profile(person).catches, profile(person).matches,
+            ))
+            bowling = [person for person in roster if profile(person).delivered >= 12]
+        xi = {keeper, *bowling[:5]}
+        batting = sorted(
+            (person for person in roster if person not in xi),
+            key=lambda person: (batting_order(positions[year, club, person]), -profile(person).matches),
+        )
+        xi.update(batting[:11 - len(xi)])
+        players = []
+        for person in sorted(xi, key=lambda person: (batting_order(positions[year, club, person]), person)):
+            key = year, club, person
+            card = profile(person)
+            players.append({
+                "id": person, "name": display[key], "year": year,
+                "matches": card.matches, "wickets": card.wickets, "conceded": card.conceded,
+                "delivered": card.delivered, "wides": card.wides, "catches": card.catches,
+                "batting": card.batting, "bowling": card.bowling,
+                "bowls": person != keeper and card.delivered >= 12,
+            })
+        win_rate = season.wins / max(1, season.decisions)
+        finish_bonus = (0, 4, 9, 14)[season.finish]
+        strength = min(100, round(44 + 50 * win_rate + finish_bonus))
+        opponents.append({
+            "id": f"{year}-{club.lower().replace(' ', '-')}", "label": f"{club} {year}",
+            "keeper": keeper, "strength": strength, "players": players,
+        })
+    return {
+        "opponents": opponents,
+        "baselines": {year: profile.batting for year, profile in sorted(baselines.items())},
+    }
+
+
+def build_rating_profiles(profiles):
+    seasons = defaultdict(dict)
+    counted = ("matches", "runs", "balls", "wickets", "delivered", "catches", "stumpings")
+    for (year, _, person), profile in sorted(profiles.items()):
+        season = seasons[year]
+        if person not in season:
+            season[person] = {
+                **{key: getattr(profile, key) for key in counted},
+                "batting": [phase.copy() for phase in profile.batting],
+                "bowling": [phase.copy() for phase in profile.bowling],
+            }
+            continue
+        player = season[person]
+        for key in counted:
+            player[key] += getattr(profile, key)
+        for key in ("batting", "bowling"):
+            for phase, counts in zip(player[key], getattr(profile, key)):
+                for i, count in enumerate(counts):
+                    phase[i] += count
+    return {
+        year: {person: player for person, player in season.items() if player["matches"]}
+        for year, season in seasons.items()
     }
 
 
 if __name__ == "__main__":
-    output = Path(__file__).resolve().parents[1] / "data" / "ipl.json"
-    output.write_text(json.dumps(build_cards(sys.argv[1]), separators=(",", ":")) + "\n")
+    data = Path(__file__).resolve().parents[1] / "data"
+    profiles, baselines, names, positions, seasons = import_archive(sys.argv[1])
+    for filename, payload in (
+        ("ipl.json", build_cards(profiles, baselines, names, positions)),
+        ("ipl-opponents.json", build_opponents(profiles, baselines, names, positions, seasons)),
+    ):
+        (data / filename).write_text(json.dumps(payload, separators=(",", ":")) + "\n")
+    profiles_by_year = build_rating_profiles(profiles)
+    rows = (f'{json.dumps(str(year))}:{json.dumps(players, separators=(",", ":"))}'
+            for year, players in profiles_by_year.items())
+    (data / "ipl-rating-profiles.json").write_text("{\n" + ",\n".join(rows) + "\n}\n")
