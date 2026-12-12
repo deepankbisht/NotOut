@@ -8,18 +8,18 @@ import {
   ListOrdered, Plus, RotateCcw, Shield, Sparkles, Target, Trophy, Undo2, X, Zap,
 } from "lucide-react";
 import {
-  budget, canBowl, clubColors, completeDraft, draftStorageKey, maxOverseas, pickIssue, playersById, rerollLimit,
+  budget, canBowl, clubColors, completeDraft, maxOverseas, pickIssue, playersById, rerollLimit,
   roleNames, roles, rollDeck, squads, squadsById, validateLineup,
   type Lineup, type Mode, type Player, type Role,
 } from "../lib/draft";
 import type {RunResult} from "../lib/simulation";
 import {playerRatings} from "../lib/ratings";
 import {leagueMatches, playerScale, qualifyingWins} from "../lib/rules";
+import {readDraft, rememberDraft, type DraftState} from "./draft-session";
 import {rememberRun} from "./results/run-storage";
 import {Pitch} from "./pitch";
 
 type Challenge = {day: string; closesAt: number};
-type DraftState = {lineup: Lineup; draw: number; revealed: boolean};
 const blank: Lineup = {ids: [], captain: "", keeper: "", name: "My IPL XI"};
 const initials = (name: string) => name.split(" ").slice(0, 2).map((part) => part[0]).join("");
 const headings: Record<Mode, string> = {solo: "Solo draft", daily: "Daily draft", practice: "Free draft"};
@@ -30,25 +30,6 @@ function newDraft(mode: Mode, day: string, seed = ""): DraftState {
     draw: 0,
     revealed: mode === "practice",
   };
-}
-
-function readDraft(mode: Mode, day: string) {
-  try {
-    const raw = localStorage.getItem(draftStorageKey(mode, day));
-    const saved = raw ? JSON.parse(raw) as DraftState : null;
-    if (saved && Number.isInteger(saved.draw) && Array.isArray(saved.lineup.ids)
-      && saved.lineup.ids.every((id) => playersById.has(id))) return saved;
-    const previous = mode === "practice" && localStorage.getItem("cricket-draft:practice:open");
-    if (previous) {
-      const lineup = JSON.parse(previous) as Lineup;
-      if (Array.isArray(lineup.ids) && lineup.ids.every((id) => playersById.has(id))) {
-        return {...newDraft(mode, day), lineup};
-      }
-    }
-  } catch {
-    // The draft remains playable when browser storage is unavailable.
-  }
-  return newDraft(mode, day);
 }
 
 function Countdown({until}: {until: number}) {
@@ -86,7 +67,8 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   const {lineup} = draft;
 
   useEffect(() => {
-    setDraft(readDraft(mode, initialChallenge.day));
+    const saved = readDraft(mode, initialChallenge.day);
+    if (saved) setDraft(saved);
     if (mode !== "daily") return;
     const controller = new AbortController();
     fetch("/api/game", {signal: controller.signal}).then(async (response) => {
@@ -95,7 +77,9 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
       if (controller.signal.aborted) return;
       setChallenge(data.challenge);
       setDailyResult(data.result);
-      if (data.challenge.day !== initialChallenge.day) setDraft(readDraft(mode, data.challenge.day));
+      if (data.challenge.day !== initialChallenge.day) {
+        setDraft(readDraft(mode, data.challenge.day) ?? newDraft(mode, data.challenge.day));
+      }
       setReady(true);
     }).catch(() => {
       if (!controller.signal.aborted) setMessage("The daily challenge couldn’t load. Refresh to reconnect.");
@@ -123,11 +107,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   function save(next: DraftState) {
     setDraft(next);
     setMessage("");
-    try {
-      localStorage.setItem(draftStorageKey(mode, challenge.day), JSON.stringify(next));
-    } catch {
-      // Keep the current draft in memory.
-    }
+    rememberDraft(mode, challenge.day, next);
   }
 
   function updateLineup(next: Lineup) {

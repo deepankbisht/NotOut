@@ -4,9 +4,10 @@ import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {useCallback, useEffect, useMemo, useState} from "react";
 import {BarChart3, ChevronDown, CircleDot, Copy, Flag, Play, RotateCcw, Trophy} from "lucide-react";
-import {draftStorageKey, playersById, type Mode} from "../../lib/draft";
+import {playersById, type Mode} from "../../lib/draft";
 import {leagueMatches, playerScale, qualifyingWins, teamScale} from "../../lib/rules";
 import type {Innings, Match, RunResult} from "../../lib/simulation";
+import {clearDraft} from "../draft-session";
 import {Pitch} from "../pitch";
 import {readRun} from "./run-storage";
 
@@ -15,33 +16,24 @@ const draftRoute: Record<Mode, string> = {solo: "/play", daily: "/daily", practi
 const fixtureLabel = (match: Match, index: number) => match.stage === "League stage" ? `League match ${index + 1}` : match.stage;
 
 export function ResultsScreen({mode, summary}: {mode: Mode; summary: boolean}) {
+  const router = useRouter();
   const [run, setRun] = useState<RunResult>();
-  const [loading, setLoading] = useState(true);
+  const [returning, setReturning] = useState(false);
 
   useEffect(() => {
-    const controller = new AbortController();
     const saved = readRun(mode);
     if (saved) {
       setRun(saved);
-      setLoading(false);
-    } else if (mode === "daily") {
-      fetch("/api/game", {signal: controller.signal}).then(async (response) => {
-        if (!response.ok) return;
-        const data = await response.json();
-        if (!controller.signal.aborted) setRun(data.result ?? undefined);
-      }).catch(() => {}).finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
     } else {
-      setLoading(false);
+      setReturning(true);
+      router.replace(draftRoute[mode]);
     }
-    return () => controller.abort();
-  }, [mode]);
+  }, [mode, router]);
 
   return <main className="shell result-page">
     {run ? <Tournament result={run} mode={mode} summary={summary} /> : <section className="panel completed">
-      <Trophy size={34} /><h1>{loading ? "Loading scorecard…" : "No tournament to show yet"}</h1>
-      {!loading && <Link className="primary" href={draftRoute[mode]}>Draft your XI</Link>}
+      <Trophy size={34} /><h1>{returning ? "Returning to the draft…" : "Loading scorecard…"}</h1>
+      <Link className="primary" href={draftRoute[mode]}>Draft your XI</Link>
     </section>}
   </main>;
 }
@@ -99,12 +91,7 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
   }
 
   function playAgain() {
-    try {
-      localStorage.removeItem(draftStorageKey(mode, ""));
-      if (mode === "practice") localStorage.removeItem("cricket-draft:practice:open");
-    } catch {
-      // Navigation still works if the browser blocks storage access.
-    }
+    clearDraft(mode);
     router.push(draftRoute[mode]);
   }
 

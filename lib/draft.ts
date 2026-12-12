@@ -99,10 +99,6 @@ export function getChallenge(now = Date.now()) {
   return {day, closesAt: Date.parse(day + "T00:00:00+05:30") + 86_400_000};
 }
 
-export function draftStorageKey(mode: Mode, day: string) {
-  return `cricket-draft-v2:${mode}:${mode === "daily" ? day : "open"}`;
-}
-
 export function shuffle<T>(items: readonly T[], random: () => number) {
   const shuffled = [...items];
   for (let index = shuffled.length - 1; index > 0; index--) {
