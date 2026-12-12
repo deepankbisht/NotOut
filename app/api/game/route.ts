@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
   const browser = browserFor(request);
   const challenge = getChallenge();
   const body = await request.json().catch(() => null);
-  if (!body || (body.mode !== "daily" && body.mode !== "practice") || !isLineup(body.lineup)) {
+  if (!body || (body.mode !== "daily" && body.mode !== "solo" && body.mode !== "practice") || !isLineup(body.lineup)) {
     return respond({error: "Send a complete draft and select a game mode."}, 400, browser, request);
   }
   if (body.mode === "daily" && body.day !== challenge.day) {
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
   const error = validateLineup(lineup, body.mode, challenge.day);
   if (error) return respond({error}, 400, browser, request);
 
-  if (body.mode === "practice") return respond({result: simulateTournament(lineup)}, 200, browser, request);
+  if (body.mode !== "daily") return respond({result: simulateTournament(lineup)}, 200, browser, request);
 
   const existing = findRun(challenge.day, browser.id);
   if (existing) return respond({result: existing}, 200, browser, request);
@@ -65,5 +65,12 @@ function isLineup(value: unknown): value is Lineup {
   return Array.isArray(draft.ids) && draft.ids.length === 11
     && draft.ids.every((id) => typeof id === "string" && id.length < 40)
     && typeof draft.keeper === "string" && typeof draft.captain === "string"
-    && typeof draft.name === "string" && draft.name.length <= 32;
+    && typeof draft.name === "string" && draft.name.length <= 32
+    && (draft.draft === undefined || isRollDraft(draft.draft));
+}
+
+function isRollDraft(draft: NonNullable<Lineup["draft"]>) {
+  return draft && typeof draft.seed === "string" && draft.seed.length > 0 && draft.seed.length <= 40
+    && Array.isArray(draft.picks) && draft.picks.length === 11
+    && draft.picks.every((pick) => pick && Number.isInteger(pick.draw) && typeof pick.id === "string");
 }
