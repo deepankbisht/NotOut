@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import {useEffect, useState} from "react";
-import {CalendarDays, Trophy, Users} from "lucide-react";
-import type {Ranking} from "../../lib/leaderboard";
+import {Archive, CalendarDays, Trophy, Users} from "lucide-react";
+import type {Ranking, RankingView} from "../../lib/leaderboard";
+import {teamScale} from "../../lib/rules";
 
 const dateLabel = new Intl.DateTimeFormat("en-IN", {dateStyle: "medium", timeZone: "Asia/Kolkata"});
 
 export function Rankings({day}: {day: string}) {
-  const [tab, setTab] = useState<"daily" | "all">("daily");
-  const [feed, setFeed] = useState<{tab: "daily" | "all"; rows: Ranking[]; error: boolean}>();
+  const [tab, setTab] = useState<RankingView>("daily");
+  const [feed, setFeed] = useState<{tab: RankingView; rows: Ranking[]; error: boolean}>();
   useEffect(() => {
     const controller = new AbortController();
     fetch(`/api/game?rankings=${tab}`, {signal: controller.signal}).then(async (response) => {
@@ -22,35 +23,46 @@ export function Rankings({day}: {day: string}) {
   }, [tab]);
 
   const ready = feed?.tab === tab;
+  const previous = tab === "previous";
   return <section className="rankings-page">
-    <div className="section-heading"><div><h1>Rankings</h1><p>Teams rank by tournament finish, then average match points.</p></div></div>
+    <div className="section-heading"><div><h1>Rankings</h1><p>{previous
+      ? "Results from the original five-match league and its scoring system."
+      : `Most wins ranks first. Team rating out of ${teamScale} breaks ties.`}</p></div></div>
     <div className="panel rankings-panel">
       <div className="mode-bar">
         <div className="segments" aria-label="Leaderboard period">
           <button aria-pressed={tab === "daily"} onClick={() => setTab("daily")}><CalendarDays size={16} /> Daily</button>
           <button aria-pressed={tab === "all"} onClick={() => setTab("all")}><Trophy size={16} /> All-time</button>
+          <button aria-pressed={previous} onClick={() => setTab("previous")}><Archive size={16} /> Previous format</button>
         </div>
         {tab === "daily" && <span className="deadline">{dateLabel.format(new Date(day + "T12:00:00+05:30"))}</span>}
       </div>
       {!ready ? <p className="inline-empty" role="status">Loading rankings…</p>
         : feed.error ? <p className="inline-empty" role="alert">Rankings couldn’t load. Please refresh to try again.</p>
-          : !feed.rows.length ? <RankingEmpty allTime={tab === "all"} />
+          : !feed.rows.length ? <RankingEmpty view={tab} />
             : <div className="table-scroll"><table className="ranking-table">
-              <thead><tr><th>Rank</th><th>Team</th><th>Finish</th><th>Wins</th><th>Avg. points</th></tr></thead>
+              <thead><tr><th>Rank</th><th>Team</th><th>Total wins</th>{!previous && <th>League wins</th>}
+                <th>{previous ? "Avg. points" : `Team rating /${teamScale}`}</th><th>Finish</th></tr></thead>
               <tbody>{feed.rows.map((row, index) => <tr key={`${row.day}-${index}`}>
                 <td><strong>#{row.rank}</strong></td>
                 <th>{row.lineup ? <details><summary>{row.name}</summary><ol>{row.lineup.map((p) =>
                   <li key={p.name}>{p.name}{p.captain && " (C)"}{p.keeper && " (WK)"}</li>)}</ol></details> : row.name}
                   {row.mine && <small className="captain-tag">Your XI</small>}</th>
-                <td>{row.stage}</td><td>{row.wins}</td><td>{row.points.toFixed(1)}</td>
+                <td><strong>{row.wins}</strong></td>{!previous && <td>{row.leagueWins ?? "–"}</td>}
+                <td className="rating-cell">{(previous ? row.legacyPoints : row.teamRating)?.toFixed(1) ?? "–"}</td><td>{row.stage}</td>
               </tr>)}</tbody>
             </table></div>}
     </div>
   </section>;
 }
 
-function RankingEmpty({allTime}: {allTime: boolean}) {
-  return <div className="completed ranking-empty"><Users size={34} /><h2>{allTime ? "No archived teams" : "The table is open"}</h2>
-    <p>{allTime ? "Completed daily runs appear here after midnight IST." : "Submit your XI to set the first score today."}</p>
-    <Link className="primary" href="/#draft-pool">Open draft room</Link></div>;
+function RankingEmpty({view}: {view: RankingView}) {
+  const details = {
+    daily: ["The table is open", "Submit your XI to set the first score today."],
+    all: ["No archived teams", "Completed daily runs appear here after midnight IST."],
+    previous: ["No previous-format teams", "This archive lists entries from the original five-match league."],
+  };
+  return <div className="completed ranking-empty"><Users size={34} /><h2>{details[view][0]}</h2>
+    <p>{details[view][1]}</p>
+    <Link className="primary" href="/daily">Open Daily Draft</Link></div>;
 }

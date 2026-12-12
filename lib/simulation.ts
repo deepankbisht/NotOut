@@ -3,18 +3,17 @@ import {
   type Lineup, type Player,
 } from "./draft";
 import {
-  emptyImpact, expectedRuns, pressureForBall,
+  compositeRating, emptyImpact, expectedRuns, matchRating, pressureForBall, roundTeamRating, teamMatchRating,
   type MatchImpact, type Rating,
 } from "./ratings";
+import {leagueMatches, leagueVersion, playerScale, qualifyingWins} from "./rules";
 
-export const rulesVersion = "ipl-v1";
-export const stages = ["League stage", "Eliminator", "Qualifier 2", "Runner-up", "Champion"] as const;
-type Stage = (typeof stages)[number];
+type Stage = "League stage" | "Semifinal" | "Runner-up" | "Champion" | "Eliminator" | "Qualifier 2";
 
 type Team = {id: string; label: string; players: Player[]; keeper: string};
 type Random = () => number;
 type LeagueEntry = {
-  team: Team; played: number; wins: number; points: number;
+  team: Team; played: number; wins: number;
   forRuns: number; forBalls: number; againstRuns: number; againstBalls: number;
 };
 const bowlingRotation = [0, 1, 0, 1, 2, 3, 4, 2, 3, 4, 2, 3, 4, 2, 3, 4, 0, 1, 0, 1];
@@ -34,7 +33,7 @@ export interface Performance {
   runOuts: number;
 }
 type LivePerformance = Performance & {impact: MatchImpact};
-export type Points = {bat: number; bowl: number; field: number; captain: number; total: number};
+type LegacyPoints = {bat: number; bowl: number; field: number; captain: number; total: number};
 
 export interface Innings {
   runs: number;
@@ -51,24 +50,29 @@ export interface Match {
   result: "Won" | "Lost" | "Tied";
   margin: string;
   battingFirst?: "ours" | "theirs";
-  stats: (Performance & {rating?: Rating | null; points: Points})[];
+  stats: (Performance & {rating?: Rating | null; points?: LegacyPoints})[];
   teamRating?: number;
-  points: number;
+  points?: number;
 }
+type RatedMatch = Match & {teamRating: number; stats: (Performance & {rating: Rating | null})[]};
 export type SeasonPlayerRating = {id: string; name: string; gamesRated: number; rating: Rating | null};
 
 export interface RunResult {
   name: string;
   lineup: Lineup;
   stage: Stage;
-  stageRank: number;
   matches: Match[];
   wins: number;
   leagueWins?: number;
   teamRating?: number;
   playerRatings?: SeasonPlayerRating[];
-  averagePoints: number;
-  standings: {team: string; played: number; wins: number; points: number; nrr: number; yours?: boolean}[];
+  averagePoints?: number;
+  standings: {team: string; played: number; wins: number; nrr: number; yours?: boolean}[];
+}
+export interface RatedRun extends RunResult {
+  leagueWins: number;
+  teamRating: number;
+  playerRatings: SeasonPlayerRating[];
 }
 
 function newScorecard(team: Team) {
@@ -215,19 +219,8 @@ function innings(
   return {runs, wickets, balls, overs, highlights};
 }
 
-export function performancePoints(stat: Performance, isCaptain: boolean): Points {
-  const milestone = stat.runs >= 100 ? 16 : stat.runs >= 50 ? 8 : stat.runs >= 30 ? 4 : 0;
-  const economy = stat.conceded * 6 / stat.balls;
-  const economyPoints = stat.balls < 12 ? 0 : economy <= 6 ? 6 : economy >= 10 ? -4 : 0;
-  const bat = stat.runs + milestone;
-  const bowl = stat.wickets * 25 + stat.dots + economyPoints;
-  const field = (stat.catches + stat.runOuts) * 8 + stat.stumpings * 12;
-  const captain = isCaptain ? (bat + bowl + field) * 0.5 : 0;
-  return {bat, bowl, field, captain, total: bat + bowl + field + captain};
-}
-
 function play(first: Team, second: Team, key: string, knockout: boolean) {
-  const random = randomFor(rulesVersion + key);
+  const random = randomFor(leagueVersion + key);
   const a = newScorecard(first);
   const b = newScorecard(second);
   const firstBats = random() >= 0.5;
@@ -265,7 +258,7 @@ function play(first: Team, second: Team, key: string, knockout: boolean) {
   return {a: aInnings, b: bInnings, stats: a, winner, margin, firstBats};
 }
 
-const benchmarkIds = ["mi-2020", "csk-2018", "srh-2019", "dc-2020", "kkr-2018"];
+const benchmarkIds = ["mi-2020", "csk-2018", "srh-2019", "dc-2020", "kkr-2018", "rcb-2020", "rr-2018"];
 
 function benchmarkTeam(squadId: string): Team {
   const squad = squadsById.get(squadId)!;
@@ -286,29 +279,53 @@ function benchmarkTeam(squadId: string): Team {
   return {id: squad.id, label: `${squad.short} ${squad.year}`, players: players.sort((a, b) => a.order - b.order), keeper};
 }
 
-export function simulateTournament(lineup: Lineup): RunResult {
+function aggregateRatings(matches: RatedMatch[]): SeasonPlayerRating[] {
+  return matches[0].stats.map(({id, name}, index) => {
+    const ratings = matches.flatMap((match) => {
+      const rating = match.stats[index].rating;
+      return rating ? [rating] : [];
+    });
+    if (!ratings.length) return {id, name, gamesRated: 0, rating: null};
+
+    const average = (component: keyof Rating) => sum(ratings.map((rating) => rating[component])) / (ratings.length * playerScale);
+    const availability = .7 + .3 * ratings.length / matches.length;
+    return {
+      id, name, gamesRated: ratings.length,
+      rating: compositeRating(
+        average("performance") * availability + .5 * (1 - availability),
+        average("impact") * availability + .35 * (1 - availability),
+        average("importance") * availability,
+      ),
+    };
+  });
+}
+
+const ballsForRate = (innings: Innings) => innings.wickets === 10 ? 120 : innings.balls;
+
+export function simulateTournament(lineup: Lineup): RatedRun {
   const ourId = "drafted-xi";
   const ours = {id: ourId, label: lineup.name, keeper: lineup.keeper, players: lineup.ids.map((id) => playersById.get(id)!)};
   const teams = [ours, ...benchmarkIds.map(benchmarkTeam)];
   const table = new Map<string, LeagueEntry>(teams.map((team) => [team.id, {
-    team, played: 0, wins: 0, points: 0, forRuns: 0, forBalls: 0, againstRuns: 0, againstBalls: 0,
+    team, played: 0, wins: 0, forRuns: 0, forBalls: 0, againstRuns: 0, againstBalls: 0,
   }]));
-  const matches: Match[] = [];
+  const matches: RatedMatch[] = [];
 
-  function fixture(a: Team, b: Team, stage: string, league: boolean, higherSeed = a.id) {
+  function fixture(a: Team, b: Team, stage: string, leg?: number) {
+    const league = leg !== undefined;
     const oursPlays = a.id === ourId || b.id === ourId;
     const [first, second] = b.id === ourId ? [b, a] : [a, b];
-    const game = play(first, second, stage + first.id + second.id, !league);
+    const game = play(first, second, `${stage}/${leg ?? 0}/${first.id}/${second.id}`, !league);
     // If all Super Overs tie, use the higher league seed even when our XI bats first in the scorecard.
-    if (game.margin === "Higher league seed") game.winner = higherSeed;
+    if (game.margin === "Higher league seed") game.winner = a.id;
     if (oursPlays) {
-      const stats = [...game.stats.values()].map((stat) => ({
-        ...stat, points: performancePoints(stat, stat.id === lineup.captain),
-      }));
+      const stats = [...game.stats.values()].map((stat) => ({...stat, rating: matchRating(stat)}));
+      const result = game.winner === ourId ? "Won" : game.winner ? "Lost" : "Tied";
+      const netRate = 6 * (game.a.runs / Math.max(1, ballsForRate(game.a)) - game.b.runs / Math.max(1, ballsForRate(game.b)));
       matches.push({
-        stage, opponent: second.label, ours: game.a, theirs: game.b,
-        result: game.winner === ourId ? "Won" : game.winner ? "Lost" : "Tied",
-        margin: game.margin, battingFirst: game.firstBats ? "ours" : "theirs", stats, points: sum(stats.map((stat) => stat.points.total)),
+        stage, opponent: second.label, ours: game.a, theirs: game.b, result,
+        margin: game.margin, battingFirst: game.firstBats ? "ours" : "theirs",
+        stats, teamRating: teamMatchRating(stats, lineup.captain, netRate, result),
       });
     }
     if (league) {
@@ -317,39 +334,45 @@ export function simulateTournament(lineup: Lineup): RunResult {
       for (const [entry, own, other] of [[aStats, game.a, game.b], [bStats, game.b, game.a]] as const) {
         entry.played++;
         entry.forRuns += own.runs;
-        entry.forBalls += own.wickets === 10 ? 120 : own.balls;
+        entry.forBalls += ballsForRate(own);
         entry.againstRuns += other.runs;
-        entry.againstBalls += other.wickets === 10 ? 120 : other.balls;
+        entry.againstBalls += ballsForRate(other);
         entry.wins += Number(game.winner === entry.team.id);
-        entry.points += game.winner === entry.team.id ? 2 : game.winner === null ? 1 : 0;
       }
     }
     return game.winner === first.id ? first : second;
   }
 
-  for (let a = 0; a < teams.length; a++) {
-    for (let b = a + 1; b < teams.length; b++) fixture(teams[a], teams[b], "League stage", true);
+  for (let leg = 0; leg < leagueMatches / (teams.length - 1); leg++) {
+    for (let a = 0; a < teams.length; a++) {
+      for (let b = a + 1; b < teams.length; b++) fixture(teams[a], teams[b], "League stage", leg);
+    }
   }
   const nrr = (entry: LeagueEntry) =>
     6 * (entry.forRuns / entry.forBalls - entry.againstRuns / entry.againstBalls);
-  const standings = [...table.values()].sort((a, b) => b.points - a.points || b.wins - a.wins || nrr(b) - nrr(a));
-  const [first, second, third, fourth] = standings.map((entry) => entry.team);
-  const qualifier = fixture(first, second, "Qualifier 1", false);
-  const secondChance = qualifier.id === first.id ? second : first;
-  const eliminator = fixture(third, fourth, "Eliminator", false);
-  const secondFinalist = fixture(secondChance, eliminator, "Qualifier 2", false);
-  const higherFinalSeed = standings.find(({team}) => team === qualifier || team === secondFinalist)!.team.id;
-  const champion = fixture(qualifier, secondFinalist, "Final", false, higherFinalSeed);
-
-  const last = matches.at(-1)!;
-  const stage = champion.id === ourId ? "Champion" : last.stage === "Final" ? "Runner-up"
-    : last.stage === "Qualifier 2" ? "Qualifier 2" : last.stage === "Eliminator" ? "Eliminator" : "League stage";
+  const standings = [...table.values()].sort((a, b) => b.wins - a.wins || nrr(b) - nrr(a));
+  const leagueWins = table.get(ourId)!.wins;
+  let stage: Stage = "League stage";
+  if (leagueWins >= qualifyingWins) {
+    // The eight-win threshold guarantees a spot, even when more than four teams reach it.
+    const topOpponents = standings.filter(({team}) => team !== ours).slice(0, 3);
+    const seeds = standings.filter((entry) => entry.team === ours || topOpponents.includes(entry)).map(({team}) => team);
+    const firstFinalist = fixture(seeds[0], seeds[3], "Semifinal");
+    const secondFinalist = fixture(seeds[1], seeds[2], "Semifinal");
+    stage = "Semifinal";
+    if (firstFinalist === ours || secondFinalist === ours) {
+      const finalists = seeds.filter((team) => team === firstFinalist || team === secondFinalist);
+      stage = fixture(finalists[0], finalists[1], "Final") === ours ? "Champion" : "Runner-up";
+    }
+  }
   return {
-    name: lineup.name, lineup, stage, stageRank: stages.indexOf(stage), matches,
-    averagePoints: Math.round(sum(matches.map((match) => match.points)) / matches.length * 10) / 10,
+    name: lineup.name, lineup, stage, matches, leagueWins,
+    teamRating: roundTeamRating(sum(matches.map((match) => match.teamRating)) / matches.length),
+    playerRatings: aggregateRatings(matches),
     wins: matches.filter((match) => match.result === "Won").length,
     standings: standings.map((entry) => ({
-      team: entry.team.label, played: entry.played, wins: entry.wins, points: entry.points, nrr: nrr(entry),
+      team: entry.team.label, played: entry.played, wins: entry.wins, nrr: nrr(entry),
+      yours: entry.team === ours,
     })),
   };
 }

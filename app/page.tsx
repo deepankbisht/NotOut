@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {CalendarDays, Dices, Layers3, Trophy} from "lucide-react";
 import {clubColors, squads} from "../lib/draft";
+import {leagueMatches} from "../lib/rules";
 import type {CSSProperties} from "react";
 
 export default function Page() {
@@ -16,7 +17,7 @@ export default function Page() {
           <Link className="outline" href="/daily"><CalendarDays size={18} /> Daily draft</Link>
         </div>
       </div>
-      <div className="hero-season"><Trophy size={19} /><div><strong>Road to the final</strong><span>League stage · IPL playoffs</span></div></div>
+      <div className="hero-season"><Trophy size={19} /><div><strong>Road to the final</strong><span>{leagueMatches} league matches · Semifinal · Final</span></div></div>
     </section>
     <div className="home-modes">
       <Link href="/daily" className="mode-card"><CalendarDays size={21} /><div><h2>Daily draft</h2><p>Same rolls for everyone. One ranked XI each day.</p></div></Link>

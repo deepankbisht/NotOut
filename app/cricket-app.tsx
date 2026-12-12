@@ -14,7 +14,7 @@ import {
 } from "../lib/draft";
 import type {RunResult} from "../lib/simulation";
 import {playerRatings} from "../lib/ratings";
-import {playerScale} from "../lib/rules";
+import {leagueMatches, playerScale, qualifyingWins} from "../lib/rules";
 import {rememberRun} from "./results/run-storage";
 import {Pitch} from "./pitch";
 
@@ -248,7 +248,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
           {fieldMode && !full && <span className="reroll-count">{rerolls} re-roll{rerolls === 1 ? "" : "s"} left</span>}
         </div>
         {fieldMode && full ? <div className="roll-stage full-stage">
-          <Check size={32} /><h3>All 11 players drafted</h3><p>The next stop is the league stage.</p>
+          <Check size={32} /><h3>All 11 players drafted</h3><p>Win {qualifyingWins} of {leagueMatches} league matches to reach the semifinal.</p>
           <button className="primary" onClick={() => lineupPanel.current?.focus()}><ListOrdered size={17} /> Review playing XI</button>
         </div> : !squad ? <div className="roll-stage">
           <div className="roll-die"><Dices size={57} strokeWidth={1.4} /></div>

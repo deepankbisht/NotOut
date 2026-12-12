@@ -1,7 +1,8 @@
 import {mkdirSync} from "node:fs";
 import {dirname, resolve} from "node:path";
 import {DatabaseSync} from "node:sqlite";
-import type {RunResult} from "./simulation";
+import {leagueVersion} from "./rules";
+import type {RatedRun, RunResult} from "./simulation";
 
 let database: DatabaseSync | undefined;
 
@@ -24,54 +25,80 @@ function store() {
       result TEXT NOT NULL,
       PRIMARY KEY (day, browser)
     );
-    CREATE INDEX IF NOT EXISTS entries_rank ON entries (stage_rank DESC, points DESC, day);
-    CREATE INDEX IF NOT EXISTS entries_daily_rank ON entries (day, stage_rank DESC, points DESC);
+    CREATE TABLE IF NOT EXISTS league_entries (
+      version TEXT NOT NULL,
+      day TEXT NOT NULL,
+      browser TEXT NOT NULL,
+      team_name TEXT NOT NULL,
+      stage TEXT NOT NULL,
+      wins INTEGER NOT NULL,
+      league_wins INTEGER NOT NULL,
+      team_rating REAL NOT NULL,
+      result TEXT NOT NULL,
+      PRIMARY KEY (version, day, browser)
+    );
+    CREATE INDEX IF NOT EXISTS league_wins_rank
+      ON league_entries (version, wins DESC, team_rating DESC, day);
   `);
   database = connection;
   return connection;
 }
+
+export type RankingView = "daily" | "all" | "previous";
 
 export interface Ranking {
   rank: number;
   day: string;
   name: string;
   stage: string;
-  points: number;
   wins: number;
+  leagueWins?: number;
+  teamRating?: number;
+  legacyPoints?: number;
   mine: boolean;
   lineup?: {name: string; captain: boolean; keeper: boolean}[];
 }
 
 export function findRun(day: string, browser: string) {
-  const record = store().prepare("SELECT result FROM entries WHERE day = ? AND browser = ?").get(day, browser);
-  return record ? JSON.parse(record.result as string) as RunResult : null;
+  const record = store().prepare(
+    "SELECT result FROM league_entries WHERE version = ? AND day = ? AND browser = ?",
+  ).get(leagueVersion, day, browser);
+  return record ? JSON.parse(record.result as string) as RatedRun : null;
 }
 
-export function saveRun(day: string, browser: string, result: RunResult) {
+export function saveRun(day: string, browser: string, result: RatedRun) {
   const inserted = store().prepare(`
-    INSERT INTO entries (day, browser, team_name, stage, stage_rank, points, wins, result)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(day, browser) DO NOTHING
-  `).run(day, browser, result.name, result.stage, result.stageRank, result.averagePoints,
-    result.wins, JSON.stringify(result));
+    INSERT INTO league_entries (version, day, browser, team_name, stage, wins, league_wins, team_rating, result)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(version, day, browser) DO NOTHING
+  `).run(leagueVersion, day, browser, result.name, result.stage, result.wins, result.leagueWins,
+    result.teamRating, JSON.stringify(result));
   return inserted.changes ? result : findRun(day, browser)!;
 }
 
-export function rankings(day: string, browser: string, allTime: boolean): Ranking[] {
-  const projection = allTime ? ", result" : "";
-  const scope = allTime ? "day < ?" : "day = ?";
-  const records = store().prepare(`
-    SELECT day, team_name, stage, points, wins, browser,
-      RANK() OVER (ORDER BY stage_rank DESC, points DESC) AS rank ${projection}
-    FROM entries WHERE ${scope}
-    ORDER BY stage_rank DESC, points DESC, day, team_name
-    LIMIT 100
-  `).all(day);
+export function rankings(day: string, browser: string, view: RankingView): Ranking[] {
+  const records = view === "previous" ? store().prepare(`
+    SELECT day, browser, team_name, stage, wins, points AS legacy_points,
+      CASE WHEN day < ? THEN result END AS result,
+      RANK() OVER (ORDER BY stage_rank DESC, points DESC) AS rank
+    FROM entries WHERE day <= ?
+    ORDER BY stage_rank DESC, points DESC, day, team_name LIMIT 100
+  `).all(day, day) : store().prepare(`
+    SELECT day, browser, team_name, stage, wins, league_wins, team_rating,
+      ${view === "all" ? "result" : "NULL AS result"},
+      RANK() OVER (ORDER BY wins DESC, team_rating DESC) AS rank
+    FROM league_entries WHERE version = ? AND day ${view === "all" ? "<" : "="} ?
+    ORDER BY wins DESC, team_rating DESC, day, team_name LIMIT 100
+  `).all(leagueVersion, day);
+
   return records.map((record) => {
     const result = record.result ? JSON.parse(record.result as string) as RunResult : undefined;
     return {
       rank: Number(record.rank), day: String(record.day), name: String(record.team_name), stage: String(record.stage),
-      points: Number(record.points), wins: Number(record.wins), mine: record.browser === browser,
-      lineup: result?.matches[0].stats.map((player) => ({
+      wins: Number(record.wins), mine: record.browser === browser,
+      leagueWins: typeof record.league_wins === "number" ? record.league_wins : undefined,
+      teamRating: typeof record.team_rating === "number" ? record.team_rating : undefined,
+      legacyPoints: typeof record.legacy_points === "number" ? record.legacy_points : undefined,
+      lineup: result?.matches[0]?.stats.map((player) => ({
         name: player.name, captain: player.id === result.lineup.captain, keeper: player.id === result.lineup.keeper,
       })),
     };

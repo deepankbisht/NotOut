@@ -30,8 +30,8 @@ export function GET(request: NextRequest) {
   const browser = browserFor(request);
   const challenge = getChallenge();
   const view = request.nextUrl.searchParams.get("rankings");
-  const payload = view === "daily" || view === "all"
-    ? {challenge, rankings: rankings(challenge.day, browser.id, view === "all")}
+  const payload = view === "daily" || view === "all" || view === "previous"
+    ? {challenge, rankings: rankings(challenge.day, browser.id, view)}
     : {challenge, result: findRun(challenge.day, browser.id)};
   return respond(payload, 200, browser, request);
 }

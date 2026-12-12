@@ -116,11 +116,6 @@ export function canBowl(player: Player) {
   return (player.role === "BOWL" || player.role === "AR") && player.delivered >= 12;
 }
 
-export function draftSquads(mode: Mode, day: string) {
-  if (mode === "practice") return squads;
-  return [...squads].sort((a, b) => hash(day + a.id) - hash(day + b.id)).slice(0, 8);
-}
-
 export function pickIssue(picked: Player[], player: Player) {
   if (picked.some((choice) => choice.person === player.person)) return "Cricketer already drafted.";
   if (picked.length >= 11) return "Your XI is full.";
@@ -137,10 +132,8 @@ export function pickIssue(picked: Player[], player: Player) {
 }
 
 export function validateLineup(lineup: Lineup, mode: Mode, day: string) {
-  const legacyPool = !lineup.draft && mode === "daily"
-    ? new Set(draftSquads(mode, day).map((squad) => squad.id)) : undefined;
   const players = lineup.ids.map((id) => playersById.get(id));
-  if (players.length !== 11 || players.some((player) => !player || (legacyPool && !legacyPool.has(player.squad)))) {
+  if (players.length !== 11 || players.some((player) => !player)) {
     return "Pick 11 eligible players from this draft pool.";
   }
   const xi = players as Player[];
@@ -153,7 +146,7 @@ export function validateLineup(lineup: Lineup, mode: Mode, day: string) {
   }
   if (!lineup.ids.includes(lineup.captain)) return "Appoint a captain from your XI.";
   if (!lineup.name.trim() || lineup.name.trim().length > 32) return "Use a team name of 1–32 characters.";
-  if (mode !== "practice" && lineup.draft && !validRolls(lineup, mode, day)) {
+  if (mode !== "practice" && !validRolls(lineup, mode, day)) {
     return "Draft one player from each rolled squad before submitting.";
   }
   return null;
