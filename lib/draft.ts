@@ -7,6 +7,7 @@ export type Role = (typeof roles)[number];
 export type Mode = "daily" | "solo" | "practice";
 export type RollMode = Exclude<Mode, "practice">;
 export const rerollLimit = 3;
+const bowlingPreferenceMargin = 5;
 
 export const roleNames: Record<Role, string> = {
   BAT: "Batter",
@@ -168,15 +169,36 @@ function validRolls(lineup: Lineup, mode: RollMode, day: string) {
     && deck[draw]?.id === playersById.get(id)?.squad);
 }
 
-export function completeDraft(existing: Player[], pool: Squad[]) {
+export function preferredRatedPlayer<T extends {id: string}>(
+  candidates: readonly T[], getRating: (candidate: T) => number | undefined,
+) {
+  const ranked = candidates.flatMap((candidate) => {
+    const score = getRating(candidate);
+    return score === undefined ? [] : [{candidate, score, role: playersById.get(candidate.id)?.role}];
+  }).sort((a, b) => b.score - a.score);
+
+  const leader = ranked[0];
+  if (leader?.role !== "BAT") return leader?.candidate;
+  // Measure the gap from the highest rating so near ties cannot chain across several players.
+  const bowler = ranked.find((entry) => entry.role === "BOWL" && leader.score - entry.score < bowlingPreferenceMargin);
+  if (!bowler) return leader.candidate;
+  const other = ranked.find((entry) => entry.role !== "BAT" && entry.role !== "BOWL" && entry.score > bowler.score);
+  return (other ?? bowler).candidate;
+}
+
+export function completeDraft(existing: Player[], pool: Squad[], getRating?: (player: Player) => number | undefined) {
   const remaining = pool.flatMap((squad) => squad.players).sort((a, b) => a.cost - b.cost || b.matches - a.matches);
   const xi = [...existing];
 
   function add(criteria: (player: Player) => boolean) {
     const cap = budget - xi.reduce((sum, player) => sum + player.cost, 0);
     const overseasSpots = maxOverseas - xi.filter((player) => player.overseas).length;
-    const player = remaining.find((candidate) => criteria(candidate) && candidate.cost <= cap
+    const eligible = remaining.filter((candidate) => criteria(candidate) && candidate.cost <= cap
       && (!candidate.overseas || overseasSpots > 0) && !xi.some((picked) => picked.person === candidate.person));
+    const cheapest = eligible[0];
+    const player = cheapest && getRating
+      ? preferredRatedPlayer(eligible.filter((candidate) => candidate.cost === cheapest.cost), getRating) ?? cheapest
+      : cheapest;
     if (player) xi.push(player);
     return Boolean(player);
   }

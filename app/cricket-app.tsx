@@ -188,7 +188,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   }
 
   function quickFill() {
-    const players = completeDraft(picked, squads);
+    const players = completeDraft(picked, squads, (player) => playerRatings.get(player.id)?.overall);
     if (!players) {
       setMessage("Free up a roster spot or some credits, then try again.");
       return;
