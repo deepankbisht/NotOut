@@ -102,13 +102,18 @@ export function draftStorageKey(mode: Mode, day: string) {
   return `cricket-draft-v2:${mode}:${mode === "daily" ? day : "open"}`;
 }
 
+export function shuffle<T>(items: readonly T[], random: () => number) {
+  const shuffled = [...items];
+  for (let index = shuffled.length - 1; index > 0; index--) {
+    const other = Math.floor(random() * (index + 1));
+    [shuffled[index], shuffled[other]] = [shuffled[other], shuffled[index]];
+  }
+  return shuffled;
+}
+
 export function rollDeck(mode: RollMode, day: string, seed: string) {
   const random = randomFor(mode === "daily" ? `ipl-draft/${day}` : `ipl-solo/${seed}`);
-  const deck = [...squads];
-  for (let index = deck.length - 1; index > 0; index--) {
-    const other = Math.floor(random() * (index + 1));
-    [deck[index], deck[other]] = [deck[other], deck[index]];
-  }
+  const deck = shuffle(squads, random);
   return [...deck, ...deck.slice(0, 11 + rerollLimit - deck.length)];
 }
 
