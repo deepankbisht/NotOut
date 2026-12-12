@@ -1,6 +1,6 @@
 # 100xCricket
 
-Draft a playing XI from historical IPL rosters and take it through a six-team league and IPL-style playoffs. The results page shows match-by-match scorecards, individual performance points, and the league table.
+Roll historical IPL squads, draft a playing XI, and play 14 league matches. Eight wins earn a semifinal spot, followed by a final if you win your semifinal. Reveal each match yourself or watch automatic playback.
 
 ## Run locally
 
@@ -16,9 +16,11 @@ Open [localhost:3000](http://localhost:3000). Use `npm run check` for TypeScript
 ## Draft rules
 
 - Twelve curated franchise-season squads span the 2018, 2019, and 2020 IPL seasons.
-- Pick 11 distinct cricketers within 100 credits, with one designated wicketkeeper, at least five bowlers, and up to four overseas players. Arrange the batting order and name a captain for a 1.5× points multiplier.
-- The Daily Draft uses a shared pool and allows one ranked run per browser session identifier. It resets at midnight IST. The All-Time board includes runs from closed days and reveals their lineups. Practice uses all squads and supports repeat runs.
-- For ranked play, the simulator uses a fixed group of historical opponents. The leaderboard sorts by tournament finish and average performance points per match.
+- Pick 11 distinct cricketers within 100 credits, with one designated wicketkeeper, at least five bowlers, and up to four overseas players. Arrange the batting order and name a captain, whose rating carries 1.5× weight in the team rating.
+- In Solo and Daily Draft, roll a franchise-season roster and take exactly one player. You have three re-rolls and can undo your latest pick. Free Draft lets you browse any available squad directly.
+- The Daily Draft uses the same roll sequence for everyone and allows one ranked run per browser session identifier. It resets at midnight IST. The All-Time board includes runs from closed days and reveals their lineups.
+- Ratings out of 99 combine performance (50%), contextual impact (35%), and workload and pressure importance (15%). Player cards use franchise-season data. Match scorecards use simulated events. The team rating out of 100 combines player contributions with match outcomes and run-rate performance.
+- Daily and All-Time rankings sort by total wins, then team rating. League standings sort by wins, then net run rate. The Previous Format tab retains entries from the original five-match league.
 
 ## Storage and data
 
