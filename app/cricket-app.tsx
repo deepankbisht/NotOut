@@ -365,7 +365,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
         <div className="lineup-actions">
           {!fieldMode && <button className="quiet" disabled={full} onClick={quickFill}><ListOrdered size={15} /> Quick fill</button>}
           {lastPick && <button className="quiet" onClick={() => removePlayer(lastPick.id, lastPick.draw)}><Undo2 size={15} /> Undo last pick</button>}
-          {(picked.length > 0 || draft.draw > 0) && <button className="quiet" onClick={() => {
+          {(picked.length > 0 || fieldMode && draft.revealed) && <button className="quiet" onClick={() => {
             save(newDraft(mode, challenge.day));
             setPending(undefined);
             setRole("all");
