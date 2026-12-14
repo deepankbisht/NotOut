@@ -1,4 +1,5 @@
 import historicalData from "../data/ipl.json";
+import {minimumBowlingOptions} from "./rules";
 
 export const budget = 100;
 export const maxOverseas = 4;
@@ -116,7 +117,7 @@ export function rollDeck(mode: RollMode, day: string, seed: string) {
 }
 
 export function canBowl(player: Player) {
-  return (player.role === "BOWL" || player.role === "AR") && player.delivered >= 12;
+  return player.role !== "WK" && player.delivered >= 12;
 }
 
 export function pickIssue(picked: Player[], player: Player) {
@@ -128,7 +129,7 @@ export function pickIssue(picked: Player[], player: Player) {
   if (credits < 0) return "This player costs more than your remaining credits.";
   if (credits < openSlots * minimumDraftCost) return "This pick leaves too few credits to complete the XI.";
   if (xi.filter((choice) => choice.overseas).length > maxOverseas) return "Overseas limit reached.";
-  const bowlingNeeded = Math.max(0, 5 - xi.filter(canBowl).length);
+  const bowlingNeeded = Math.max(0, minimumBowlingOptions - xi.filter(canBowl).length);
   const keeperNeeded = Number(!xi.some((choice) => choice.role === "WK"));
   if (bowlingNeeded + keeperNeeded > openSlots) {
     if (!openSlots) return keeperNeeded ? "Your last pick must be a wicketkeeper." : "Your last pick must be a bowling option.";
@@ -180,7 +181,7 @@ function draftCompletion(slots: Player[][]) {
     const added: Player[] = [];
     const remainingCredits = budget - picked.reduce((sum, player) => sum + player.cost, 0);
     const overseasSpots = maxOverseas - picked.filter((player) => player.overseas).length;
-    const bowlingPlaces = Math.max(0, 5 - picked.filter(canBowl).length);
+    const bowlingPlaces = Math.max(0, minimumBowlingOptions - picked.filter(canBowl).length);
     const keeperPlace = Number(!picked.some((player) => player.role === "WK"));
 
     function search(index: number, places: number, bowlers: number, keeper: number, overseas: number, credits: number): boolean {
@@ -213,7 +214,7 @@ export function validateLineup(lineup: Lineup, mode: Mode, day: string) {
   if (new Set(xi.map((player) => player.person)).size !== 11) return "Each cricketer can appear only once.";
   if (xi.filter((player) => player.overseas).length > maxOverseas) return "Pick up to four overseas players.";
   if (xi.reduce((sum, player) => sum + player.cost, 0) > budget) return "Your XI must fit within 100 credits.";
-  if (xi.filter(canBowl).length < 5) return "Pick at least five players who can bowl.";
+  if (xi.filter(canBowl).length < minimumBowlingOptions) return "Pick at least five bowling options. Eligible all-rounders and part-time bowlers count.";
   if (!xi.some((player) => player.id === lineup.keeper && player.role === "WK")) {
     return "Designate a wicketkeeper from your XI.";
   }
@@ -285,7 +286,7 @@ export function completeDraft(existing: Player[], pool: Squad[], getRating?: (pl
   if (!xi.some((player) => player.role === "WK") && (xi.length >= 11 || !add((p) => p.role === "WK"))) {
     return finishWithSearch();
   }
-  while (xi.filter(canBowl).length < 5) {
+  while (xi.filter(canBowl).length < minimumBowlingOptions) {
     if (xi.length >= 11 || !add(canBowl)) return finishWithSearch();
   }
   while (xi.length < 11) {

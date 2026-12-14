@@ -14,7 +14,7 @@ import {
 } from "../lib/draft";
 import type {RunResult} from "../lib/simulation";
 import {playerRatings, seasonRatingDetails} from "../lib/ratings";
-import {leagueMatches, qualifyingWins} from "../lib/rules";
+import {leagueMatches, minimumBowlingOptions, qualifyingWins} from "../lib/rules";
 import {readDraft, rememberDraft, type DraftState} from "./draft-session";
 import {rememberRun} from "./results/run-storage";
 import {Pitch} from "./pitch";
@@ -100,6 +100,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   const available = useMemo(() => squad && draftAvailability(picked, squad.players, fieldMode ? deck.slice(draft.draw + 1) : undefined),
     [picked, squad, fieldMode, deck, draft.draw]);
   const credits = budget - picked.reduce((total, player) => total + player.cost, 0);
+  const bowlingOptions = picked.filter(canBowl).length;
   const overseas = picked.filter((player) => player.overseas).length;
   const issue = validateLineup(lineup, mode, challenge.day);
   const locked = mode === "daily" && Boolean(dailyResult);
@@ -211,7 +212,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   const roster = squad?.players.filter((player) => role === "all" || player.role === role) ?? [];
   const canPick = squad?.players.some((player) => available?.issues.get(player.id) === null);
   const visiblePick = roster.some((player) => available?.issues.get(player.id) === null);
-  const finalRole = !lineup.keeper ? "a wicketkeeper" : picked.filter(canBowl).length < 5 ? "a bowling option" : "an available player";
+  const finalRole = !lineup.keeper ? "a wicketkeeper" : bowlingOptions < minimumBowlingOptions ? "a bowling option" : "an eligible player";
 
   return <main className="shell draft-page">
     <div className="draft-masthead">
@@ -338,7 +339,8 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
         </ol>}
         <div className="lineup-features">
           <span className={lineup.keeper ? "met" : ""}>{lineup.keeper ? <Check size={14} /> : <Shield size={14} />} Keeper</span>
-          <span className={picked.filter(canBowl).length >= 5 ? "met" : ""}><Target size={14} /> {Math.min(picked.filter(canBowl).length, 5)}/5 bowling options</span>
+          <span className={bowlingOptions >= minimumBowlingOptions ? "met" : ""}><Target size={14} />
+            {bowlingOptions >= minimumBowlingOptions ? bowlingOptions : `${bowlingOptions}/${minimumBowlingOptions}`} bowling options</span>
           <span className={lineup.captain ? "met" : ""}><Flag size={14} /> Captain</span>
         </div>
         {full && <label className="name-field">Team name
@@ -380,7 +382,8 @@ function PlayerRow({player, added, removable, selected, unavailable, onSelect}: 
   const action = removable ? `Remove ${player.name}` : added ? `${player.name} already drafted` : `Select ${player.name}`;
   return <tr className={selected || added ? "picked" : undefined}>
     <th scope="row" className="player-identity"><strong>{player.name}</strong>
-      <span>{roleNames[player.role]}{player.overseas && <Globe2 size={12} aria-label="Overseas player" />}</span>
+      <span>{roleNames[player.role]}{player.role !== "BOWL" && canBowl(player) && " · Can bowl"}
+        {player.overseas && <Globe2 size={12} aria-label="Overseas player" />}</span>
     </th>
     <td className="draft-matches">{player.matches}</td>
     <td>{player.runs}</td>
