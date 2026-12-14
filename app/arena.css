@@ -215,7 +215,7 @@
 
 .daily-reconnect { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: 6px 12px; padding: 9px 12px; margin-bottom: 12px; }
-.tournament { max-width: 1020px; margin-inline: auto; }
+.tournament { max-width: 1020px; margin-inline: auto; overflow-wrap: anywhere; }
 .tournament-controls { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .playback-speed { display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; color: var(--muted); }
 .playback-speed select { padding: 5px 6px; }
@@ -241,7 +241,7 @@
 .outcome.won { background: #e7f1e8; color: #235139; }
 .outcome.lost { background: #f7e9e6; color: #933b32; }
 .revealed-body { padding: 11px; border-top: 1px solid var(--line); }
-.score-strip { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px;
+.score-strip { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px;
   padding: 14px 10px; background: var(--header); color: #fff; border-radius: 5px; text-align: center; }
 .score-strip > div { display: grid; gap: 2px; max-width: 100%; }
 .score-strip > div > span { font-size: .87rem; font-weight: 760; }
