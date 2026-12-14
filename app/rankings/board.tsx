@@ -13,14 +13,31 @@ export function Rankings({day}: {day: string}) {
   const [feed, setFeed] = useState<{tab: RankingView; day?: string; rows: Ranking[]; error: boolean}>();
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/game?rankings=${tab}`, {signal: controller.signal}).then(async (response) => {
-      if (!response.ok) throw new Error("Leaderboard unavailable");
-      const {challenge, rankings}: {challenge: {day: string}; rankings: Ranking[]} = await response.json();
-      if (!controller.signal.aborted) setFeed({tab, day: challenge.day, rows: rankings, error: false});
-    }).catch(() => {
-      if (!controller.signal.aborted) setFeed({tab, rows: [], error: true});
-    });
-    return () => controller.abort();
+    let timer: number | undefined;
+
+    async function loadRankings() {
+      try {
+        const response = await fetch(`/api/game?rankings=${tab}`, {signal: controller.signal});
+        if (!response.ok) throw new Error("Leaderboard unavailable");
+        const {challenge, rankings}: {challenge: {day: string; closesAt: number}; rankings: Ranking[]} = await response.json();
+        if (controller.signal.aborted) return;
+
+        setFeed({tab, day: challenge.day, rows: rankings, error: false});
+        const serverTime = Date.parse(response.headers.get("date") ?? "");
+        const delay = challenge.closesAt - (Number.isFinite(serverTime) ? serverTime : Date.now());
+        timer = window.setTimeout(loadRankings, Math.max(1000, delay + 1000));
+      } catch {
+        if (controller.signal.aborted) return;
+        setFeed((current) => ({tab, day: current?.tab === tab ? current.day : undefined, rows: [], error: true}));
+        timer = window.setTimeout(loadRankings, 30_000);
+      }
+    }
+
+    void loadRankings();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
   }, [tab]);
 
   const ready = feed?.tab === tab;
@@ -40,7 +57,7 @@ export function Rankings({day}: {day: string}) {
         {tab === "daily" && <time className="deadline" dateTime={displayDay}>{dateLabel.format(new Date(`${displayDay}T12:00:00+05:30`))}</time>}
       </div>
       {!ready ? <p className="inline-empty" role="status">Loading rankings…</p>
-        : feed.error ? <p className="inline-empty" role="alert">Rankings couldn’t load. Please refresh to try again.</p>
+        : feed.error ? <p className="inline-empty" role="alert">Rankings couldn’t load. Retrying shortly.</p>
           : !feed.rows.length ? <RankingEmpty view={tab} />
             : <div className="table-scroll"><table className="ranking-table">
               <thead><tr><th>Rank</th><th>Team</th><th>Total wins</th>{!previous && <th>League wins</th>}
