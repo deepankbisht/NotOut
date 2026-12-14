@@ -45,7 +45,7 @@ export default async function SquadPage({params}: {params: Promise<{id: string}>
             <th scope="col">Mat</th><th scope="col">Runs</th><th scope="col">High</th><th scope="col"><abbr title="Batting strike rate">SR</abbr></th>
             <th scope="col">4s</th><th scope="col">6s</th><th scope="col">Wkts</th><th scope="col"><abbr title="Bowling economy">Econ</abbr></th>
             <th scope="col">Catches</th><th scope="col">Stumpings</th>
-            <th scope="col">Rating</th>{draftSquad && <th scope="col">Credits</th>}
+            <th scope="col">Rating</th>
           </tr></thead>
           <tbody>{roster.map((player) => {
             const draftPlayer = draftPlayers.get(player.person);
@@ -58,7 +58,6 @@ export default async function SquadPage({params}: {params: Promise<{id: string}>
               <td>{player.delivered ? (6 * player.conceded / player.delivered).toFixed(2) : "—"}</td>
               <td>{player.catches}</td><td>{player.stumpings}</td>
               <td className="rating-cell" title={rating && seasonRatingDetails(rating)}>{rating?.overall ?? "—"}</td>
-              {draftSquad && <td>{draftPlayer?.cost ?? "—"}</td>}
             </tr>;
           })}</tbody>
         </table>

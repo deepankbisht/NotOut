@@ -184,11 +184,12 @@
   border-radius: 50%; color: #fff; background: var(--accent-dark); font-size: .59rem; }
 .pitch-name { max-width: 100%; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: #152c1a; background: #eff3e9; border-radius: 2px; font-size: .65rem; font-weight: 750; }
-.lineup-credits, .lineup-features { display: flex; align-items: center; justify-content: space-between; gap: 6px 8px; flex-wrap: wrap; }
-.lineup-credits { border-bottom: 1px solid var(--line-soft); padding: 9px 0; color: var(--muted); font-size: .82rem; }
-.lineup-credits span, .lineup-features span { display: inline-flex; gap: 4px; align-items: center; }
-.lineup-credits strong { color: var(--text); }
-.lineup-credits svg, .lineup-features .met { color: var(--accent); }
+.lineup-features { display: flex; align-items: center; justify-content: space-between; gap: 6px 8px; flex-wrap: wrap; }
+.lineup-overseas { display: flex; border-bottom: 1px solid var(--line-soft); padding: 9px 0; color: var(--muted); font-size: .82rem; }
+.lineup-overseas, .lineup-features span { gap: 4px; align-items: center; }
+.lineup-features span { display: inline-flex; }
+.lineup-overseas strong { color: var(--text); }
+.lineup-overseas svg, .lineup-features .met { color: var(--accent); }
 .role-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin: 9px 0; }
 .role-counts span { display: flex; justify-content: center; align-items: center; gap: 5px; padding: 4px; color: var(--muted);
   background: var(--card); border: 1px solid var(--line); border-radius: 4px; font-size: .75rem; }

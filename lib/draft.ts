@@ -1,7 +1,6 @@
 import historicalData from "../data/ipl.json";
 import {minimumBowlingOptions} from "./rules";
 
-export const budget = 100;
 export const maxOverseas = 4;
 export const roles = ["BAT", "WK", "AR", "BOWL"] as const;
 export type Role = (typeof roles)[number];
@@ -25,7 +24,6 @@ export interface Player extends Omit<Profile, "role"> {
   squad: string;
   club: Club;
   year: number;
-  cost: number;
 }
 export interface Squad {
   id: string;
@@ -66,13 +64,11 @@ export const squads: Squad[] = historicalData.squads.map(({players, ...squad}) =
     squad: squad.id,
     club: squad.short as Club,
     year: squad.year,
-    cost: Math.min(12, Math.round(6 + player.runs / player.matches / 9 + player.wickets / player.matches * 2.4)),
   })),
 }));
 export const baselines: Record<string, number[][]> = historicalData.baselines;
 export const playersById = new Map(squads.flatMap((squad) => squad.players.map((p) => [p.id, p])));
 export const squadsById = new Map(squads.map((squad) => [squad.id, squad]));
-const minimumDraftCost = Math.min(...Array.from(playersById.values(), (player) => player.cost));
 
 export function hash(value: string) {
   let result = 2166136261;
@@ -125,9 +121,6 @@ export function pickIssue(picked: Player[], player: Player) {
   if (picked.length >= 11) return "Your XI is full.";
   const openSlots = 10 - picked.length;
   const xi = [...picked, player];
-  const credits = budget - xi.reduce((sum, choice) => sum + choice.cost, 0);
-  if (credits < 0) return "This player costs more than your remaining credits.";
-  if (credits < openSlots * minimumDraftCost) return "This pick leaves too few credits to complete the XI.";
   if (xi.filter((choice) => choice.overseas).length > maxOverseas) return "Overseas limit reached.";
   const bowlingNeeded = Math.max(0, minimumBowlingOptions - xi.filter(canBowl).length);
   const keeperNeeded = Number(!xi.some((choice) => choice.role === "WK"));
@@ -153,54 +146,51 @@ export function draftAvailability(picked: Player[], roster: Player[], futureSqua
 }
 
 function draftCompletion(slots: Player[][]) {
-  const options = slots.map((players) => [...players].sort((a, b) => a.cost - b.cost).map((player) => ({
+  const options = slots.map((players) => players.map((player) => ({
     player, bowl: Number(canBowl(player)), keep: Number(player.role === "WK"), overseas: Number(player.overseas),
   })));
-  // This cheaper search ignores duplicates between slots to get a minimum credit cost.
-  const cheapestByRole = options.map((group) => group.filter((option, index) => group.findIndex((other) =>
+  // Rule combinations give a quick feasibility check before looking at duplicate players.
+  const combinations = options.map((group) => group.filter((option, index) => group.findIndex((other) =>
     other.bowl === option.bowl && other.keep === option.keep && other.overseas === option.overseas) === index));
-  const minimums = new Map<string, number>();
+  const fitsByRule = new Map<string, boolean>();
 
-  function minimumCost(index: number, places: number, bowlers: number, keeper: number, overseas: number): number {
-    if (overseas < 0 || places < bowlers + keeper || places > options.length - index) return Infinity;
-    if (!places) return 0;
+  function canFit(index: number, places: number, bowlers: number, keeper: number, overseas: number): boolean {
+    if (overseas < 0 || places < bowlers + keeper || places > options.length - index) return false;
+    if (!places) return true;
     const key = [index, places, bowlers, keeper, overseas].join("/");
-    const known = minimums.get(key);
+    const known = fitsByRule.get(key);
     if (known !== undefined) return known;
-    let cost = minimumCost(index + 1, places, bowlers, keeper, overseas);
-    for (const option of cheapestByRole[index]) {
-      cost = Math.min(cost, option.player.cost + minimumCost(index + 1, places - 1,
-        Math.max(0, bowlers - option.bowl), Math.max(0, keeper - option.keep), overseas - option.overseas));
-    }
-    minimums.set(key, cost);
-    return cost;
+    const fits = combinations[index].some((option) => canFit(index + 1, places - 1,
+      Math.max(0, bowlers - option.bowl), Math.max(0, keeper - option.keep), overseas - option.overseas))
+      || canFit(index + 1, places, bowlers, keeper, overseas);
+    fitsByRule.set(key, fits);
+    return fits;
   }
 
   return (picked: Player[]): Player[] | null => {
     const taken = new Set(picked.map((player) => player.person));
     const added: Player[] = [];
-    const remainingCredits = budget - picked.reduce((sum, player) => sum + player.cost, 0);
     const overseasSpots = maxOverseas - picked.filter((player) => player.overseas).length;
     const bowlingPlaces = Math.max(0, minimumBowlingOptions - picked.filter(canBowl).length);
     const keeperPlace = Number(!picked.some((player) => player.role === "WK"));
 
-    function search(index: number, places: number, bowlers: number, keeper: number, overseas: number, credits: number): boolean {
-      if (credits < minimumCost(index, places, bowlers, keeper, overseas)) return false;
+    function search(index: number, places: number, bowlers: number, keeper: number, overseas: number): boolean {
+      if (!canFit(index, places, bowlers, keeper, overseas)) return false;
       if (!places) return true;
       for (const option of options[index]) {
         const {player} = option;
-        if (taken.has(player.person) || option.overseas > overseas || player.cost > credits) continue;
+        if (taken.has(player.person) || option.overseas > overseas) continue;
         taken.add(player.person);
         added.push(player);
         if (search(index + 1, places - 1, Math.max(0, bowlers - option.bowl), Math.max(0, keeper - option.keep),
-          overseas - option.overseas, credits - player.cost)) return true;
+          overseas - option.overseas)) return true;
         added.pop();
         taken.delete(player.person);
       }
-      return search(index + 1, places, bowlers, keeper, overseas, credits);
+      return search(index + 1, places, bowlers, keeper, overseas);
     }
 
-    return search(0, 11 - picked.length, bowlingPlaces, keeperPlace, overseasSpots, remainingCredits)
+    return search(0, 11 - picked.length, bowlingPlaces, keeperPlace, overseasSpots)
       ? [...picked, ...added] : null;
   };
 }
@@ -213,7 +203,6 @@ export function validateLineup(lineup: Lineup, mode: Mode, day: string) {
   const xi = players as Player[];
   if (new Set(xi.map((player) => player.person)).size !== 11) return "Each cricketer can appear only once.";
   if (xi.filter((player) => player.overseas).length > maxOverseas) return "Pick up to four overseas players.";
-  if (xi.reduce((sum, player) => sum + player.cost, 0) > budget) return "Your XI must fit within 100 credits.";
   if (xi.filter(canBowl).length < minimumBowlingOptions) return "Pick at least five bowling options. Eligible all-rounders and part-time bowlers count.";
   if (!xi.some((player) => player.id === lineup.keeper && player.role === "WK")) {
     return "Designate a wicketkeeper from your XI.";
@@ -255,7 +244,7 @@ export function preferredRatedPlayer<T extends {id: string}>(
 }
 
 export function completeDraft(existing: Player[], pool: Squad[], getRating?: (player: Player) => number | undefined) {
-  const remaining = pool.flatMap((squad) => squad.players).sort((a, b) => a.cost - b.cost || b.matches - a.matches);
+  const remaining = pool.flatMap((squad) => squad.players).sort((a, b) => b.matches - a.matches);
   const xi = [...existing];
   function finishWithSearch() {
     const byPerson = new Map<string, Player[]>();
@@ -271,14 +260,10 @@ export function completeDraft(existing: Player[], pool: Squad[], getRating?: (pl
   }
 
   function add(criteria: (player: Player) => boolean) {
-    const cap = budget - xi.reduce((sum, player) => sum + player.cost, 0);
     const overseasSpots = maxOverseas - xi.filter((player) => player.overseas).length;
-    const eligible = remaining.filter((candidate) => criteria(candidate) && candidate.cost <= cap
+    const eligible = remaining.filter((candidate) => criteria(candidate)
       && (!candidate.overseas || overseasSpots > 0) && !xi.some((picked) => picked.person === candidate.person));
-    const cheapest = eligible[0];
-    const player = cheapest && getRating
-      ? preferredRatedPlayer(eligible.filter((candidate) => candidate.cost === cheapest.cost), getRating) ?? cheapest
-      : cheapest;
+    const player = (getRating && preferredRatedPlayer(eligible, getRating)) ?? eligible[0];
     if (player) xi.push(player);
     return Boolean(player);
   }

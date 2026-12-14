@@ -5,10 +5,10 @@ import {useRouter} from "next/navigation";
 import {useEffect, useMemo, useRef, useState, type CSSProperties} from "react";
 import {
   ArrowDown, ArrowUp, Check, ChevronsUpDown, Clock3, Dices, Flag, Globe2,
-  ListOrdered, RotateCcw, Shield, Target, Trophy, Undo2, X, Zap,
+  ListOrdered, RotateCcw, Shield, Target, Trophy, Undo2, X,
 } from "lucide-react";
 import {
-  budget, canBowl, clubColors, completeDraft, draftAvailability, maxOverseas, playersById, rerollLimit,
+  canBowl, clubColors, completeDraft, draftAvailability, maxOverseas, playersById, rerollLimit,
   roleNames, roles, rollDeck, squads, squadsById, validateLineup,
   type Lineup, type Mode, type Player, type Role,
 } from "../lib/draft";
@@ -99,7 +99,6 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   const picked = useMemo(() => lineup.ids.map((id) => playersById.get(id)!), [lineup.ids]);
   const available = useMemo(() => squad && draftAvailability(picked, squad.players, fieldMode ? deck.slice(draft.draw + 1) : undefined),
     [picked, squad, fieldMode, deck, draft.draw]);
-  const credits = budget - picked.reduce((total, player) => total + player.cost, 0);
   const bowlingOptions = picked.filter(canBowl).length;
   const overseas = picked.filter((player) => player.overseas).length;
   const issue = validateLineup(lineup, mode, challenge.day);
@@ -175,7 +174,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   function quickFill() {
     const players = completeDraft(picked, squads, (player) => playerRatings.get(player.id)?.overall);
     if (!players) {
-      setMessage("Free up a roster spot or some credits, then try again.");
+      setMessage("Replace an earlier pick to leave room for a keeper and five bowling options.");
       return;
     }
     updateLineup({...lineup, ids: players.map((player) => player.id),
@@ -271,7 +270,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
             <button className="primary" disabled={available?.issues.get(selected.id) !== null}
               onClick={() => choose(selected)}><Check size={16} /> Add to XI</button>
           </div>}
-          {picked.length === 10 && <p className="lineup-hint">Pick {finalRole} for {credits} credits or less to complete your XI.</p>}
+          {picked.length === 10 && <p className="lineup-hint">Pick {finalRole} to complete your XI.</p>}
           {!full && !canPick && <p className="lineup-hint">
             {fieldMode ? canReroll ? "Re-roll for a squad that can complete your XI." : "Undo your last pick to leave room for a valid XI."
               : "Try another squad or replace an earlier pick to complete your XI."}
@@ -284,7 +283,6 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
                 <th scope="col" className="draft-matches"><abbr title="Matches played">Mat</abbr></th>
                 <th scope="col">Runs</th><th scope="col"><abbr title="Wickets">Wkts</abbr></th>
                 <th scope="col">Rating</th>
-                <th scope="col"><abbr title="Draft credits">Cr</abbr></th>
                 <th scope="col"><span className="visually-hidden">Draft action</span></th>
               </tr></thead>
               {roles.map((group) => {
@@ -292,7 +290,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
                   .sort((a, b) => playerRatings.get(b.id)!.overall - playerRatings.get(a.id)!.overall);
                 if (!members.length) return null;
                 return <tbody key={group}>
-                  <tr className="draft-role-heading"><th colSpan={7} scope="rowgroup">{roleNames[group]}s</th></tr>
+                  <tr className="draft-role-heading"><th colSpan={6} scope="rowgroup">{roleNames[group]}s</th></tr>
                   {members.map((player) => {
                     const added = lineup.ids.includes(player.id);
                     return <PlayerRow key={player.id} player={player} added={added} removable={added && !fieldMode} selected={pending === player.id}
@@ -314,10 +312,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
         <div className="section-heading"><div><h2>Your playing XI</h2><p>Batting order and captain</p></div>
           <div className="lineup-counter"><strong>{picked.length}</strong><span> / 11</span></div></div>
         <Pitch players={picked} captain={lineup.captain} />
-        <div className="lineup-credits">
-          <span><Zap size={15} /> <strong>{credits}</strong> credits left</span>
-          <span><Globe2 size={15} /> <strong>{overseas} / {maxOverseas}</strong> overseas</span>
-        </div>
+        <div className="lineup-overseas"><Globe2 size={15} /> <strong>{overseas} / {maxOverseas}</strong> overseas</div>
         <div className="role-counts">{roles.map((item) => <span key={item} title={roleNames[item]}><strong>
           {picked.filter((player) => player.role === item).length}</strong>{item}</span>)}</div>
         {!!picked.length && <ol className="batting-order">
@@ -390,7 +385,6 @@ function PlayerRow({player, added, removable, selected, unavailable, onSelect}: 
     <td>{player.wickets}</td>
     <td className="draft-rating"><span title={seasonRatingDetails(rating)}
       aria-label={`Season rating ${rating.overall}`}><strong>{rating.overall}</strong></span></td>
-    <td>{player.cost}</td>
     <td className="draft-action">
       <button className="pick-button" disabled={Boolean(blocked)} onClick={onSelect}
         title={removable ? "Remove from XI" : blocked ?? "Select player"}
