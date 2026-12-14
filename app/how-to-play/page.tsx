@@ -8,7 +8,7 @@ export default function HowToPlayPage() {
     <header className="section-heading"><div><h1>How to play</h1><p>Pick your XI and give it a shot at the IPL trophy.</p></div></header>
     <div className="panel rules-grid">
       <section><h2>Roll and draft</h2><p>Each roll reveals one IPL franchise from a specific season. Pick one player from that roster, then roll again. You get three re-rolls. In Free Draft, browse any available roster.</p></section>
-      <section><h2>Set your XI</h2><p>Spend up to 100 credits on 11 distinct players. Include a wicketkeeper and five bowling options, with at most four overseas players. Set your batting order and choose a captain.</p></section>
+      <section><h2>Set your XI</h2><p>Pick 11 distinct players, including a wicketkeeper and at least five bowling options. Players who delivered at least 12 legal balls in their selected season can count toward the bowling total, including all-rounders and part-time bowlers. Choose up to four overseas players, set your batting order, and name a captain.</p></section>
       <section><h2>Play the tournament</h2><p>Play {leagueMatches} randomly drawn historical IPL opponents. Win at least {qualifyingWins} to reach the semifinal. Both knockout opponents have a historical strength of at least {eliteOpponentStrength}/{teamScale} and play with a tougher match setting.</p></section>
       <section><h2>Rank your team</h2><p>League standings sort by wins and net run rate. The Daily Draft gives everyone the same opponents for that day. Daily and All-Time rankings sort by total wins, including knockouts, then team rating.</p></section>
       <section className="rules-points"><h2>Player ratings</h2>

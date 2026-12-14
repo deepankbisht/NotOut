@@ -16,7 +16,7 @@ Open [localhost:3000](http://localhost:3000). Use `npm run check` for TypeScript
 ## Draft rules
 
 - Twelve curated franchise-season squads span the 2018, 2019, and 2020 IPL seasons.
-- Pick 11 distinct cricketers within 100 credits, with one designated wicketkeeper, at least five bowlers, and up to four overseas players. Arrange the batting order and name a captain, whose rating carries 1.5× weight in the team rating.
+- Pick 11 distinct cricketers with one designated wicketkeeper, at least five bowling options, and up to four overseas players. Bowlers, all-rounders, and batters count as bowling options when they delivered at least 12 legal balls in the selected IPL season. Arrange the batting order and name a captain, whose rating carries 1.5× weight in the team rating.
 - In Solo and Daily Draft, roll a franchise-season roster and take exactly one player. You have three re-rolls and can undo your latest pick. Free Draft lets you browse any available squad directly.
 - The Daily Draft uses the same roll sequence for everyone and allows one ranked run per browser session identifier. It resets at midnight IST. The All-Time board includes runs from closed days and reveals their lineups.
 - League opponents come from 166 team-seasons across 2008–2026. Everyone in the same Daily Draft gets the same schedule. Solo and Free Draft draw a fresh schedule each run. Three elite opponents are reserved in each league draw so both knockout opponents meet the 90/100 minimum.
