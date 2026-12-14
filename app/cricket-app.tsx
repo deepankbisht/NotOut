@@ -307,7 +307,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
                   .sort((a, b) => playerRatings.get(b.id)!.overall - playerRatings.get(a.id)!.overall);
                 if (!members.length) return null;
                 return <tbody key={group}>
-                  <tr className="draft-role-heading"><th colSpan={6} scope="rowgroup">{roleNames[group]}s</th></tr>
+                  <tr className="draft-role-heading"><th colSpan={6} scope="rowgroup">{`${roleNames[group]}s`}</th></tr>
                   {members.map((player) => {
                     const added = lineup.ids.includes(player.id);
                     return <PlayerRow key={player.id} player={player} added={added} removable={added && !fieldMode} selected={pending === player.id}
