@@ -213,6 +213,8 @@
 .lineup-actions .quiet { font-size: .79rem; }
 .mobile-review { display: none; }
 
+.daily-reconnect { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 6px 12px; padding: 9px 12px; margin-bottom: 12px; }
 .tournament { max-width: 1020px; margin-inline: auto; }
 .tournament-controls { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .playback-speed { display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; color: var(--muted); }

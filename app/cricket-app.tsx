@@ -57,6 +57,8 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   const [pending, setPending] = useState<string>();
   const [dailyResult, setDailyResult] = useState<RunResult | null>(null);
   const [ready, setReady] = useState(mode !== "daily");
+  const [dailyUnavailable, setDailyUnavailable] = useState(false);
+  const [dailyRequest, setDailyRequest] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [message, setMessage] = useState("");
   const confirmation = useRef<HTMLDialogElement>(null);
@@ -68,7 +70,11 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   useEffect(() => {
     const saved = readDraft(mode, initialChallenge.day);
     if (saved) setDraft(saved);
+  }, [mode, initialChallenge.day]);
+
+  useEffect(() => {
     if (mode !== "daily") return;
+    setReady(false);
     const controller = new AbortController();
     fetch("/api/game", {signal: controller.signal}).then(async (response) => {
       if (!response.ok) throw new Error("Daily challenge unavailable");
@@ -78,13 +84,16 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
       setDailyResult(data.result);
       if (data.challenge.day !== initialChallenge.day) {
         setDraft(readDraft(mode, data.challenge.day) ?? newDraft(mode, data.challenge.day));
+        setPending(undefined);
+        setRole("all");
       }
+      setDailyUnavailable(false);
       setReady(true);
     }).catch(() => {
-      if (!controller.signal.aborted) setMessage("The daily challenge couldn’t load. Refresh to reconnect.");
+      if (!controller.signal.aborted) setDailyUnavailable(true);
     });
     return () => controller.abort();
-  }, [mode, initialChallenge.day]);
+  }, [mode, initialChallenge.day, dailyRequest]);
 
   useEffect(() => {
     if (mode !== "daily") return;
@@ -221,6 +230,14 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
       {mode === "daily" ? <div className="deadline"><Clock3 size={17} /> Resets in <Countdown until={challenge.closesAt} /></div>
         : <Link className="outline" href={fieldMode ? "/free" : "/play"}>{fieldMode ? "Free draft" : "Solo draft"}</Link>}
     </div>
+
+    {dailyUnavailable && <section className="panel daily-reconnect">
+      <p className="error" role="alert">The Daily Draft couldn’t connect. Retry to continue with your picks.</p>
+      <button className="outline" onClick={() => {
+        setDailyUnavailable(false);
+        setDailyRequest((request) => request + 1);
+      }}>Retry connection</button>
+    </section>}
 
     {locked && dailyResult ? <section className="panel completed">
       <Trophy size={35} /><h2>Today’s XI is locked</h2>
