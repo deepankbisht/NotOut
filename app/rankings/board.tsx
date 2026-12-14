@@ -10,12 +10,13 @@ const dateLabel = new Intl.DateTimeFormat("en-IN", {dateStyle: "medium", timeZon
 
 export function Rankings({day}: {day: string}) {
   const [tab, setTab] = useState<RankingView>("daily");
-  const [feed, setFeed] = useState<{tab: RankingView; rows: Ranking[]; error: boolean}>();
+  const [feed, setFeed] = useState<{tab: RankingView; day?: string; rows: Ranking[]; error: boolean}>();
   useEffect(() => {
     const controller = new AbortController();
     fetch(`/api/game?rankings=${tab}`, {signal: controller.signal}).then(async (response) => {
       if (!response.ok) throw new Error("Leaderboard unavailable");
-      setFeed({tab, rows: (await response.json()).rankings, error: false});
+      const {challenge, rankings}: {challenge: {day: string}; rankings: Ranking[]} = await response.json();
+      if (!controller.signal.aborted) setFeed({tab, day: challenge.day, rows: rankings, error: false});
     }).catch(() => {
       if (!controller.signal.aborted) setFeed({tab, rows: [], error: true});
     });
@@ -24,6 +25,7 @@ export function Rankings({day}: {day: string}) {
 
   const ready = feed?.tab === tab;
   const previous = tab === "previous";
+  const displayDay = feed?.tab === "daily" ? feed.day ?? day : day;
   return <section className="rankings-page">
     <div className="section-heading"><div><h1>Rankings</h1><p>{previous
       ? "Results from the original five-match league and its scoring system."
@@ -35,7 +37,7 @@ export function Rankings({day}: {day: string}) {
           <button aria-pressed={tab === "all"} onClick={() => setTab("all")}><Trophy size={16} /> All-time</button>
           <button aria-pressed={previous} onClick={() => setTab("previous")}><Archive size={16} /> Previous format</button>
         </div>
-        {tab === "daily" && <span className="deadline">{dateLabel.format(new Date(day + "T12:00:00+05:30"))}</span>}
+        {tab === "daily" && <time className="deadline" dateTime={displayDay}>{dateLabel.format(new Date(`${displayDay}T12:00:00+05:30`))}</time>}
       </div>
       {!ready ? <p className="inline-empty" role="status">Loading rankings…</p>
         : feed.error ? <p className="inline-empty" role="alert">Rankings couldn’t load. Please refresh to try again.</p>
