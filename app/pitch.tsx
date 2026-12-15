@@ -1,7 +1,7 @@
 import type {CSSProperties} from "react";
 import {clubColors, type Player} from "../lib/draft";
 
-export function Pitch({players, captain}: {players: Player[]; captain: string}) {
+export function Pitch({players, captain}: {players: readonly (Player | undefined)[]; captain: string}) {
   return <div className="xi-pitch" aria-label="Playing XI batting order">
     <div className="pitch-square" aria-hidden><i /><i /></div>
     <ol>

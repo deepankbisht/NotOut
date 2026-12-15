@@ -4,12 +4,12 @@ import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {useEffect, useMemo, useRef, useState, type CSSProperties} from "react";
 import {
-  ArrowDown, ArrowUp, Check, ChevronsUpDown, Clock3, Dices, Flag, Globe2,
+  Check, ChevronsUpDown, Clock3, Dices, Flag, Globe2,
   ListOrdered, RotateCcw, Shield, Target, Trophy, Undo2, X,
 } from "lucide-react";
 import {
-  canBowl, clubColors, completeDraft, draftAvailability, maxOverseas, playersById, rerollLimit,
-  roleNames, roles, rollDeck, squads, squadsById, validateLineup,
+  battingBands, battingPositions, canBowl, canCompleteDraft, clubColors, completeDraft, defaultBowlingOrder,
+  draftAvailability, maxOverseas, playersById, playsAt, rerollLimit, roleNames, roles, rollDeck, squads, squadsById, validateLineup,
   type Lineup, type Mode, type Player, type Role,
 } from "../lib/draft";
 import type {RunResult} from "../lib/simulation";
@@ -17,10 +17,11 @@ import {playerRatings, seasonRatingDetails} from "../lib/ratings";
 import {leagueMatches, minimumBowlingOptions, qualifyingWins} from "../lib/rules";
 import {readDraft, rememberDraft, type DraftState} from "./draft-session";
 import {rememberRun} from "./results/run-storage";
+import {PlayerOrder} from "./player-order";
 import {Pitch} from "./pitch";
 
 type Challenge = {day: string; closesAt: number};
-const blank: Lineup = {ids: [], captain: "", keeper: "", name: "My IPL XI"};
+const blank: Lineup = {ids: battingPositions.map(() => ""), captain: "", keeper: "", name: "My IPL XI"};
 const headings: Record<Mode, string> = {solo: "Solo draft", daily: "Daily draft", practice: "Free draft"};
 
 function newDraft(mode: Mode, day: string, seed = ""): DraftState {
@@ -54,6 +55,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   const [draft, setDraft] = useState(() => newDraft(mode, initialChallenge.day));
   const [squadId, setSquadId] = useState(() => initialSquad && squadsById.has(initialSquad) ? initialSquad : "mi-2020");
   const [role, setRole] = useState<Role | "all">("all");
+  const [orderTab, setOrderTab] = useState<"batting" | "bowling">("batting");
   const [pending, setPending] = useState<string>();
   const [dailyResult, setDailyResult] = useState<RunResult | null>(null);
   const [ready, setReady] = useState(mode !== "daily");
@@ -86,6 +88,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
         setDraft(readDraft(mode, data.challenge.day) ?? newDraft(mode, data.challenge.day));
         setPending(undefined);
         setRole("all");
+        setOrderTab("batting");
       }
       setDailyUnavailable(false);
       setReady(true);
@@ -102,13 +105,14 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   }, [mode, challenge.closesAt]);
 
   const seed = lineup.draft?.seed ?? "";
-  const deck = useMemo(() => mode === "practice" ? [] : rollDeck(mode, challenge.day, seed),
-    [mode, challenge.day, seed]);
+  const deck = useMemo(() => mode === "practice" ? [] : rollDeck(mode, challenge.day, seed), [mode, challenge.day, seed]);
   const squad = mode === "practice" ? squadsById.get(squadId)! : draft.revealed ? deck[draft.draw] : undefined;
-  const picked = useMemo(() => lineup.ids.map((id) => playersById.get(id)!), [lineup.ids]);
-  const available = useMemo(() => squad && draftAvailability(picked, squad.players, fieldMode ? deck.slice(draft.draw + 1) : undefined),
-    [picked, squad, fieldMode, deck, draft.draw]);
-  const bowlingOptions = picked.filter(canBowl).length;
+  const slots = useMemo(() => lineup.ids.map((id) => playersById.get(id)), [lineup.ids]);
+  const picked = slots.filter((player) => player !== undefined);
+  const available = useMemo(() => squad && draftAvailability(slots, squad.players, fieldMode ? deck.slice(draft.draw + 1) : undefined),
+    [slots, squad, fieldMode, deck, draft.draw]);
+  const bowlers = lineup.bowlingOrder?.map((id) => playersById.get(id)!) ?? defaultBowlingOrder(picked.filter(canBowl));
+  const bowlingOptions = bowlers.length;
   const overseas = picked.filter((player) => player.overseas).length;
   const issue = validateLineup(lineup, mode, challenge.day);
   const locked = mode === "daily" && Boolean(dailyResult);
@@ -116,8 +120,16 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   const rerolls = rerollLimit - (draft.draw - picked.length);
   const canReroll = rerolls > 0 && Boolean(available?.canReroll);
   const selected = pending ? playersById.get(pending) : undefined;
+  const placements = selected ? available?.placements.get(selected.id) ?? [] : [];
 
   function save(next: DraftState) {
+    const order = next.lineup.bowlingOrder;
+    if (order && next.lineup.ids !== lineup.ids) {
+      const eligible = next.lineup.ids.filter((id) => id && canBowl(playersById.get(id)!));
+      const retained = order.filter((id) => eligible.includes(id));
+      next = {...next, lineup: {...next.lineup, bowlingOrder: [...retained, ...eligible.filter((id) => !retained.includes(id))]}};
+    }
+    if (!next.lineup.ids.some(Boolean)) setOrderTab("batting");
     setDraft(next);
     setMessage("");
     rememberDraft(mode, challenge.day, next);
@@ -137,7 +149,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   }
 
   function removePlayer(id: string, rewind?: number) {
-    const ids = lineup.ids.filter((playerId) => playerId !== id);
+    const ids = lineup.ids.map((playerId) => playerId === id ? "" : playerId);
     const keeper = lineup.keeper === id ? ids.find((playerId) => playersById.get(playerId)?.role === "WK") ?? "" : lineup.keeper;
     const next = {...lineup, ids, keeper, captain: lineup.captain === id ? "" : lineup.captain};
     if (rewind !== undefined && lineup.draft) {
@@ -152,9 +164,12 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
     }
   }
 
-  function choose(player: Player) {
-    if (locked || available?.issues.get(player.id) !== null) return;
-    const next = {...lineup, ids: [...lineup.ids, player.id], keeper: lineup.keeper || (player.role === "WK" ? player.id : "")};
+  function choose(player: Player, position: number) {
+    if (locked || !available?.placements.get(player.id)?.includes(position)) return;
+    const ids = [...lineup.ids];
+    ids[position - 1] = player.id;
+    const next = {...lineup, ids, keeper: lineup.keeper || (player.role === "WK" ? player.id : "")};
+    setPending(undefined);
     if (mode === "practice") {
       updateLineup(next);
       return;
@@ -164,28 +179,47 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
       draw: draft.draw + 1, revealed: false,
       lineup: {...next, draft: {...lineup.draft, picks: [...lineup.draft.picks, {draw: draft.draw, id: player.id}]}},
     });
-    setPending(undefined);
     setRole("all");
     requestAnimationFrame(() => {
-      if (next.ids.length === 11) lineupPanel.current?.focus();
+      if (ids.every(Boolean)) lineupPanel.current?.focus();
       else rollHeading.current?.focus({preventScroll: true});
     });
   }
 
-  function move(index: number, direction: -1 | 1) {
-    const other = index + direction;
-    if (other < 0 || other >= lineup.ids.length) return;
-    const ids = [...lineup.ids];
-    [ids[index], ids[other]] = [ids[other], ids[index]];
-    updateLineup({...lineup, ids});
+  function canMoveBatter(from: number, to: number) {
+    const player = slots[from];
+    const other = slots[to];
+    return Boolean(player && playsAt(player, to + 1) && (!other || playsAt(other, from + 1)));
+  }
+
+  function moveBatter(from: number, to: number) {
+    const player = slots[from];
+    const other = slots[to];
+    if (!player) return;
+    const mismatch = !playsAt(player, to + 1) ? {player, position: to + 1}
+      : other && !playsAt(other, from + 1) ? {player: other, position: from + 1} : null;
+    if (mismatch) return `${mismatch.player.name} did not bat at No. ${mismatch.position} in ${mismatch.player.year}.`;
+    const next = [...slots];
+    [next[from], next[to]] = [next[to], next[from]];
+    if (!other && !canCompleteDraft(next, fieldMode ? deck.slice(draft.draw) : undefined)) {
+      return "That move would leave an open batting slot you can’t fill.";
+    }
+    updateLineup({...lineup, ids: next.map((player) => player?.id ?? "")});
+  }
+
+  function swapBowlers(from: number, to: number) {
+    const bowlingOrder = bowlers.map((player) => player.id);
+    [bowlingOrder[from], bowlingOrder[to]] = [bowlingOrder[to], bowlingOrder[from]];
+    updateLineup({...lineup, bowlingOrder});
   }
 
   function quickFill() {
-    const players = completeDraft(picked, squads, (player) => playerRatings.get(player.id)?.overall);
+    const players = completeDraft(slots, (player) => playerRatings.get(player.id)?.overall);
     if (!players) {
-      setMessage("Replace an earlier pick to leave room for a keeper and five bowling options.");
+      setMessage("Replace an earlier pick to leave room for every batting position, a keeper and five bowling options.");
       return;
     }
+    setPending(undefined);
     updateLineup({...lineup, ids: players.map((player) => player.id),
       keeper: lineup.keeper || players.find((player) => player.role === "WK")!.id});
   }
@@ -220,7 +254,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   const roster = squad?.players.filter((player) => role === "all" || player.role === role) ?? [];
   const canPick = squad?.players.some((player) => available?.issues.get(player.id) === null);
   const visiblePick = roster.some((player) => available?.issues.get(player.id) === null);
-  const finalRole = !lineup.keeper ? "a wicketkeeper" : bowlingOptions < minimumBowlingOptions ? "a bowling option" : "an eligible player";
+  const finalRole = !lineup.keeper ? "a wicketkeeper" : bowlingOptions < minimumBowlingOptions ? "a bowling option" : "a player";
 
   return <main className="shell draft-page">
     <div className="draft-masthead">
@@ -247,7 +281,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
       <section className="panel draft-panel">
         <div className="section-heading">
           <div><h2 ref={rollHeading} tabIndex={-1}>{fieldMode ? full ? "Draft complete" : `Pick ${picked.length + 1} of 11` : "Draft pool"}</h2>
-            <p>{fieldMode ? full ? "Arrange your batting order and name a captain." : "One player from each squad you roll." : "Choose a franchise and season."}</p></div>
+            <p>{fieldMode ? full ? "Set your batting and bowling orders and name a captain." : "One player from each squad you roll." : "Choose a franchise and season."}</p></div>
           {fieldMode && !full && <span className="reroll-count">{rerolls} re-roll{rerolls === 1 ? "" : "s"} left</span>}
         </div>
         {fieldMode && full ? <div className="roll-stage full-stage">
@@ -266,7 +300,11 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
               title={rerolls > 0 && !canReroll ? "Re-rolling would leave no valid XI." : undefined} onClick={() => openDraw(true)}>
               <RotateCcw size={16} /> Re-roll</button> : <label className="squad-select">
               <span className="visually-hidden">Franchise and season</span>
-              <select value={squad.id} onChange={(event) => {setSquadId(event.target.value); setRole("all");}}>
+              <select value={squad.id} onChange={(event) => {
+                setSquadId(event.target.value);
+                setRole("all");
+                setPending(undefined);
+              }}>
                 {[...new Set(squads.map((option) => option.year))].sort((a, b) => b - a).map((year) => <optgroup key={year} label={String(year)}>
                   {squads.filter((option) => option.year === year).map((option) =>
                     <option key={option.id} value={option.id}>{option.club} {option.year}</option>)}
@@ -277,17 +315,23 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
           <div className="roster-tools">
             <div className="filters" aria-label="Filter by player role">
               <button aria-pressed={role === "all"} onClick={() => setRole("all")}>All players</button>
-              {roles.map((item) => <button key={item} aria-pressed={role === item} onClick={() => setRole(item)} title={roleNames[item]}>{item}</button>)}
+              {roles.map((item) => <button key={item} aria-pressed={role === item} onClick={() => {
+                setRole(item);
+                if (selected && selected.role !== item) setPending(undefined);
+              }} title={roleNames[item]}>{item}</button>)}
             </div>
             <span className="roster-count">{roster.length} players</span>
           </div>
           {selected && <div className="pending-pick">
-            <div><span>Selected player</span><strong>{selected.name}</strong></div>
+            <div><span>Choose a batting slot</span><strong>{selected.name}</strong></div>
+            <div className="pending-slots" role="group" aria-label={`Available batting slots for ${selected.name}`}>
+              {placements.map((position) => <button key={position} type="button" className="outline"
+                aria-label={`Place ${selected.name} at No. ${position}`} onClick={() => choose(selected, position)}>{position}</button>)}
+              {!placements.length && <span>{available?.issues.get(selected.id)}</span>}
+            </div>
             <button className="icon-action" aria-label="Cancel player selection" onClick={() => setPending(undefined)}><X size={17} /></button>
-            <button className="primary" disabled={available?.issues.get(selected.id) !== null}
-              onClick={() => choose(selected)}><Check size={16} /> Add to XI</button>
           </div>}
-          {picked.length === 10 && <p className="lineup-hint">Pick {finalRole} to complete your XI.</p>}
+          {picked.length === 10 && <p className="lineup-hint">Pick {finalRole} who can bat at No. {slots.findIndex((player) => !player) + 1}.</p>}
           {!full && !canPick && <p className="lineup-hint">
             {fieldMode ? canReroll ? "Re-roll for a squad that can complete your XI." : "Undo your last pick to leave room for a valid XI."
               : "Try another squad or replace an earlier pick to complete your XI."}
@@ -314,8 +358,10 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
                       unavailable={available?.issues.get(player.id) ?? null} onSelect={() => {
                         if (added) {
                           if (!fieldMode) removePlayer(player.id);
-                        } else if (fieldMode) setPending(player.id);
-                        else choose(player);
+                        } else {
+                          setPending(player.id);
+                          setOrderTab("batting");
+                        }
                       }} />;
                   })}
                 </tbody>;
@@ -326,29 +372,37 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
       </section>
 
       <aside className="panel lineup-panel" id="lineup" ref={lineupPanel} tabIndex={-1}>
-        <div className="section-heading"><div><h2>Your playing XI</h2><p>Batting order and captain</p></div>
+        <div className="section-heading"><div><h2>Your playing XI</h2><p>Batting order, bowling order and captain</p></div>
           <div className="lineup-counter"><strong>{picked.length}</strong><span> / 11</span></div></div>
-        <Pitch players={picked} captain={lineup.captain} />
+        <Pitch players={slots} captain={lineup.captain} />
         <div className="lineup-overseas"><Globe2 size={15} /> <strong>{overseas} / {maxOverseas}</strong> overseas</div>
         <div className="role-counts">{roles.map((item) => <span key={item} title={roleNames[item]}><strong>
           {picked.filter((player) => player.role === item).length}</strong>{item}</span>)}</div>
-        {!!picked.length && <ol className="batting-order">
-          {picked.map((player, index) => <li key={player.id}>
-            <span className="batting-position">{index + 1}</span>
-            <div className="batting-player"><strong>{player.name}</strong>
-              <span>{player.club} {player.year} · {player.role} {lineup.keeper === player.id && "· Keeping"}</span></div>
-            <button className="icon-action captain-toggle" title="Appoint captain" aria-label={`Appoint ${player.name} captain`}
-              aria-pressed={lineup.captain === player.id} onClick={() => updateLineup({...lineup, captain: player.id})}>C</button>
-            {player.role === "WK" && <button className="icon-action keeper-toggle" title="Designate wicketkeeper"
-              aria-label={`Designate ${player.name} wicketkeeper`} aria-pressed={lineup.keeper === player.id}
-              onClick={() => updateLineup({...lineup, keeper: player.id})}>WK</button>}
-            <div className="order-arrows">
-              <button className="icon-action" disabled={!index} aria-label={`Move ${player.name} up`} onClick={() => move(index, -1)}><ArrowUp size={13} /></button>
-              <button className="icon-action" disabled={index === picked.length - 1} aria-label={`Move ${player.name} down`} onClick={() => move(index, 1)}><ArrowDown size={13} /></button>
-            </div>
-            {!fieldMode && <button className="icon-action remove" aria-label={`Remove ${player.name}`} onClick={() => removePlayer(player.id)}><X size={15} /></button>}
-          </li>)}
-        </ol>}
+        <>
+          <div className="segments order-tabs" role="group" aria-label="Lineup order">
+            <button type="button" aria-pressed={orderTab === "batting"} onClick={() => setOrderTab("batting")}>Batting order</button>
+            <button type="button" aria-pressed={orderTab === "bowling"} onClick={() => setOrderTab("bowling")}>Bowling order</button>
+          </div>
+          {orderTab === "batting" ? <PlayerOrder key="batting" label="Batting order" players={slots} bands={battingBands}
+            details={(player) => `${player.club} ${player.year} · Batted at ${player.battingPositions.join(", ")}`}
+            canMove={canMoveBatter} onSwap={moveBatter}
+            placement={selected ? {positions: placements, onPlace: (position) => choose(selected, position)} : undefined}
+            actions={(player) => <>
+              <button className="icon-action captain-toggle" title="Appoint captain" aria-label={`Appoint ${player.name} captain`}
+                aria-pressed={lineup.captain === player.id} onClick={() => updateLineup({...lineup, captain: player.id})}>C</button>
+              {player.role === "WK" && <button className="icon-action keeper-toggle" title="Designate wicketkeeper"
+                aria-label={`Designate ${player.name} wicketkeeper`} aria-pressed={lineup.keeper === player.id}
+                onClick={() => updateLineup({...lineup, keeper: player.id})}>WK</button>}
+              {!fieldMode && <button className="icon-action remove" aria-label={`Remove ${player.name}`} onClick={() => removePlayer(player.id)}><X size={15} /></button>}
+            </>} /> : <>
+            <p className="order-hint">{bowlers.length
+              ? "The first five bowl. The first two open and return late."
+              : "Draft a bowling option to start setting your rotation."}</p>
+            {bowlers.length > 0 && <PlayerOrder key="bowling" label="Bowling order" players={bowlers}
+              details={(_, index) => index < 2 ? "New ball and late overs" : index < minimumBowlingOptions ? "Middle overs" : "Reserve"}
+              onSwap={swapBowlers} />}
+          </>}
+        </>
         <div className="lineup-features">
           <span className={lineup.keeper ? "met" : ""}>{lineup.keeper ? <Check size={14} /> : <Shield size={14} />} Keeper</span>
           <span className={bowlingOptions >= minimumBowlingOptions ? "met" : ""}><Target size={14} />
@@ -396,6 +450,7 @@ function PlayerRow({player, added, removable, selected, unavailable, onSelect}: 
     <th scope="row" className="player-identity"><strong>{player.name}</strong>
       <span>{roleNames[player.role]}{player.role !== "BOWL" && canBowl(player) && " · Can bowl"}
         {player.overseas && <Globe2 size={12} aria-label="Overseas player" />}</span>
+      <span className="season-slots">{player.battingPositions.length ? `Batted at ${player.battingPositions.join(", ")}` : "Did not bat"}</span>
     </th>
     <td className="draft-matches">{player.matches}</td>
     <td>{player.runs}</td>

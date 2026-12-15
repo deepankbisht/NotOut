@@ -7,6 +7,8 @@ export type Role = (typeof roles)[number];
 export type Mode = "daily" | "solo" | "practice";
 export type RollMode = Exclude<Mode, "practice">;
 export const rerollLimit = 3;
+export const battingPositions = Array.from({length: 11}, (_, index) => index + 1);
+export const battingBands = new Map([[1, "Top order · 1–3"], [4, "Middle order · 4–7"], [8, "Lower order · 8–11"]]);
 const bowlingPreferenceMargin = 5;
 
 export const roleNames: Record<Role, string> = {
@@ -127,7 +129,11 @@ export function defaultBowlingOrder<T extends Pick<Player, "wickets" | "conceded
   return [...opening, ...ranked.filter((player) => !opening.includes(player))];
 }
 
-export function pickIssue(picked: Player[], player: Player) {
+export function playsAt(player: Player, position: number) {
+  return player.battingPositions.includes(position);
+}
+
+function pickIssue(picked: Player[], player: Player) {
   if (picked.some((choice) => choice.person === player.person)) return "Cricketer already drafted.";
   if (picked.length >= 11) return "Your XI is full.";
   const openSlots = 10 - picked.length;
@@ -142,69 +148,109 @@ export function pickIssue(picked: Player[], player: Player) {
   return null;
 }
 
-export function draftAvailability(picked: Player[], roster: Player[], futureSquads?: readonly Squad[]) {
-  const finishRolls = futureSquads && draftCompletion(futureSquads.map((squad) => squad.players));
-  const issues = new Map(roster.map((player) => {
+type BattingXI = readonly (Player | undefined)[];
+
+export function draftAvailability(slots: BattingXI, roster: Player[], futureSquads?: readonly Squad[]) {
+  const finish = futureSquads ? draftCompletion(futureSquads) : finishFreeDraft;
+  const picked = slots.filter((player) => player !== undefined);
+  const placements = new Map<string, number[]>();
+  const issues = new Map<string, string | null>(roster.map((player) => {
     const issue = pickIssue(picked, player);
     if (issue) return [player.id, issue];
-    const next = [...picked, player];
-    const completion = finishRolls ? finishRolls(next) : completeDraft(next, squads);
-    return [player.id, completion ? null : finishRolls
+    if (!player.battingPositions.length) return [player.id, "No batting position was recorded for this season."];
+    const open = player.battingPositions.filter((position) => !slots[position - 1]);
+    if (!open.length) return [player.id, "This player's season batting positions are filled."];
+    const allowed = open.filter((position) => {
+      const next = [...slots];
+      next[position - 1] = player;
+      return Boolean(finish(next));
+    });
+    placements.set(player.id, allowed);
+    return [player.id, allowed.length ? null : futureSquads
       ? "This pick leaves no valid XI in the remaining rolls."
       : "This pick leaves no valid XI in the draft pool."];
   }));
-  return {issues, canReroll: Boolean(finishRolls?.(picked))};
+  return {issues, placements, canReroll: Boolean(futureSquads && finish(slots))};
 }
 
-function draftCompletion(slots: Player[][]) {
-  const options = slots.map((players) => players.map((player) => ({
-    player, bowl: Number(canBowl(player)), keep: Number(player.role === "WK"), overseas: Number(player.overseas),
-  })));
-  // Rule combinations give a quick feasibility check before looking at duplicate players.
-  const combinations = options.map((group) => group.filter((option, index) => group.findIndex((other) =>
-    other.bowl === option.bowl && other.keep === option.keep && other.overseas === option.overseas) === index));
-  const fitsByRule = new Map<string, boolean>();
+export function completeDraft(slots: BattingXI, getRating?: (player: Player) => number | undefined) {
+  return getRating ? draftCompletion(undefined, getRating)(slots) : finishFreeDraft(slots);
+}
 
-  function canFit(index: number, places: number, bowlers: number, keeper: number, overseas: number): boolean {
-    if (overseas < 0 || places < bowlers + keeper || places > options.length - index) return false;
-    if (!places) return true;
-    const key = [index, places, bowlers, keeper, overseas].join("/");
-    const known = fitsByRule.get(key);
-    if (known !== undefined) return known;
-    const fits = combinations[index].some((option) => canFit(index + 1, places - 1,
-      Math.max(0, bowlers - option.bowl), Math.max(0, keeper - option.keep), overseas - option.overseas))
-      || canFit(index + 1, places, bowlers, keeper, overseas);
-    fitsByRule.set(key, fits);
-    return fits;
-  }
+export function canCompleteDraft(slots: BattingXI, futureSquads?: readonly Squad[]) {
+  return Boolean(futureSquads ? draftCompletion(futureSquads)(slots) : finishFreeDraft(slots));
+}
 
-  return (picked: Player[]): Player[] | null => {
+function draftCompletion(futureSquads?: readonly Squad[], getRating?: (player: Player) => number | undefined) {
+  const pool = (futureSquads ?? squads).flatMap((squad, index) => squad.players.map((player) => ({
+    player, id: player.id, roll: futureSquads ? 1 << index : 0,
+    bowl: Number(canBowl(player)), keep: Number(player.role === "WK"), overseas: Number(player.overseas),
+    rating: getRating?.(player) ?? 0,
+  }))).sort((a, b) => b.rating - a.rating || b.player.matches - a.player.matches);
+  const byPosition = battingPositions.map((position) => pool.filter(({player}) => playsAt(player, position)));
+
+  return (existing: BattingXI): Player[] | null => {
+    const slots = [...existing];
+    const picked = slots.filter((player) => player !== undefined);
     const taken = new Set(picked.map((player) => player.person));
-    const added: Player[] = [];
+    const open = battingPositions.map((_, index) => index).filter((index) => !slots[index]);
+    if (futureSquads && open.length > futureSquads.length) return null;
     const overseasSpots = maxOverseas - picked.filter((player) => player.overseas).length;
     const bowlingPlaces = Math.max(0, minimumBowlingOptions - picked.filter(canBowl).length);
     const keeperPlace = Number(!picked.some((player) => player.role === "WK"));
 
-    function search(index: number, places: number, bowlers: number, keeper: number, overseas: number): boolean {
-      if (!canFit(index, places, bowlers, keeper, overseas)) return false;
-      if (!places) return true;
-      for (const option of options[index]) {
+    function search(open: number[], usedRolls: number, bowlers: number, keeper: number, overseas: number): boolean {
+      if (overseas < 0 || open.length < bowlers + keeper) return false;
+      if (!open.length) return true;
+
+      // Fill the most constrained remaining position first to avoid stranding rare slots.
+      let next = -1;
+      let options: typeof pool = [];
+      let bowlingSlots = 0;
+      let keeperSlots = 0;
+      let domesticSlots = 0;
+      let usableRolls = 0;
+      for (const index of open) {
+        const choices = byPosition[index].filter(({player, roll, overseas: foreign}) => !(roll & usedRolls)
+          && foreign <= overseas && !taken.has(player.person));
+        if (!choices.length) return false;
+        if (next < 0 || choices.length < options.length) {
+          next = index;
+          options = choices;
+        }
+        bowlingSlots += Number(choices.some(({bowl}) => bowl));
+        keeperSlots += Number(choices.some(({keep}) => keep));
+        domesticSlots += Number(choices.some(({overseas: foreign}) => !foreign));
+        for (const {roll} of choices) usableRolls |= roll;
+      }
+      if (bowlingSlots < bowlers || keeperSlots < keeper || domesticSlots + overseas < open.length) return false;
+      if (futureSquads) {
+        let rollCount = 0;
+        for (let rolls = usableRolls; rolls; rolls &= rolls - 1) rollCount++;
+        if (rollCount < open.length) return false;
+      }
+      if (getRating) {
+        const preferred = preferredRatedPlayer(options, (option) => option.rating);
+        if (preferred && preferred !== options[0]) options = [preferred, ...options.filter((option) => option !== preferred)];
+      }
+      const remaining = open.filter((index) => index !== next);
+      for (const option of options) {
         const {player} = option;
-        if (taken.has(player.person) || option.overseas > overseas) continue;
         taken.add(player.person);
-        added.push(player);
-        if (search(index + 1, places - 1, Math.max(0, bowlers - option.bowl), Math.max(0, keeper - option.keep),
+        slots[next] = player;
+        if (search(remaining, usedRolls | option.roll, Math.max(0, bowlers - option.bowl), Math.max(0, keeper - option.keep),
           overseas - option.overseas)) return true;
-        added.pop();
         taken.delete(player.person);
       }
-      return search(index + 1, places, bowlers, keeper, overseas);
+      slots[next] = undefined;
+      return false;
     }
 
-    return search(0, 11 - picked.length, bowlingPlaces, keeperPlace, overseasSpots)
-      ? [...picked, ...added] : null;
+    return search(open, 0, bowlingPlaces, keeperPlace, overseasSpots) ? slots as Player[] : null;
   };
 }
+
+const finishFreeDraft = draftCompletion();
 
 export function validateLineup(lineup: Lineup, mode: Mode, day: string) {
   const players = lineup.ids.map((id) => playersById.get(id));
@@ -213,6 +259,11 @@ export function validateLineup(lineup: Lineup, mode: Mode, day: string) {
   }
   const xi = players as Player[];
   if (new Set(xi.map((player) => player.person)).size !== 11) return "Each cricketer can appear only once.";
+  const incorrect = xi.findIndex((player, index) => !playsAt(player, index + 1));
+  if (incorrect >= 0) {
+    const player = xi[incorrect];
+    return `${player.name} did not bat at No. ${incorrect + 1} for ${player.club} in ${player.year}.`;
+  }
   if (xi.filter((player) => player.overseas).length > maxOverseas) return "Pick up to four overseas players.";
   const bowlingIds = new Set(xi.filter(canBowl).map((player) => player.id));
   if (bowlingIds.size < minimumBowlingOptions) return "Pick at least five bowling options. Eligible all-rounders and part-time bowlers count.";
@@ -257,41 +308,4 @@ export function preferredRatedPlayer<T extends {id: string}>(
   if (!bowler) return leader.candidate;
   const other = ranked.find((entry) => entry.role !== "BAT" && entry.role !== "BOWL" && entry.score > bowler.score);
   return (other ?? bowler).candidate;
-}
-
-export function completeDraft(existing: Player[], pool: Squad[], getRating?: (player: Player) => number | undefined) {
-  const remaining = pool.flatMap((squad) => squad.players).sort((a, b) => b.matches - a.matches);
-  const xi = [...existing];
-  function finishWithSearch() {
-    const byPerson = new Map<string, Player[]>();
-    const drafted = new Set(existing.map((player) => player.person));
-    for (const player of remaining) {
-      if (drafted.has(player.person)) continue;
-      const group = byPerson.get(player.person);
-      if (group) group.push(player);
-      else byPerson.set(player.person, [player]);
-    }
-    const completed = draftCompletion([...byPerson.values()])(existing);
-    return completed && (existing.length ? completed : completed.sort((a, b) => a.order - b.order));
-  }
-
-  function add(criteria: (player: Player) => boolean) {
-    const overseasSpots = maxOverseas - xi.filter((player) => player.overseas).length;
-    const eligible = remaining.filter((candidate) => criteria(candidate)
-      && (!candidate.overseas || overseasSpots > 0) && !xi.some((picked) => picked.person === candidate.person));
-    const player = (getRating && preferredRatedPlayer(eligible, getRating)) ?? eligible[0];
-    if (player) xi.push(player);
-    return Boolean(player);
-  }
-
-  if (!xi.some((player) => player.role === "WK") && (xi.length >= 11 || !add((p) => p.role === "WK"))) {
-    return finishWithSearch();
-  }
-  while (xi.filter(canBowl).length < minimumBowlingOptions) {
-    if (xi.length >= 11 || !add(canBowl)) return finishWithSearch();
-  }
-  while (xi.length < 11) {
-    if (!add(() => true)) return finishWithSearch();
-  }
-  return existing.length ? xi : xi.sort((a, b) => a.order - b.order);
 }
