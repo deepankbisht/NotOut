@@ -44,6 +44,7 @@ export interface Match {
   opponentStrength?: number;
   ours: Innings;
   theirs: Innings;
+  superOvers?: {ours: Innings; theirs: Innings}[];
   result: "Won" | "Lost" | "Tied";
   margin: string;
   battingFirst?: "ours" | "theirs";
@@ -223,6 +224,7 @@ function play(first: Team, second: Team, key: string, stage: string) {
   const chase = innings(bowling, batting, bowlingStats, battingStats, random, -battingEdge, opening.runs + 1);
   const aInnings = firstBats ? opening : chase;
   const bInnings = firstBats ? chase : opening;
+  const superOvers: {ours: Innings; theirs: Innings}[] = [];
   let winner: string | null;
   let margin: string;
   if (opening.runs === chase.runs) {
@@ -232,6 +234,7 @@ function play(first: Team, second: Team, key: string, stage: string) {
       for (let attempt = 0; attempt < 3 && !winner; attempt++) {
         const one = innings(first, second, newScorecard(first), newScorecard(second), random, firstEdge, Infinity, 6);
         const two = innings(second, first, newScorecard(second), newScorecard(first), random, -firstEdge, one.runs + 1, 6);
+        superOvers.push({ours: one, theirs: two});
         if (one.runs !== two.runs) winner = one.runs > two.runs ? first.id : second.id;
       }
       margin = winner ? "Super Over" : "Higher league seed";
@@ -246,7 +249,7 @@ function play(first: Team, second: Team, key: string, stage: string) {
     winner = bowling.id;
     margin = `${wickets} ${wickets === 1 ? "wicket" : "wickets"}`;
   }
-  return {a: aInnings, b: bInnings, stats: a, winner, margin, firstBats};
+  return {a: aInnings, b: bInnings, stats: a, winner, margin, firstBats, superOvers};
 }
 
 const ballsForRate = (innings: Innings) => innings.wickets === 10 ? 120 : innings.balls;
@@ -302,6 +305,7 @@ export function simulateTournament(lineup: Lineup, seed: string): RatedRun {
       const result = game.winner === ourId ? "Won" : game.winner ? "Lost" : "Tied";
       matches.push({
         stage, opponent: second.label, opponentStrength: second.strength, ours: game.a, theirs: game.b, result,
+        superOvers: game.superOvers.length ? game.superOvers : undefined,
         margin: game.margin, battingFirst: game.firstBats ? "ours" : "theirs",
         stats: [...game.stats.values()],
       });
