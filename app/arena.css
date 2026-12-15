@@ -319,6 +319,9 @@
 .team-card-body > ol { margin: 0; padding-left: 22px; }
 .team-card-body > ol li { padding: 4px 0; font-size: .86rem; }
 .team-card-body > ol li span { color: var(--muted); }
+.result-bowling-order { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.result-bowling-order h3 { font-size: .92rem; }
+.result-bowling-order ol { display: flex; flex-wrap: wrap; gap: 4px 24px; padding-left: 22px; margin: 8px 0 0; font-size: .85rem; }
 .season-rating { margin-left: 5px; color: var(--accent-dark); font-variant-numeric: tabular-nums; }
 
 .rankings-panel .mode-bar { padding: 9px; border-bottom: 1px solid var(--line); }

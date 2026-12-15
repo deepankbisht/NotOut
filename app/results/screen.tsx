@@ -6,7 +6,7 @@ import {useCallback, useEffect, useMemo, useState} from "react";
 import {BarChart3, ChevronDown, CircleDot, Copy, Flag, Play, RotateCcw, Trophy} from "lucide-react";
 import {playersById, preferredRatedPlayer, roleNames, roles, type Mode} from "../../lib/draft";
 import {seasonRatingDetails} from "../../lib/ratings";
-import {eliteOpponentStrength, leagueMatches, qualifyingWins, teamScale} from "../../lib/rules";
+import {eliteOpponentStrength, leagueMatches, minimumBowlingOptions, qualifyingWins, teamScale} from "../../lib/rules";
 import type {Innings, Match, RunResult} from "../../lib/simulation";
 import {clearDraft} from "../draft-session";
 import {Pitch} from "../pitch";
@@ -54,6 +54,10 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
   const shownLeagueWins = shownLeague.filter((match) => match.result === "Won").length;
   const captain = playersById.get(result.lineup.captain)?.name;
   const xi = result.lineup.ids.flatMap((id) => {
+    const player = playersById.get(id);
+    return player ? [player] : [];
+  });
+  const bowlingRotation = (result.lineup.bowlingOrder ?? []).slice(0, minimumBowlingOptions).flatMap((id) => {
     const player = playersById.get(id);
     return player ? [player] : [];
   });
@@ -115,6 +119,7 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
           const score = result.playerRatings?.find((entry) => entry.id === p.id)?.rating;
           return `${i + 1}. ${p.name} · ${p.club} ${p.year} · ${roleNames[p.role]}${p.id === result.lineup.captain ? " (C)" : ""}${score ? ` · ${score.overall}` : ""}`;
         }),
+        ...(bowlingRotation.length ? ["Bowling rotation", ...bowlingRotation.map((player, index) => `${index + 1}. ${player.name}`)] : []),
       ].join("\n"));
       setCopyState("Result copied");
     } catch {
@@ -206,6 +211,10 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
             {rating && <b className="season-rating" title={seasonRatingDetails(rating)}>{rating.overall}</b>}</li>;
         })}</ol>
       </div>
+      {bowlingRotation.length > 0 && <section className="result-bowling-order">
+        <h3>Bowling rotation</h3>
+        <ol>{bowlingRotation.map((player) => <li key={player.id}>{player.name}</li>)}</ol>
+      </section>}
     </section>}
   </div>;
 }
