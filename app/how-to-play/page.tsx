@@ -8,8 +8,11 @@ export default function HowToPlayPage() {
     <header className="section-heading"><div><h1>How to play</h1><p>Pick your XI and give it a shot at the IPL trophy.</p></div></header>
     <div className="panel rules-grid">
       <section><h2>Roll and draft</h2><p>Each roll reveals one IPL franchise from a specific season. Pick one player from that roster, then roll again. You get three re-rolls. In Free Draft, browse any available roster.</p></section>
-      <section><h2>Set your XI</h2><p>Pick 11 distinct players, including a wicketkeeper and at least five bowling options. Players who delivered at least 12 legal balls in their selected season can count toward the bowling total, including all-rounders and part-time bowlers. Choose up to four overseas players, set your batting order, and name a captain.</p></section>
-      <section><h2>Play the tournament</h2><p>Play {leagueMatches} randomly drawn historical IPL opponents. Win at least {qualifyingWins} to reach the semifinal. Both knockout opponents have a historical strength of at least {eliteOpponentStrength}/{teamScale} and play with a tougher match setting.</p></section>
+      <section><h2>Set your XI</h2><p>Pick 11 distinct players, including a wicketkeeper and at least five bowling options. Players who delivered at least 12 legal balls in their selected season can count toward the bowling total, including all-rounders and part-time bowlers. Choose up to four overseas players and name a captain.</p>
+        <p>Fill the top order (1–3), middle order (4–7) and lower order (8–11). A player can only fill a position where they batted for that franchise in the selected season. Drag or select two slots to move or swap players.</p>
+        <p>Set the bowling order separately. The first five bowl, with the opening pair taking the new ball and returning late.</p></section>
+      <section><h2>Play the tournament</h2><p>Play {leagueMatches} randomly drawn historical IPL opponents. Win at least {qualifyingWins} to reach the semifinal. Both knockout opponents have a historical strength of at least {eliteOpponentStrength}/{teamScale} and play with a tougher match setting.</p>
+        <p>Follow the score ball by ball. Play one match at a time or switch to Automatic to keep the tournament moving.</p></section>
       <section><h2>Rank your team</h2><p>League standings sort by wins and net run rate. The Daily Draft gives everyone the same opponents for that day. Daily and All-Time rankings sort by total wins, including knockouts, then team rating.</p></section>
       <section className="rules-points"><h2>Player ratings</h2>
         <p>Each role uses {performanceWeight * 100}% season performance and {impactWeight * 100}% season impact.</p>
