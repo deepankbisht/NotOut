@@ -17,6 +17,7 @@ const outcomeTilt = [-1, .15, .65, .8, 1.15, 1.35, 1.6, -2.3];
 export interface Performance {
   id: string;
   name: string;
+  batted?: boolean;
   faced: number;
   runs: number;
   out: boolean;
@@ -145,6 +146,8 @@ function innings(
     const bowler = order[bowlingRotation[over]];
     const bat = battingStats.get(batter.id)!;
     const bowl = bowlingStats.get(bowler.id)!;
+    bat.batted = true;
+    battingStats.get(batting.players[nonStriker].id)!.batted = true;
     overs[over] ??= 0;
 
     if (random() < (bowler.wides + 1.5) / (bowler.delivered + 36)) {
