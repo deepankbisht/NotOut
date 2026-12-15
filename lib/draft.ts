@@ -97,8 +97,10 @@ export function dayInIndia(now = Date.now()) {
 
 export function getChallenge(now = Date.now()) {
   const day = dayInIndia(now);
-  return {day, closesAt: Date.parse(day + "T00:00:00+05:30") + 86_400_000};
+  return {day, closesAt: Date.parse(day + "T00:00:00+05:30") + 86_400_000, serverTime: now};
 }
+
+export type Challenge = ReturnType<typeof getChallenge>;
 
 export function shuffle<T>(items: readonly T[], random: () => number) {
   const shuffled = [...items];

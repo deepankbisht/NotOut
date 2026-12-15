@@ -38,8 +38,8 @@ export function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const browser = browserFor(request);
-  const challenge = getChallenge();
   const body = await request.json().catch(() => null);
+  const challenge = getChallenge();
   if (!body || (body.mode !== "daily" && body.mode !== "solo" && body.mode !== "practice") || !isLineup(body.lineup)) {
     return respond({error: "Send a complete draft and select a game mode."}, 400, browser, request);
   }

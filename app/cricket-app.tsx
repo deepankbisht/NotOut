@@ -10,7 +10,7 @@ import {
 import {
   battingBands, battingPositions, canBowl, canCompleteDraft, clubColors, completeDraft, defaultBowlingOrder,
   draftAvailability, maxOverseas, playersById, playsAt, rerollLimit, roleNames, roles, rollDeck, squads, squadsById, validateLineup,
-  type Lineup, type Mode, type Player, type Role,
+  type Challenge, type Lineup, type Mode, type Player, type Role,
 } from "../lib/draft";
 import type {RunResult} from "../lib/simulation";
 import {playerRatings, seasonRatingDetails} from "../lib/ratings";
@@ -20,7 +20,6 @@ import {rememberRun} from "./results/run-storage";
 import {PlayerOrder} from "./player-order";
 import {Pitch} from "./pitch";
 
-type Challenge = {day: string; closesAt: number};
 const blank: Lineup = {ids: battingPositions.map(() => ""), captain: "", keeper: "", name: "My IPL XI"};
 const headings: Record<Mode, string> = {solo: "Solo draft", daily: "Daily draft", practice: "Free draft"};
 
@@ -32,10 +31,11 @@ function newDraft(mode: Mode, day: string, seed = ""): DraftState {
   };
 }
 
-function Countdown({until}: {until: number}) {
+function Countdown({until}: {until: number | undefined}) {
   const [remaining, setRemaining] = useState<number | null>(null);
   useEffect(() => {
-    const tick = () => setRemaining(Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+    if (until === undefined) return;
+    const tick = () => setRemaining(Math.max(0, Math.ceil((until - performance.now()) / 1000)));
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
@@ -51,7 +51,8 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   mode: Mode; initialChallenge: Challenge; initialSquad?: string;
 }) {
   const router = useRouter();
-  const [challenge, setChallenge] = useState(initialChallenge);
+  const [day, setDay] = useState(initialChallenge.day);
+  const [deadline, setDeadline] = useState<number>();
   const [draft, setDraft] = useState(() => newDraft(mode, initialChallenge.day));
   const [squadId, setSquadId] = useState(() => initialSquad && squadsById.has(initialSquad) ? initialSquad : "mi-2020");
   const [role, setRole] = useState<Role | "all">("all");
@@ -64,6 +65,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   const [playing, setPlaying] = useState(false);
   const [message, setMessage] = useState("");
   const confirmation = useRef<HTMLDialogElement>(null);
+  const activeDay = useRef(initialChallenge.day);
   const lineupPanel = useRef<HTMLElement>(null);
   const rollHeading = useRef<HTMLHeadingElement>(null);
   const fieldMode = mode !== "practice";
@@ -78,34 +80,45 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
     if (mode !== "daily") return;
     setReady(false);
     const controller = new AbortController();
+    let retry: ReturnType<typeof setTimeout> | undefined;
     fetch("/api/game", {signal: controller.signal}).then(async (response) => {
       if (!response.ok) throw new Error("Daily challenge unavailable");
-      const data = await response.json();
+      const data: {challenge: Challenge; result: RunResult | null} = await response.json();
       if (controller.signal.aborted) return;
-      setChallenge(data.challenge);
+      const {day, closesAt, serverTime} = data.challenge;
+      setDeadline(performance.now() + closesAt - serverTime);
       setDailyResult(data.result);
-      if (data.challenge.day !== initialChallenge.day) {
-        setDraft(readDraft(mode, data.challenge.day) ?? newDraft(mode, data.challenge.day));
+      if (day !== activeDay.current) {
+        activeDay.current = day;
+        setDay(day);
+        setDraft(readDraft(mode, day) ?? newDraft(mode, day));
         setPending(undefined);
         setRole("all");
         setOrderTab("batting");
+        setMessage("");
+        confirmation.current?.close();
       }
       setDailyUnavailable(false);
       setReady(true);
     }).catch(() => {
-      if (!controller.signal.aborted) setDailyUnavailable(true);
+      if (controller.signal.aborted) return;
+      setDailyUnavailable(true);
+      retry = setTimeout(() => setDailyRequest((request) => request + 1), 30_000);
     });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      clearTimeout(retry);
+    };
   }, [mode, initialChallenge.day, dailyRequest]);
 
   useEffect(() => {
-    if (mode !== "daily") return;
-    const timer = setTimeout(() => window.location.reload(), Math.max(0, challenge.closesAt - Date.now()) + 1000);
+    if (mode !== "daily" || deadline === undefined) return;
+    const timer = setTimeout(() => setDailyRequest((request) => request + 1), Math.max(0, deadline - performance.now()) + 1000);
     return () => clearTimeout(timer);
-  }, [mode, challenge.closesAt]);
+  }, [mode, deadline]);
 
   const seed = lineup.draft?.seed ?? "";
-  const deck = useMemo(() => mode === "practice" ? [] : rollDeck(mode, challenge.day, seed), [mode, challenge.day, seed]);
+  const deck = useMemo(() => mode === "practice" ? [] : rollDeck(mode, day, seed), [mode, day, seed]);
   const squad = mode === "practice" ? squadsById.get(squadId)! : draft.revealed ? deck[draft.draw] : undefined;
   const slots = useMemo(() => lineup.ids.map((id) => playersById.get(id)), [lineup.ids]);
   const picked = slots.filter((player) => player !== undefined);
@@ -114,7 +127,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
   const bowlers = lineup.bowlingOrder?.map((id) => playersById.get(id)!) ?? defaultBowlingOrder(picked.filter(canBowl));
   const bowlingOptions = bowlers.length;
   const overseas = picked.filter((player) => player.overseas).length;
-  const issue = validateLineup(lineup, mode, challenge.day);
+  const issue = validateLineup(lineup, mode, day);
   const locked = mode === "daily" && Boolean(dailyResult);
   const full = picked.length === 11;
   const rerolls = rerollLimit - (draft.draw - picked.length);
@@ -132,7 +145,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
     if (!next.lineup.ids.some(Boolean)) setOrderTab("batting");
     setDraft(next);
     setMessage("");
-    rememberDraft(mode, challenge.day, next);
+    rememberDraft(mode, day, next);
   }
 
   function updateLineup(next: Lineup) {
@@ -143,7 +156,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
     if (!fieldMode || locked || full || (reroll && !canReroll)) return;
     setPending(undefined);
     setRole("all");
-    const seed = lineup.draft?.seed || (mode === "daily" ? challenge.day : crypto.randomUUID());
+    const seed = lineup.draft?.seed || (mode === "daily" ? day : crypto.randomUUID());
     const next = {...draft, draw: draft.draw + Number(reroll), revealed: true};
     save({...next, lineup: {...lineup, draft: {seed, picks: lineup.draft?.picks ?? []}}});
   }
@@ -237,9 +250,13 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
     try {
       const response = await fetch("/api/game", {
         method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({mode, day: challenge.day, lineup}),
+        body: JSON.stringify({mode, day, lineup}),
       });
       const data = await response.json();
+      if (mode === "daily" && response.status === 409) {
+        setDailyRequest((request) => request + 1);
+        return;
+      }
       if (!response.ok) throw new Error(data.error || "The simulation couldn’t finish.");
       if (mode === "daily") setDailyResult(data.result);
       openResult(data.result, false);
@@ -261,7 +278,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
       <div>
         <h1>{headings[mode]}</h1>
         <p>{mode === "daily" ? "Same squads and rolls for everyone." : fieldMode ? "Roll a squad. Pick one player. Build your playing XI." : "Browse any squad and build your own all-era XI."}</p></div>
-      {mode === "daily" ? <div className="deadline"><Clock3 size={17} /> Resets in <Countdown until={challenge.closesAt} /></div>
+      {mode === "daily" ? <div className="deadline"><Clock3 size={17} /> Resets in <Countdown until={deadline} /></div>
         : <Link className="outline" href={fieldMode ? "/free" : "/play"}>{fieldMode ? "Free draft" : "Solo draft"}</Link>}
     </div>
 
@@ -420,7 +437,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
           {!fieldMode && <button className="quiet" disabled={full} onClick={quickFill}><ListOrdered size={15} /> Quick fill</button>}
           {lastPick && <button className="quiet" onClick={() => removePlayer(lastPick.id, lastPick.draw)}><Undo2 size={15} /> Undo last pick</button>}
           {(picked.length > 0 || fieldMode && draft.revealed) && <button className="quiet" onClick={() => {
-            save(newDraft(mode, challenge.day));
+            save(newDraft(mode, day));
             setPending(undefined);
             setRole("all");
           }}><RotateCcw size={15} /> Restart XI</button>}
