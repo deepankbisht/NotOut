@@ -30,12 +30,14 @@ export interface Performance {
   runOuts: number;
 }
 type LegacyPoints = {bat: number; bowl: number; field: number; captain: number; total: number};
+export type Delivery = number | "wicket" | "wide";
 
 export interface Innings {
   runs: number;
   wickets: number;
   balls: number;
   overs: number[];
+  deliveries?: Delivery[];
   highlights?: {ball: string; text: string; kind: "wicket" | "six" | "milestone"}[];
 }
 export interface Match {
@@ -138,6 +140,7 @@ function innings(
   let wickets = 0;
   let balls = 0;
   const overs: number[] = [];
+  const deliveries: Delivery[] = [];
   const highlights: NonNullable<Innings["highlights"]> = [];
   while (balls < length && wickets < wicketLimit && runs < target) {
     const over = Math.floor(balls / 6);
@@ -155,10 +158,12 @@ function innings(
       runs++;
       bowl.conceded++;
       overs[over]++;
+      deliveries.push("wide");
       continue;
     }
 
     const outcome = drawOutcome(batter, bowler, phase, random, advantage);
+    deliveries.push(outcome === 7 ? "wicket" : outcome);
     balls++;
     bat.faced++;
     bowl.balls++;
@@ -199,7 +204,7 @@ function innings(
     }
     if (balls % 6 === 0) [striker, nonStriker] = [nonStriker, striker];
   }
-  return {runs, wickets, balls, overs, highlights};
+  return {runs, wickets, balls, overs, deliveries, highlights};
 }
 
 function play(first: Team, second: Team, key: string, stage: string) {
