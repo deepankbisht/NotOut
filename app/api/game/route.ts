@@ -64,6 +64,8 @@ function isLineup(value: unknown): value is Lineup {
   const draft = value as Partial<Lineup>;
   return Array.isArray(draft.ids) && draft.ids.length === 11
     && draft.ids.every((id) => typeof id === "string" && id.length < 40)
+    && (draft.bowlingOrder === undefined || (Array.isArray(draft.bowlingOrder)
+      && draft.bowlingOrder.length <= 11 && draft.bowlingOrder.every((id) => typeof id === "string" && id.length < 40)))
     && typeof draft.keeper === "string" && typeof draft.captain === "string"
     && typeof draft.name === "string" && draft.name.length <= 32
     && (draft.draft === undefined || isRollDraft(draft.draft));

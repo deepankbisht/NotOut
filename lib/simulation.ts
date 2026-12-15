@@ -1,11 +1,11 @@
-import {canBowl, playersById, randomFor, type Lineup} from "./draft";
+import {canBowl, defaultBowlingOrder, playersById, randomFor, type Lineup} from "./draft";
 import {drawOpponents, historicalBaselines, type FixturePlayer} from "./opponents";
 import {lineupRating, playerRatings, roundTeamRating, teamMatchRating, type Rating} from "./ratings";
 import {eliteOpponentStrength, leagueVersion, qualifyingWins} from "./rules";
 
 type Stage = "League stage" | "Semifinal" | "Runner-up" | "Champion" | "Eliminator" | "Qualifier 2";
 
-type Team = {id: string; label: string; players: FixturePlayer[]; keeper: string; strength?: number};
+type Team = {id: string; label: string; players: FixturePlayer[]; keeper: string; bowlingOrder?: FixturePlayer[]; strength?: number};
 type Random = () => number;
 type LeagueEntry = {
   team: Team; played: number; wins: number;
@@ -113,16 +113,6 @@ function drawOutcome(batter: FixturePlayer, bowler: FixturePlayer, phase: number
   return 7;
 }
 
-function bowlingOrder(team: Team) {
-  const ranked = team.players.filter((player) => player.bowls).sort((a, b) => {
-    const strength = (p: FixturePlayer) => (p.wickets * 25 - p.conceded + p.delivered * 1.25) / (p.delivered + 48);
-    return strength(b) - strength(a);
-  }).slice(0, 5);
-  const power = [...ranked].sort((a, b) => sum(b.bowling[0]) - sum(a.bowling[0])).slice(0, 2);
-  const middle = ranked.filter((player) => !power.includes(player));
-  return [...power, ...middle];
-}
-
 function selectFielder(fielders: FixturePlayer[], random: Random) {
   const weight = (fielder: FixturePlayer) => 0.2 + fielder.catches / fielder.matches;
   let pick = random() * fielders.reduce((total, fielder) => total + weight(fielder), 0);
@@ -136,7 +126,7 @@ function innings(
   batting: Team, bowling: Team, battingStats: Map<string, Performance>, bowlingStats: Map<string, Performance>,
   random: Random, advantage: number, target = Infinity, length = 120,
 ): Innings {
-  const order = bowlingOrder(bowling);
+  const order = bowling.bowlingOrder ?? defaultBowlingOrder(bowling.players.filter((player) => player.bowls));
   const superOver = length === 6;
   const wicketLimit = superOver ? 2 : 10;
   let striker = 0;
@@ -151,7 +141,7 @@ function innings(
     const over = Math.floor(balls / 6);
     const phase = over < 6 ? 0 : over < 16 ? 1 : 2;
     const batter = batting.players[striker];
-    // Rotate five bowlers, with the new-ball pair returning for two of the last four overs.
+    // The opening pair bowl the first four overs and the last four overs.
     const bowler = order[bowlingRotation[over]];
     const bat = battingStats.get(batter.id)!;
     const bowl = bowlingStats.get(bowler.id)!;
@@ -281,12 +271,16 @@ export function scoreTournament(lineup: Lineup, matches: Match[]) {
 
 export function simulateTournament(lineup: Lineup, seed: string): RatedRun {
   const ourId = "drafted-xi";
+  const players = lineup.ids.map((id) => {
+    const player = playersById.get(id)!;
+    return {...player, bowls: canBowl(player)};
+  });
+  const bowlingOrder = lineup.bowlingOrder
+    ? lineup.bowlingOrder.map((id) => players.find((player) => player.id === id)!)
+    : defaultBowlingOrder(players.filter((player) => player.bowls));
   const ours: Team = {
     id: ourId, label: lineup.name, keeper: lineup.keeper,
-    players: lineup.ids.map((id) => {
-      const player = playersById.get(id)!;
-      return {...player, bowls: canBowl(player)};
-    }),
+    players, bowlingOrder,
   };
   const teams: Team[] = [ours, ...drawOpponents(seed)];
   const table = new Map<string, LeagueEntry>(teams.map((team) => [team.id, {
@@ -345,7 +339,7 @@ export function simulateTournament(lineup: Lineup, seed: string): RatedRun {
     }
   }
   return {
-    name: lineup.name, lineup, stage, leagueWins,
+    name: lineup.name, lineup: {...lineup, bowlingOrder: bowlingOrder.map((player) => player.id)}, stage, leagueWins,
     ...scoreTournament(lineup, matches),
     wins: matches.filter((match) => match.result === "Won").length,
     standings: standings.map((entry) => ({

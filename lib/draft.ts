@@ -34,6 +34,7 @@ export interface Squad {
 }
 export interface Lineup {
   ids: string[];
+  bowlingOrder?: string[];
   captain: string;
   keeper: string;
   name: string;
@@ -114,6 +115,16 @@ export function rollDeck(mode: RollMode, day: string, seed: string) {
 
 export function canBowl(player: Player) {
   return player.role !== "WK" && player.delivered >= 12;
+}
+
+export function defaultBowlingOrder<T extends Pick<Player, "wickets" | "conceded" | "delivered" | "bowling">>(
+  eligible: readonly T[],
+) {
+  const strength = (player: T) => (player.wickets * 25 - player.conceded + player.delivered * 1.25) / (player.delivered + 48);
+  const powerplayBalls = (player: T) => player.bowling[0].reduce((total, count) => total + count, 0);
+  const ranked = [...eligible].sort((a, b) => strength(b) - strength(a));
+  const opening = ranked.slice(0, minimumBowlingOptions).sort((a, b) => powerplayBalls(b) - powerplayBalls(a)).slice(0, 2);
+  return [...opening, ...ranked.filter((player) => !opening.includes(player))];
 }
 
 export function pickIssue(picked: Player[], player: Player) {
@@ -203,7 +214,12 @@ export function validateLineup(lineup: Lineup, mode: Mode, day: string) {
   const xi = players as Player[];
   if (new Set(xi.map((player) => player.person)).size !== 11) return "Each cricketer can appear only once.";
   if (xi.filter((player) => player.overseas).length > maxOverseas) return "Pick up to four overseas players.";
-  if (xi.filter(canBowl).length < minimumBowlingOptions) return "Pick at least five bowling options. Eligible all-rounders and part-time bowlers count.";
+  const bowlingIds = new Set(xi.filter(canBowl).map((player) => player.id));
+  if (bowlingIds.size < minimumBowlingOptions) return "Pick at least five bowling options. Eligible all-rounders and part-time bowlers count.";
+  const order = lineup.bowlingOrder;
+  if (order && (order.length !== bowlingIds.size || new Set(order).size !== bowlingIds.size || order.some((id) => !bowlingIds.has(id)))) {
+    return "Include each eligible bowler once in the bowling order.";
+  }
   if (!xi.some((player) => player.id === lineup.keeper && player.role === "WK")) {
     return "Designate a wicketkeeper from your XI.";
   }
