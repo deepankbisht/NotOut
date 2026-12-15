@@ -107,7 +107,10 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
       await navigator.clipboard.writeText([
         `100xCricket · ${result.name}`, `${result.stage} · ${result.wins}/${result.matches.length} wins`,
         result.teamRating === undefined ? `${result.averagePoints?.toFixed(1) ?? "–"} avg pts` : `Team rating ${result.teamRating.toFixed(1)}/${teamScale}`,
-        ...result.matches.map((match) => `${match.stage} vs ${match.opponent}${match.opponentStrength === undefined ? "" : ` (${match.opponentStrength}/${teamScale} strength)`}: ${match.ours.runs}/${match.ours.wickets} – ${match.theirs.runs}/${match.theirs.wickets} (${match.result})`),
+        ...result.matches.flatMap((match) => [
+          `${match.stage} vs ${match.opponent}${match.opponentStrength === undefined ? "" : ` (${match.opponentStrength}/${teamScale} strength)`}: ${match.ours.runs}/${match.ours.wickets} – ${match.theirs.runs}/${match.theirs.wickets} (${match.result})`,
+          ...(match.superOvers ?? []).map(({ours, theirs}, index) => `Super Over ${index + 1}: ${ours.runs}/${ours.wickets} – ${theirs.runs}/${theirs.wickets}`),
+        ]),
         "Playing XI", ...xi.map((p, i) => {
           const score = result.playerRatings?.find((entry) => entry.id === p.id)?.rating;
           return `${i + 1}. ${p.name} · ${p.club} ${p.year} · ${roleNames[p.role]}${p.id === result.lineup.captain ? " (C)" : ""}${score ? ` · ${score.overall}` : ""}`;
@@ -270,6 +273,11 @@ function Scorecard({result, match}: {result: RunResult; match: Match}) {
       <span className="versus">{margin}</span>
       <div><span>{match.opponent}</span><strong>{match.theirs.runs}/{match.theirs.wickets}</strong><small>{overs(match.theirs.balls)} overs</small></div>
     </div>
+    {match.superOvers && match.superOvers.length > 0 && <ul className="super-over-scores" aria-label="Super Over scores">
+      {match.superOvers.map(({ours, theirs}, index) => <li key={index}>
+        <span>Super Over {index + 1}</span><strong>{ours.runs}/{ours.wickets} vs {theirs.runs}/{theirs.wickets}</strong>
+      </li>)}
+    </ul>}
     {innings.some(({data}) => data.highlights?.length) && <div className="innings-highlights">
       {innings.map(({name, data}) => <Highlights key={name + data.runs} name={name} innings={data} />)}
     </div>}
@@ -281,8 +289,8 @@ function Scorecard({result, match}: {result: RunResult; match: Match}) {
             : <><th>Field pts</th><th>Points</th></>}</tr></thead>
         <tbody>{match.stats.map((stat) => <tr key={stat.id}><th>{stat.name} {stat.id === result.lineup.captain && <span className="captain-tag">C</span>}
           {stat.rating && <span className="scorecard-role">{roleNames[stat.rating.role]}</span>}</th>
-          <td>{stat.faced || stat.out ? `${stat.runs}${stat.out ? "" : "*"} (${stat.faced})` : "–"}</td>
-          <td>{stat.balls ? `${stat.wickets}/${stat.conceded} (${overs(stat.balls)})` : "–"}</td>
+          <td>{stat.batted || stat.faced || stat.out ? `${stat.runs}${stat.out ? "" : "*"} (${stat.faced})` : "–"}</td>
+          <td>{stat.balls || stat.conceded ? `${stat.wickets}/${stat.conceded} (${overs(stat.balls)})` : "–"}</td>
           {rated ? <><td>{stat.catches || stat.stumpings || stat.runOuts
             ? [stat.catches && `${stat.catches} ct`, stat.stumpings && `${stat.stumpings} st`, stat.runOuts && `${stat.runOuts} ro`].filter(Boolean).join(" · ") : "–"}</td>
             <td>{stat.rating?.performance ?? "–"}</td><td>{stat.rating?.impact ?? "–"}</td>
