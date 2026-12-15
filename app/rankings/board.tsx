@@ -3,10 +3,12 @@
 import Link from "next/link";
 import {useEffect, useState} from "react";
 import {Archive, CalendarDays, Trophy, Users} from "lucide-react";
+import type {Challenge} from "../../lib/draft";
 import type {Ranking, RankingView} from "../../lib/leaderboard";
 import {teamScale} from "../../lib/rules";
 
 const dateLabel = new Intl.DateTimeFormat("en-IN", {dateStyle: "medium", timeZone: "Asia/Kolkata"});
+const refreshInterval = 30_000;
 
 export function Rankings({day}: {day: string}) {
   const [tab, setTab] = useState<RankingView>("daily");
@@ -19,17 +21,16 @@ export function Rankings({day}: {day: string}) {
       try {
         const response = await fetch(`/api/game?rankings=${tab}`, {signal: controller.signal});
         if (!response.ok) throw new Error("Leaderboard unavailable");
-        const {challenge, rankings}: {challenge: {day: string; closesAt: number}; rankings: Ranking[]} = await response.json();
+        const {challenge, rankings}: {challenge: Challenge; rankings: Ranking[]} = await response.json();
         if (controller.signal.aborted) return;
 
         setFeed({tab, day: challenge.day, rows: rankings, error: false});
-        const serverTime = Date.parse(response.headers.get("date") ?? "");
-        const delay = challenge.closesAt - (Number.isFinite(serverTime) ? serverTime : Date.now());
-        timer = window.setTimeout(loadRankings, Math.max(1000, delay + 1000));
+        const untilReset = Math.max(1000, challenge.closesAt - challenge.serverTime + 1000);
+        timer = window.setTimeout(loadRankings, tab === "daily" ? Math.min(untilReset, refreshInterval) : untilReset);
       } catch {
         if (controller.signal.aborted) return;
         setFeed((current) => ({tab, day: current?.tab === tab ? current.day : undefined, rows: [], error: true}));
-        timer = window.setTimeout(loadRankings, 30_000);
+        timer = window.setTimeout(loadRankings, refreshInterval);
       }
     }
 
