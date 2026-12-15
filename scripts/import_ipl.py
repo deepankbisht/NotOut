@@ -208,6 +208,7 @@ def build_cards(profiles, baselines, names, positions):
                 "wides": profile.wides, "batting": profile.batting, "bowling": profile.bowling,
                 "catches": profile.catches, "stumpings": profile.stumpings,
                 "order": batting_order(positions[key]),
+                "battingPositions": sorted(position for position in positions[key] if position <= 11),
             })
         squads.append({"id": squad_id, "club": team, "short": short, "year": year, "players": cards})
     return {
