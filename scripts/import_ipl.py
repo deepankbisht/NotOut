@@ -1,4 +1,4 @@
-"""Build draft cards, historical opponent XIs and season rating profiles."""
+"""Build historical draft cards and opponent XIs."""
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -8,27 +8,31 @@ import sys
 import zipfile
 
 
-SQUADS = {
-    (2018, "Chennai Super Kings"): "CSK|MS Dhoni,AT Rayudu,RA Jadeja,DJ Bravo,SR Watson,SK Raina,Harbhajan Singh,SN Thakur,DL Chahar,L Ngidi,Imran Tahir,F du Plessis,SW Billings",
-    (2018, "Kolkata Knight Riders"): "KKR|KD Karthik,SP Narine,CA Lynn,RV Uthappa,AD Russell,Kuldeep Yadav,N Rana,PP Chawla,Shubman Gill,Shivam Mavi,M Prasidh Krishna,TK Curran",
-    (2018, "Rajasthan Royals"): "RR|SV Samson,AM Rahane,K Gowtham,JD Unadkat,BA Stokes,JC Buttler,RA Tripathi,S Gopal,JC Archer,DS Kulkarni,DJM Short,IS Sodhi",
-    (2018, "Sunrisers Hyderabad"): "SRH|WP Saha,KS Williamson,Shakib Al Hasan,Rashid Khan,S Kaul,S Dhawan,MK Pandey,YK Pathan,B Kumar,Sandeep Sharma,DJ Hooda,AD Hales,Mohammad Nabi",
-    (2019, "Chennai Super Kings"): "CSK|MS Dhoni,SR Watson,AT Rayudu,SK Raina,DL Chahar,Imran Tahir,RA Jadeja,KM Jadhav,DJ Bravo,F du Plessis,Harbhajan Singh,SN Thakur,MJ Santner",
-    (2019, "Kings XI Punjab"): "KXIP|KL Rahul,R Ashwin,Mohammed Shami,CH Gayle,MA Agarwal,Mandeep Singh,DA Miller,M Ashwin,SM Curran,SN Khan,N Pooran,Arshdeep Singh,Mujeeb Ur Rahman",
-    (2019, "Mumbai Indians"): "MI|Q de Kock,SA Yadav,KA Pollard,HH Pandya,KH Pandya,JJ Bumrah,RG Sharma,RD Chahar,SL Malinga,Ishan Kishan,MJ McClenaghan,JP Behrendorff,M Markande",
-    (2019, "Sunrisers Hyderabad"): "SRH|JM Bairstow,V Shankar,Rashid Khan,B Kumar,DA Warner,MK Pandey,DJ Hooda,Sandeep Sharma,KS Williamson,KK Ahmed,Mohammad Nabi,S Kaul,WP Saha",
-    (2020, "Mumbai Indians"): "MI|Q de Kock,SA Yadav,KA Pollard,KH Pandya,RD Chahar,TA Boult,JJ Bumrah,HH Pandya,Ishan Kishan,RG Sharma,JL Pattinson,SS Tiwary,NM Coulter-Nile",
-    (2020, "Delhi Capitals"): "DC|RR Pant,S Dhawan,SS Iyer,MP Stoinis,K Rabada,A Nortje,AR Patel,R Ashwin,PP Shaw,SO Hetmyer,AM Rahane,HV Patel,AT Carey",
-    (2020, "Kolkata Knight Riders"): "KKR|KD Karthik,Shubman Gill,N Rana,EJG Morgan,PJ Cummins,CV Varun,RA Tripathi,SP Narine,AD Russell,Shivam Mavi,M Prasidh Krishna,Kuldeep Yadav,LH Ferguson",
-    (2020, "Royal Challengers Bangalore"): "RCB|AB de Villiers,D Padikkal,V Kohli,Washington Sundar,YS Chahal,Navdeep Saini,AJ Finch,S Dube,I Udana,CH Morris,Mohammed Siraj,JR Philippe,A Zampa,MM Ali",
+CLUBS = {
+    "Chennai Super Kings": "CSK",
+    "Deccan Chargers": "DEC",
+    "Delhi Capitals": "DC",
+    "Delhi Daredevils": "DD",
+    "Gujarat Lions": "GL",
+    "Gujarat Titans": "GT",
+    "Kings XI Punjab": "KXIP",
+    "Kochi Tuskers Kerala": "KTK",
+    "Kolkata Knight Riders": "KKR",
+    "Lucknow Super Giants": "LSG",
+    "Mumbai Indians": "MI",
+    "Pune Warriors": "PWI",
+    "Punjab Kings": "PBKS",
+    "Rajasthan Royals": "RR",
+    "Rising Pune Supergiant": "RPS",
+    "Rising Pune Supergiants": "RPS",
+    "Royal Challengers Bangalore": "RCB",
+    "Royal Challengers Bengaluru": "RCB",
+    "Sunrisers Hyderabad": "SRH",
 }
 
 
-# The curated display role and IPL registration status sit alongside the source's stable ID.
-WICKETKEEPERS = "MS Dhoni,SW Billings,KD Karthik,SV Samson,JC Buttler,WP Saha,KL Rahul,N Pooran,Q de Kock,Ishan Kishan,JM Bairstow,RR Pant,AT Carey,AB de Villiers,JR Philippe"
-ALL_ROUNDERS = "RA Jadeja,DJ Bravo,SR Watson,SP Narine,AD Russell,K Gowtham,BA Stokes,DJM Short,Shakib Al Hasan,YK Pathan,DJ Hooda,Mohammad Nabi,KM Jadhav,MJ Santner,SM Curran,KA Pollard,HH Pandya,KH Pandya,V Shankar,MP Stoinis,AR Patel,Washington Sundar,S Dube,CH Morris,MM Ali"
-BATTERS = "AT Rayudu,SK Raina,F du Plessis,CA Lynn,RV Uthappa,N Rana,Shubman Gill,AM Rahane,RA Tripathi,KS Williamson,S Dhawan,MK Pandey,AD Hales,CH Gayle,MA Agarwal,Mandeep Singh,DA Miller,SN Khan,SA Yadav,RG Sharma,DA Warner,SS Tiwary,SS Iyer,PP Shaw,SO Hetmyer,EJG Morgan,D Padikkal,V Kohli,AJ Finch"
-OVERSEAS = set("DJ Bravo,SR Watson,L Ngidi,Imran Tahir,F du Plessis,SW Billings,SP Narine,CA Lynn,AD Russell,TK Curran,BA Stokes,JC Buttler,JC Archer,DJM Short,IS Sodhi,KS Williamson,Shakib Al Hasan,Rashid Khan,AD Hales,Mohammad Nabi,MJ Santner,CH Gayle,DA Miller,SM Curran,N Pooran,Mujeeb Ur Rahman,Q de Kock,KA Pollard,SL Malinga,MJ McClenaghan,JP Behrendorff,JM Bairstow,DA Warner,TA Boult,JL Pattinson,NM Coulter-Nile,MP Stoinis,K Rabada,A Nortje,SO Hetmyer,AT Carey,EJG Morgan,PJ Cummins,LH Ferguson,AB de Villiers,AJ Finch,I Udana,CH Morris,JR Philippe,A Zampa,MM Ali".split(","))
+# Keep the original historical opponent selection stable for stored tournaments.
+OPPONENT_KEEPERS = set("MS Dhoni,SW Billings,KD Karthik,SV Samson,JC Buttler,WP Saha,KL Rahul,N Pooran,Q de Kock,Ishan Kishan,JM Bairstow,RR Pant,AT Carey,AB de Villiers,JR Philippe".split(","))
 NAMES = {
     "AT Rayudu": "Ambati Rayudu", "RA Jadeja": "Ravindra Jadeja", "DJ Bravo": "Dwayne Bravo",
     "SR Watson": "Shane Watson", "SK Raina": "Suresh Raina", "SN Thakur": "Shardul Thakur",
@@ -64,11 +68,6 @@ NAMES = {
     "A Zampa": "Adam Zampa", "MM Ali": "Moeen Ali",
 }
 
-ROLES = {
-    **dict.fromkeys(WICKETKEEPERS.split(","), "WK"),
-    **dict.fromkeys(ALL_ROUNDERS.split(","), "AR"),
-    **dict.fromkeys(BATTERS.split(","), "BAT"),
-}
 BOWLER_DISMISSALS = {"bowled", "caught", "caught and bowled", "lbw", "stumped", "hit wicket"}
 
 
@@ -101,17 +100,17 @@ class Season:
 
 def add_delivery(ball, phase, batting, bowling):
     extras = ball.get("extras", {})
+    dismissed = any(wicket["kind"] in BOWLER_DISMISSALS for wicket in ball.get("wickets", []))
+    bowling.wickets += int(dismissed)
+    bowling.conceded += ball["runs"]["total"] - sum(
+        extras.get(kind, 0) for kind in ("byes", "legbyes", "penalty")
+    )
     if extras.get("wides"):
         bowling.wides += 1
-        bowling.conceded += ball["runs"]["total"]
         return
     runs = ball["runs"]["batter"]
-    dismissed = any(
-        wicket["kind"] in BOWLER_DISMISSALS for wicket in ball.get("wickets", [])
-    )
     batting.runs += runs
     batting.balls += 1
-    bowling.conceded += ball["runs"]["total"] - extras.get("byes", 0) - extras.get("legbyes", 0)
     if extras.get("noballs"):
         bowling.wides += 1
         return
@@ -119,7 +118,6 @@ def add_delivery(ball, phase, batting, bowling):
     batting.batting[phase][outcome] += 1
     bowling.bowling[phase][outcome] += 1
     bowling.delivered += 1
-    bowling.wickets += int(dismissed)
 
 
 def import_archive(archive):
@@ -168,19 +166,26 @@ def import_archive(archive):
                     phase = 0 if over["over"] < 6 else 1 if over["over"] < 16 else 2
                     for ball in over["deliveries"]:
                         batter = player_ids[ball["batter"]]
-                        for participant in (batter, player_ids[ball["non_striker"]]):
+                        for name in (ball["batter"], ball["non_striker"]):
+                            participant = player_ids[name]
+                            names.setdefault((year, team, name), (year, team, participant))
                             if participant not in batted:
                                 batted[participant] = len(batted) + 1
                         batting = profiles[year, team, batter]
-                        bowling = profiles[year, opposition, player_ids[ball["bowler"]]]
+                        bowler_key = year, opposition, player_ids[ball["bowler"]]
+                        names.setdefault((year, opposition, ball["bowler"]), bowler_key)
+                        bowling = profiles[bowler_key]
                         add_delivery(ball, phase, batting, bowling)
                         add_delivery(ball, phase, baselines[year], baselines[year])
                         for wicket in ball.get("wickets", []):
-                            for fielder in wicket.get("fielders", []):
-                                if "name" not in fielder:
-                                    continue
-                                profile = profiles[year, opposition, player_ids[fielder["name"]]]
-                                profile.catches += int(wicket["kind"] == "caught")
+                            fielders = [fielder["name"] for fielder in wicket.get("fielders", []) if "name" in fielder]
+                            if wicket["kind"] == "caught and bowled" and not fielders:
+                                fielders = [ball["bowler"]]
+                            for name in fielders:
+                                key = year, opposition, player_ids[name]
+                                names.setdefault((year, opposition, name), key)
+                                profile = profiles[key]
+                                profile.catches += int(wicket["kind"] in {"caught", "caught and bowled"})
                                 profile.stumpings += int(wicket["kind"] == "stumped")
                 for participant, position in batted.items():
                     batting_positions[year, team, participant][position] += 1
@@ -191,35 +196,57 @@ def batting_order(counts):
     return round(sum(position * count for position, count in counts.items()) / (sum(counts.values()) or 1) or 11, 1)
 
 
-def build_cards(profiles, baselines, names, positions):
-    squads = []
-    for (year, team), specification in SQUADS.items():
-        short, players = specification.split("|")
-        squad_id = f"{short.lower()}-{year}"
-        cards = []
-        for name in players.split(","):
-            key = names[year, team, name]
-            profile = profiles[key]
+def season_role(profile, registered_role):
+    if profile.stumpings:
+        return "WK"
+    if registered_role:
+        return registered_role
+    if profile.delivered >= max(1, profile.matches) * 7:
+        return "AR" if profile.balls >= max(1, profile.matches) * 7 else "BOWL"
+    return "BAT"
+
+
+def build_cards(profiles, baselines, names, positions, metadata, additions):
+    display = {key: NAMES.get(name, name) for (_, _, name), key in names.items()}
+    cards_by_squad = defaultdict(list)
+    for key, profile in profiles.items():
+        year, team, person = key
+        squad_id = f"{CLUBS[team].lower()}-{year}"
+        identity = metadata[person]
+        cards_by_squad[year, team].append({
+            "id": f"{squad_id}-{person}", "person": person, "name": identity.get("name", display[key]),
+            "role": season_role(profile, identity.get("role")), "overseas": identity["overseas"],
+            "matches": profile.matches, "runs": profile.runs, "balls": profile.balls,
+            "wickets": profile.wickets, "conceded": profile.conceded, "delivered": profile.delivered,
+            "wides": profile.wides, "batting": profile.batting, "bowling": profile.bowling,
+            "catches": profile.catches, "stumpings": profile.stumpings,
+            "battingPositions": sorted(position for position in positions[key] if position <= 11),
+        })
+    for (year, team), cards in cards_by_squad.items():
+        squad_id = f"{CLUBS[team].lower()}-{year}"
+        recorded = {card["person"] for card in cards}
+        for player in additions.get(squad_id, []):
+            if player["person"] in recorded:
+                continue
             cards.append({
-                "id": f"{squad_id}-{key[2]}", "person": key[2], "name": NAMES.get(name, name),
-                "role": ROLES.get(name, "BOWL"), "overseas": name in OVERSEAS,
-                "matches": profile.matches, "runs": profile.runs, "balls": profile.balls,
-                "wickets": profile.wickets, "conceded": profile.conceded, "delivered": profile.delivered,
-                "wides": profile.wides, "batting": profile.batting, "bowling": profile.bowling,
-                "catches": profile.catches, "stumpings": profile.stumpings,
-                "order": batting_order(positions[key]),
-                "battingPositions": sorted(position for position in positions[key] if position <= 11),
+                **player, "id": f'{squad_id}-{player["person"]}',
+                "matches": 0, "runs": 0, "balls": 0, "wickets": 0, "conceded": 0, "delivered": 0,
+                "wides": 0, "batting": phase_counts(), "bowling": phase_counts(), "catches": 0,
+                "stumpings": 0, "battingPositions": [],
             })
-        squads.append({"id": squad_id, "club": team, "short": short, "year": year, "players": cards})
     return {
-        "squads": squads,
-        "baselines": {year: baselines[year].batting for year in (2018, 2019, 2020)},
+        "squads": [
+            {"id": f"{CLUBS[team].lower()}-{year}", "club": team, "short": CLUBS[team], "year": year,
+             "players": sorted(cards, key=lambda card: (-card["matches"], card["name"], card["person"]))}
+            for (year, team), cards in sorted(cards_by_squad.items(), key=lambda item: (-item[0][0], item[0][1]))
+        ],
+        "baselines": {year: profile.batting for year, profile in sorted(baselines.items())},
     }
 
 
 def build_opponents(profiles, baselines, names, positions, seasons):
     display = {key: NAMES.get(name, name) for (_, _, name), key in names.items()}
-    keepers = {key[2] for (_, _, name), key in names.items() if ROLES.get(name) == "WK"}
+    keepers = {key[2] for (_, _, name), key in names.items() if name in OPPONENT_KEEPERS}
     keepers.update(person for (_, _, person), profile in profiles.items() if profile.stumpings)
     opponents = []
 
@@ -282,40 +309,14 @@ def build_opponents(profiles, baselines, names, positions, seasons):
     }
 
 
-def build_rating_profiles(profiles):
-    seasons = defaultdict(dict)
-    counted = ("matches", "runs", "balls", "wickets", "delivered", "catches", "stumpings")
-    for (year, _, person), profile in sorted(profiles.items()):
-        season = seasons[year]
-        if person not in season:
-            season[person] = {
-                **{key: getattr(profile, key) for key in counted},
-                "batting": [phase.copy() for phase in profile.batting],
-                "bowling": [phase.copy() for phase in profile.bowling],
-            }
-            continue
-        player = season[person]
-        for key in counted:
-            player[key] += getattr(profile, key)
-        for key in ("batting", "bowling"):
-            for phase, counts in zip(player[key], getattr(profile, key)):
-                for i, count in enumerate(counts):
-                    phase[i] += count
-    return {
-        year: {person: player for person, player in season.items() if player["matches"]}
-        for year, season in seasons.items()
-    }
-
-
 if __name__ == "__main__":
     data = Path(__file__).resolve().parents[1] / "data"
+    metadata = json.loads((data / "ipl-player-metadata.json").read_text())
+    additions = json.loads((data / "ipl-squad-additions.json").read_text())
     profiles, baselines, names, positions, seasons = import_archive(sys.argv[1])
-    for filename, payload in (
-        ("ipl.json", build_cards(profiles, baselines, names, positions)),
-        ("ipl-opponents.json", build_opponents(profiles, baselines, names, positions, seasons)),
-    ):
-        (data / filename).write_text(json.dumps(payload, separators=(",", ":")) + "\n")
-    profiles_by_year = build_rating_profiles(profiles)
-    rows = (f'{json.dumps(str(year))}:{json.dumps(players, separators=(",", ":"))}'
-            for year, players in profiles_by_year.items())
-    (data / "ipl-rating-profiles.json").write_text("{\n" + ",\n".join(rows) + "\n}\n")
+    draft = build_cards(profiles, baselines, names, positions, metadata, additions)
+    squads = ",\n".join(json.dumps(squad, separators=(",", ":")) for squad in draft["squads"])
+    baselines_json = json.dumps(draft["baselines"], separators=(",", ":"))
+    (data / "ipl.json").write_text(f'{{"squads":[\n{squads}\n],"baselines":{baselines_json}}}\n')
+    opponents = build_opponents(profiles, baselines, names, positions, seasons)
+    (data / "ipl-opponents.json").write_text(json.dumps(opponents, separators=(",", ":")) + "\n")

@@ -117,8 +117,7 @@ export function shuffle<T>(items: readonly T[], random: () => number) {
 
 export function rollDeck(mode: RollMode, day: string, seed: string) {
   const random = randomFor(mode === "daily" ? `ipl-draft/${day}` : `ipl-solo/${seed}`);
-  const deck = shuffle(squads, random);
-  return [...deck, ...deck.slice(0, 11 + rerollLimit - deck.length)];
+  return shuffle(squads, random).slice(0, battingPositions.length + rerollLimit);
 }
 
 export function canBowl(player: Player) {
