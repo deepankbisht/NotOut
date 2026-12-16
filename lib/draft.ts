@@ -18,7 +18,8 @@ export const roleNames: Record<Role, string> = {
   BOWL: "Bowler",
 };
 
-type Club = "CSK" | "KKR" | "RR" | "SRH" | "KXIP" | "MI" | "DC" | "RCB";
+type Club = "CSK" | "DC" | "DD" | "DEC" | "GL" | "GT" | "KKR" | "KTK" | "KXIP" | "LSG"
+  | "MI" | "PBKS" | "PWI" | "RCB" | "RPS" | "RR" | "SRH";
 type Profile = (typeof historicalData.squads)[number]["players"][number];
 
 export interface Player extends Omit<Profile, "role" | "battingPositions"> {
@@ -57,6 +58,8 @@ export interface RollDraft {
 export const clubColors: Record<Club, string> = {
   CSK: "#f8c84c", KKR: "#be9cf0", RR: "#f697b5", SRH: "#fa996b",
   KXIP: "#fa8796", MI: "#75b4ff", DC: "#91aaff", RCB: "#ff8c87",
+  DD: "#a6a9fc", DEC: "#97a9d0", GL: "#ffad69", GT: "#87add4", KTK: "#e99872",
+  LSG: "#80c5ef", PBKS: "#fa8796", PWI: "#79c8da", RPS: "#c4a1e9",
 };
 
 export const squads: Squad[] = historicalData.squads.map(({players, ...squad}) => ({
