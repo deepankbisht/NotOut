@@ -1,0 +1,149 @@
+import {expect, test, type Page} from "@playwright/test";
+
+const pick = (page: Page, name: string) => page.getByRole("button", {name: `Select ${name}`, exact: true});
+const slot = (page: Page, name: string, position: number) =>
+  page.getByRole("button", {name: `Place ${name} at No. ${position}`, exact: true});
+
+test("the pitch offers exactly the legal batting positions and a placed player can move", async ({page}) => {
+  await page.goto("/free");
+  await pick(page, "Rohit Sharma").click();
+  const pitch = page.getByLabel("Playing XI batting order");
+  const targets = pitch.getByRole("button", {disabled: false});
+  await expect(targets).toHaveCount(2);
+  await targets.first().click();
+  const surname = pitch.getByText("Sharma", {exact: true});
+  await expect(surname).toBeVisible();
+  expect(await surname.evaluate((label) => label.scrollHeight - label.clientHeight)).toBeLessThanOrEqual(1);
+  const order = page.getByRole("list", {name: "Batting order", exact: true});
+  await order.getByRole("button", {name: "Select Rohit Sharma to swap"}).click();
+  await order.getByRole("button", {name: "Batting slot 2, empty"}).click();
+  await expect(order.getByRole("listitem").nth(1)).toContainText("Rohit Sharma");
+  await pick(page, "Quinton de Kock").click();
+  await expect(targets).toHaveCount(1);
+  await targets.click();
+  await expect(order.getByRole("listitem").first()).toContainText("Quinton de Kock");
+  await order.getByRole("button", {name: "Select Quinton de Kock to swap"}).click();
+  await order.getByRole("button", {name: "Batting slot 3, empty"}).click();
+  await expect(page.getByRole("status")).toContainText("did not bat at No. 3");
+});
+
+test("returning to Free Draft keeps the last squad and XI until refresh", async ({page}) => {
+  await page.goto("/free");
+  const selector = page.getByRole("combobox", {name: "Franchise and season"});
+  await pick(page, "Rohit Sharma").click();
+  await slot(page, "Rohit Sharma", 1).click();
+  await selector.selectOption("rr-2026");
+  await page.getByRole("link", {name: "100xCricket home"}).click();
+  await page.getByRole("link", {name: /Free Draft Pick/}).click();
+  await expect(page.getByRole("button", {name: "Appoint Rohit Sharma captain"})).toBeVisible();
+  await expect(selector).toHaveValue("rr-2026");
+  await page.reload();
+  await expect(page.getByRole("button", {name: "Batting slot 1, empty"})).toBeVisible();
+});
+
+test("leaving a pending simulation does not redirect away from the new page", async ({page}) => {
+  await page.goto("/free");
+  await page.getByRole("button", {name: "Quick fill"}).click();
+  await page.getByRole("button", {name: /^Appoint .+ captain$/}).first().click();
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/game", async (route) => {
+    const response = await route.fetch();
+    await wait;
+    await route.fulfill({response});
+  });
+  const request = page.waitForRequest("**/api/game");
+  await page.getByRole("button", {name: "Play tournament"}).click();
+  const submitted = await request;
+  await page.getByRole("link", {name: "How to play"}).click();
+  await expect(page.getByRole("heading", {name: "How to play"})).toBeVisible();
+  release();
+  await submitted.response();
+  await page.waitForLoadState("networkidle");
+  await expect(page).toHaveURL(/\/how-to-play$/);
+});
+
+async function draftXI(page: Page, undo = false) {
+  const roll = page.getByRole("button", {name: "Roll squad"});
+  const reroll = page.getByRole("button", {name: "Re-roll", exact: true});
+  for (let index = 0; index < 11; index++) {
+    await roll.click();
+    if (undo && !index) await reroll.click();
+    const eligible = page.getByRole("table").getByRole("button", {name: /^Select /, disabled: false});
+    while (!(await eligible.count())) await reroll.click();
+    await eligible.first().click();
+    const places = page.getByRole("group", {name: /Available batting slots/});
+    await places.getByRole("button").first().click();
+    if (undo && !index) {
+      await page.getByRole("button", {name: "Undo last pick"}).click();
+      await expect(page.getByText("2 re-rolls left")).toBeVisible();
+      await eligible.first().click();
+      await places.getByRole("button").first().click();
+    }
+  }
+  await expect(page.getByRole("heading", {name: "Draft complete"})).toBeVisible();
+  const play = page.getByRole("button", {name: "Play tournament"});
+  await expect(play).toBeDisabled();
+  await page.getByRole("button", {name: /^Appoint .+ captain$/}).first().click();
+  return play;
+}
+
+test("a complete Solo draft supports undo, re-rolls, captain selection and submission", async ({page}) => {
+  await page.goto("/play");
+  const play = await draftXI(page, true);
+  await play.click();
+  await expect(page.getByRole("region", {name: "Match in progress"})).toBeVisible();
+});
+
+test("Daily Draft confirms once, ranks the team and restores its scorecard after reload", async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.goto("/daily");
+  const play = await draftXI(page);
+  await page.getByLabel("Team name").fill("Daily browser XI");
+  await play.click();
+  await page.getByRole("button", {name: "Edit XI"}).click();
+  await play.click();
+  await page.getByRole("button", {name: "Lock and play"}).click();
+  await page.getByRole("button", {name: "Show all results"}).click();
+  const scorecard = page.getByRole("region", {name: "Current match scorecard"});
+  const result = await scorecard.innerText();
+  await page.getByRole("navigation").getByRole("link", {name: "Rankings"}).click();
+  await expect(page.getByRole("row", {name: /Daily browser XI/})).toContainText("Your XI");
+  await page.getByRole("button", {name: "All-time"}).click();
+  await expect(page.getByRole("heading", {name: "No archived teams"})).toBeVisible();
+  await page.getByRole("button", {name: "Previous format"}).click();
+  await expect(page.getByRole("heading", {name: "No previous-format teams"})).toBeVisible();
+  await page.getByRole("link", {name: "Daily", exact: true}).click();
+  await expect(page.getByRole("button", {name: "View your result"})).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", {name: "View your result"}).click();
+  await expect(scorecard).toHaveText(result, {useInnerText: true});
+  await expect(page.getByRole("button", {name: "Play again"})).toHaveCount(0);
+});
+
+test("a mobile pick near the bottom of a roster brings the next roll back into view", async ({page}) => {
+  await page.setViewportSize({width: 390, height: 740});
+  await page.goto("/play");
+  const roll = page.getByRole("button", {name: "Roll squad"});
+  await roll.click();
+  const eligible = page.getByRole("table").getByRole("button", {name: /^Select /, disabled: false});
+  await eligible.last().click();
+  const place = page.getByRole("group", {name: /Available batting slots/}).getByRole("button").first();
+  await expect(place).toBeInViewport();
+  await place.click();
+  await expect(roll).toBeInViewport();
+});
+
+test("mobile Review XI shows the entire pitch and a way back to the selected squad", async ({page}) => {
+  await page.setViewportSize({width: 390, height: 740});
+  await page.goto("/free");
+  await pick(page, "Rohit Sharma").click();
+  await page.getByRole("button", {name: /Review XI/}).click();
+  const pitch = page.getByRole("group", {name: "Playing XI batting order"});
+  await expect(pitch).toBeInViewport({ratio: 1});
+  await expect(page.getByRole("heading", {name: "Your playing XI"})).toBeInViewport();
+  const back = page.getByRole("button", {name: "Back to squad"});
+  await expect(back).toBeInViewport();
+  await back.click();
+  await expect(slot(page, "Rohit Sharma", 1)).toBeInViewport();
+});
