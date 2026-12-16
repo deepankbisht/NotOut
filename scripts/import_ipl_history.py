@@ -6,30 +6,7 @@ from pathlib import Path
 import sys
 from zipfile import ZipFile
 
-from import_ipl import BOWLER_DISMISSALS, NAMES
-
-
-CLUBS = {
-    "Chennai Super Kings": "CSK",
-    "Deccan Chargers": "DEC",
-    "Delhi Capitals": "DC",
-    "Delhi Daredevils": "DD",
-    "Gujarat Lions": "GL",
-    "Gujarat Titans": "GT",
-    "Kings XI Punjab": "KXIP",
-    "Kochi Tuskers Kerala": "KTK",
-    "Kolkata Knight Riders": "KKR",
-    "Lucknow Super Giants": "LSG",
-    "Mumbai Indians": "MI",
-    "Pune Warriors": "PWI",
-    "Punjab Kings": "PBKS",
-    "Rajasthan Royals": "RR",
-    "Rising Pune Supergiant": "RPS",
-    "Rising Pune Supergiants": "RPS",
-    "Royal Challengers Bangalore": "RCB",
-    "Royal Challengers Bengaluru": "RCB",
-    "Sunrisers Hyderabad": "SRH",
-}
+from import_ipl import BOWLER_DISMISSALS, CLUBS, NAMES
 
 
 def player_name(name):
@@ -92,10 +69,11 @@ def innings_scorecard(innings, team, balls_per_over):
                     dismissals.append({"name": player_name(player), "runs": runs, "balls": balls})
                     bowler["wickets"] += int(kind in BOWLER_DISMISSALS)
                 for fielder in fielders:
+                    figures = fielding[fielder]
                     if kind in {"caught", "caught and bowled"}:
-                        fielding[fielder]["catches"] += 1
+                        figures["catches"] += 1
                     elif kind == "stumped":
-                        fielding[fielder]["stumpings"] += 1
+                        figures["stumpings"] += 1
                 if kind == "caught and bowled" and not fielders:
                     fielding[delivery["bowler"]]["catches"] += 1
         over_length = innings.get("miscounted_overs", {}).get(str(over["over"]), {}).get("balls", balls_per_over)
@@ -222,6 +200,10 @@ def import_history(path):
 
 def export_history(archive, data):
     seasons, squads, scorecards = import_history(archive)
+    additions = json.loads((data / "ipl-squad-additions.json").read_text())
+    for team, players in additions.items():
+        for player in players:
+            player_record(squads[team], player["person"], player["name"])
     history = []
     for season in sorted(seasons.values(), key=lambda entry: -entry["year"]):
         teams = season["teams"]
