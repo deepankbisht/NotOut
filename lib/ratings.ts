@@ -3,6 +3,8 @@ import {playerScale, teamScale} from "./rules";
 
 export const performanceWeight = .8;
 export const impactWeight = .2;
+export const eliteRating = 95;
+export const eliteRatingMatches = 12;
 
 export interface Rating {
   role: Role;
@@ -21,7 +23,7 @@ export interface SeasonProfile {
   stumpings: number;
   batting: number[][];
   bowling: number[][];
-  role?: Role;
+  role: Role;
 }
 
 const phaseWeights = [1.15, 1, 1.35];
@@ -32,27 +34,13 @@ const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 const runTotal = (counts: number[]) => sum(counts.map((count, i) => count * ballValues[i]));
 
-function compositeRating(role: Role, components: Components): Rating {
-  const performance = Math.round(components.performance * playerScale);
-  const impact = Math.round(components.impact * playerScale);
-  return {role, performance, impact, overall: Math.round(performanceWeight * performance + impactWeight * impact)};
-}
-
-function inferredRole(player: SeasonProfile): Role {
-  if (player.stumpings > 0) return "WK";
-  if (player.delivered / player.matches >= 7) {
-    return player.balls / player.matches >= 7 ? "AR" : "BOWL";
-  }
-  return "BAT";
-}
-
 function battingRating(player: SeasonProfile, phaseRuns: number[]): Components {
   if (!player.balls) return {performance: 0, impact: 0};
   const batSurplus = player.batting.map((counts, phase) => runTotal(counts) - sum(counts) * phaseRuns[phase]);
   return {
-    performance: clamp(.46 + 1.9 * sum(batSurplus) / (player.balls + 40) + (player.runs / player.matches - 15) / 64),
-    impact: clamp(.2 + (player.runs * .56 + sum(batSurplus.map((value, phase) => value * phaseWeights[phase])))
-      / (player.matches * 33)),
+    performance: clamp(.45 + 1.5 * sum(batSurplus) / (player.balls + 60) + (player.runs / player.matches - 15) / 73),
+    impact: clamp(.16 + (player.runs * .56 + sum(batSurplus.map((value, phase) => value * phaseWeights[phase])))
+      / (player.matches * 41)),
   };
 }
 
@@ -61,9 +49,9 @@ function bowlingRating(player: SeasonProfile, phaseRuns: number[]): Components {
   const bowlSavings = player.bowling.map((counts, phase) => sum(counts) * phaseRuns[phase] - runTotal(counts));
   const pressureWickets = sum(player.bowling.map((counts, phase) => counts[7] * phaseWeights[phase]));
   return {
-    performance: clamp(.38 + 1.8 * sum(bowlSavings) / (player.delivered + 48) + player.wickets / player.matches * .33),
-    impact: clamp(.18 + (pressureWickets * 10 + sum(bowlSavings.map((value, phase) => value * phaseWeights[phase])))
-      / (player.matches * 25)),
+    performance: clamp(.35 + 1.59 * sum(bowlSavings) / (player.delivered + 64) + player.wickets / player.matches * .285),
+    impact: clamp(.15 + (pressureWickets * 10 + sum(bowlSavings.map((value, phase) => value * phaseWeights[phase])))
+      / (player.matches * 31)),
   };
 }
 
@@ -74,21 +62,29 @@ function weightedComponents(first: Components, second: Components, weight: numbe
   };
 }
 
-export function seasonRating(player: SeasonProfile, baseline: number[][]): Rating {
-  const phaseRuns = baseline.map((counts) => runTotal(counts) / sum(counts));
-  const role = player.role ?? inferredRole(player);
-  switch (role) {
+function roleComponents(player: SeasonProfile, phaseRuns: number[]): Components {
+  switch (player.role) {
     case "BAT":
-      return compositeRating(role, battingRating(player, phaseRuns));
+      return battingRating(player, phaseRuns);
     case "BOWL":
-      return compositeRating(role, bowlingRating(player, phaseRuns));
+      return bowlingRating(player, phaseRuns);
     case "AR":
-      return compositeRating(role, weightedComponents(battingRating(player, phaseRuns), bowlingRating(player, phaseRuns), .5));
+      return weightedComponents(battingRating(player, phaseRuns), bowlingRating(player, phaseRuns), .5);
     case "WK": {
-      const keeping = clamp((player.catches + player.stumpings * 1.5) / (player.matches * 1.2));
-      return compositeRating(role, weightedComponents(battingRating(player, phaseRuns), {performance: keeping, impact: keeping}, .75));
+      const keeping = clamp((player.catches + player.stumpings * 1.5) / (player.matches * 1.3));
+      return weightedComponents(battingRating(player, phaseRuns), {performance: keeping, impact: keeping}, .75);
     }
   }
+}
+
+export function seasonRating(player: SeasonProfile, baseline: number[][]): Rating {
+  const phaseRuns = baseline.map((counts) => runTotal(counts) / sum(counts));
+  const components = roleComponents(player, phaseRuns);
+  const performance = Math.round(components.performance * playerScale);
+  const impact = Math.round(components.impact * playerScale);
+  const score = Math.round(performanceWeight * performance + impactWeight * impact);
+  const overall = player.matches < eliteRatingMatches ? Math.min(score, eliteRating - 1) : score;
+  return {role: player.role, performance, impact, overall};
 }
 
 export const playerRatings = new Map([...playersById.values()].filter((player) => player.matches > 0).map((player) => [

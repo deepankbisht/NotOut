@@ -5,7 +5,7 @@ import {leagueVersion} from "./rules";
 import {scoreTournament, type RatedRun, type RunResult} from "./simulation";
 
 let database: DatabaseSync | undefined;
-const ratingRevision = 2;
+const ratingRevision = 3;
 
 function store() {
   if (database) return database;
