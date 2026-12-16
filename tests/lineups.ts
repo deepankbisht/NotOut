@@ -1,0 +1,38 @@
+import {battingPositions, draftAvailability, rollDeck, validateLineup, type Lineup, type Player, type RollPick} from "../lib/draft";
+
+export function practiceLineup(name = "Scorecard Test XI"): Lineup {
+  return {
+    name,
+    ids: [
+      "csk-2018-70d205c9", "rr-2018-5574750c", "srh-2018-d027ba9f", "kxip-2019-00ea847a",
+      "kkr-2018-c03f1114", "csk-2018-4a8a2e3b", "kxip-2019-495d42a5", "srh-2018-5f547c8b",
+      "csk-2019-23eeb873", "mi-2019-462411b3", "csk-2019-acee4cc4",
+    ],
+    captain: "csk-2018-70d205c9",
+    keeper: "kkr-2018-c03f1114",
+    bowlingOrder: [
+      "csk-2019-23eeb873", "mi-2019-462411b3", "csk-2019-acee4cc4",
+      "srh-2018-5f547c8b", "rr-2018-5574750c", "kxip-2019-495d42a5",
+    ],
+  };
+}
+
+export function dailyLineup(day: string, name: string): Lineup {
+  const slots = battingPositions.map<Player | undefined>(() => undefined);
+  const deck = rollDeck("daily", day, day);
+  const picks: RollPick[] = [];
+  for (const [draw, squad] of deck.entries()) {
+    const {placements} = draftAvailability(slots, squad.players, deck.slice(draw + 1));
+    const player = squad.players.find(({id}) => placements.get(id)?.length);
+    if (!player) continue;
+    slots[placements.get(player.id)![0] - 1] = player;
+    picks.push({draw, id: player.id});
+    if (picks.length === slots.length) break;
+  }
+  const ids = slots.map((player) => player?.id ?? "");
+  const lineup = {name, ids, captain: ids[0], keeper: slots.find((player) => player?.role === "WK")?.id ?? "",
+    draft: {seed: day, picks}};
+  const issue = validateLineup(lineup, "daily", day);
+  if (issue) throw new Error(`Daily test draft for ${day} failed. ${issue}`);
+  return lineup;
+}

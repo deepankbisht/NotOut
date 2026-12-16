@@ -16,13 +16,18 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "test": "npm run test:unit && npm run test:app",
+    "test:unit": "node --import tsx --test tests/unit/*.test.ts",
+    "test:app": "npm run build && playwright test"
   },
   "private": true,
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2"
   }
 }
