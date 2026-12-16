@@ -4,7 +4,7 @@ import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {useEffect, useMemo, useRef, useState, type CSSProperties} from "react";
 import {
-  Check, ChevronsUpDown, Clock3, Dices, Flag, Globe2,
+  ArrowUp, Check, ChevronsUpDown, Clock3, Dices, Flag, Globe2,
   ListOrdered, RotateCcw, Shield, Target, Trophy, Undo2, X,
 } from "lucide-react";
 import {
@@ -160,6 +160,22 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
     save({...draft, lineup: next});
   }
 
+  function focusDraft() {
+    requestAnimationFrame(() => {
+      const heading = rollHeading.current;
+      if (!heading) return;
+      heading.focus({preventScroll: true});
+      heading.scrollIntoView({block: "nearest", behavior: "instant"});
+    });
+  }
+
+  function reviewLineup() {
+    const panel = lineupPanel.current;
+    if (!panel) return;
+    panel.focus({preventScroll: true});
+    panel.scrollIntoView({block: "start", behavior: "instant"});
+  }
+
   function openDraw(reroll = false) {
     if (!fieldMode || locked || full || (reroll && !canReroll)) return;
     setPending(undefined);
@@ -180,6 +196,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
       });
       setPending(undefined);
       setRole("all");
+      focusDraft();
     } else {
       updateLineup(next);
     }
@@ -193,6 +210,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
     setPending(undefined);
     if (mode === "practice") {
       updateLineup(next);
+      if (ids.every(Boolean)) requestAnimationFrame(reviewLineup);
       return;
     }
     if (!draft.revealed || !lineup.draft || player.squad !== squad?.id) return;
@@ -201,10 +219,8 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
       lineup: {...next, draft: {...lineup.draft, picks: [...lineup.draft.picks, {draw: draft.draw, id: player.id}]}},
     });
     setRole("all");
-    requestAnimationFrame(() => {
-      if (ids.every(Boolean)) lineupPanel.current?.focus();
-      else rollHeading.current?.focus({preventScroll: true});
-    });
+    if (ids.every(Boolean)) requestAnimationFrame(reviewLineup);
+    else focusDraft();
   }
 
   function canMoveBatter(from: number, to: number) {
@@ -316,7 +332,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
         </div>
         {fieldMode && full ? <div className="roll-stage full-stage">
           <Check size={32} /><h3>All 11 players drafted</h3><p>Win {qualifyingWins} of {leagueMatches} league matches to reach the semifinal.</p>
-          <button className="primary" onClick={() => lineupPanel.current?.focus()}><ListOrdered size={17} /> Review playing XI</button>
+          <button className="primary" onClick={reviewLineup}><ListOrdered size={17} /> Review playing XI</button>
         </div> : !squad ? <div className="roll-stage">
           <div className="brand-ball roll-ball" aria-hidden />
           <h3>{picked.length ? "Roll for your next pick" : "Draw your first squad"}</h3>
@@ -342,25 +358,28 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
               </select><ChevronsUpDown size={16} />
             </label>}
           </div>
-          <div className="roster-tools">
-            <div className="filters" aria-label="Filter by player role">
-              <button aria-pressed={role === "all"} onClick={() => setRole("all")}>All players</button>
-              {roles.map((item) => <button key={item} aria-pressed={role === item} onClick={() => {
-                setRole(item);
-                if (selected && selected.role !== item) setPending(undefined);
-              }} title={roleNames[item]}>{item}</button>)}
+          <div className="roster-header">
+            <div className="roster-tools">
+              <div className="filters" aria-label="Filter by player role">
+                <button aria-pressed={role === "all"} onClick={() => setRole("all")}>All players</button>
+                {roles.map((item) => <button key={item} aria-pressed={role === item} onClick={() => {
+                  setRole(item);
+                  if (selected && selected.role !== item) setPending(undefined);
+                }} title={roleNames[item]}>{item}</button>)}
+              </div>
+              <span className="roster-count">{roster.length} players</span>
+              <button className="mobile-review primary" onClick={reviewLineup}>Review XI {picked.length}/11</button>
             </div>
-            <span className="roster-count">{roster.length} players</span>
+            {selected && <div className="pending-pick">
+              <div><span>Choose a batting slot</span><strong>{selected.name}</strong></div>
+              <div className="pending-slots" role="group" aria-label={`Available batting slots for ${selected.name}`}>
+                {placements.map((position) => <button key={position} type="button" className="outline"
+                  aria-label={`Place ${selected.name} at No. ${position}`} onClick={() => choose(selected, position)}>{position}</button>)}
+                {!placements.length && <span>{available?.issues.get(selected.id)}</span>}
+              </div>
+              <button className="icon-action" aria-label="Cancel player selection" onClick={() => setPending(undefined)}><X size={17} /></button>
+            </div>}
           </div>
-          {selected && <div className="pending-pick">
-            <div><span>Choose a batting slot</span><strong>{selected.name}</strong></div>
-            <div className="pending-slots" role="group" aria-label={`Available batting slots for ${selected.name}`}>
-              {placements.map((position) => <button key={position} type="button" className="outline"
-                aria-label={`Place ${selected.name} at No. ${position}`} onClick={() => choose(selected, position)}>{position}</button>)}
-              {!placements.length && <span>{available?.issues.get(selected.id)}</span>}
-            </div>
-            <button className="icon-action" aria-label="Cancel player selection" onClick={() => setPending(undefined)}><X size={17} /></button>
-          </div>}
           {picked.length === 10 && <p className="lineup-hint">Pick {finalRole} who can bat at No. {slots.findIndex((player) => !player) + 1}.</p>}
           {!full && !canPick && <p className="lineup-hint">
             {fieldMode ? canReroll ? "Re-roll for a squad that can complete your XI." : "Undo your last pick to leave room for a valid XI."
@@ -402,9 +421,12 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
       </section>
 
       <aside className="panel lineup-panel" id="lineup" ref={lineupPanel} tabIndex={-1}>
-        <div className="section-heading"><div><h2>Your playing XI</h2><p>Batting order, bowling order and captain</p></div>
+        <div className="section-heading"><div><h2>Your playing XI</h2>
+          <p>{selected ? `Choose a batting slot for ${selected.name}` : "Batting order, bowling order and captain"}</p></div>
           <div className="lineup-counter"><strong>{picked.length}</strong><span> / 11</span></div></div>
-        <Pitch players={slots} captain={lineup.captain} />
+        {squad && <button className="mobile-back quiet" onClick={focusDraft}><ArrowUp size={15} /> Back to squad</button>}
+        <Pitch players={slots} captain={lineup.captain}
+          placement={selected ? {name: selected.name, positions: placements, onPlace: (position) => choose(selected, position)} : undefined} />
         <div className="lineup-overseas"><Globe2 size={15} /> <strong>{overseas} / {maxOverseas}</strong> overseas</div>
         <div className="role-counts">{roles.map((item) => <span key={item} title={roleNames[item]}><strong>
           {picked.filter((player) => player.role === item).length}</strong>{item}</span>)}</div>
@@ -450,16 +472,14 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
           {!fieldMode && <button className="quiet" disabled={full} onClick={quickFill}><ListOrdered size={15} /> Quick fill</button>}
           {lastPick && <button className="quiet" onClick={() => removePlayer(lastPick.id, lastPick.draw)}><Undo2 size={15} /> Undo last pick</button>}
           {(picked.length > 0 || fieldMode && draft.revealed) && <button className="quiet" onClick={() => {
-            save(newDraft(mode, day));
+            save(newDraft(mode, day, draft.squadId));
             setPending(undefined);
             setRole("all");
+            focusDraft();
           }}><RotateCcw size={15} /> Restart XI</button>}
         </div>
       </aside>
     </div>}
-    {!locked && <button className="mobile-review primary" onClick={() => lineupPanel.current?.focus()}>
-      <ListOrdered size={17} /> Review XI <strong>{picked.length}/11</strong></button>}
-
     <dialog className="dialog" ref={confirmation}>
       <div className="dialog-header"><h2>Lock your daily XI?</h2><form method="dialog"><button className="icon-action" aria-label="Cancel"><X size={20} /></button></form></div>
       <p>You’ll enter <strong>{lineup.name}</strong> in today’s challenge. You get one ranked run today.</p>

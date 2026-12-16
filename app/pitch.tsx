@@ -1,15 +1,22 @@
 import type {CSSProperties} from "react";
 import {clubColors, type Player} from "../lib/draft";
 
-export function Pitch({players, captain}: {players: readonly (Player | undefined)[]; captain: string}) {
-  return <div className="xi-pitch" aria-label="Playing XI batting order">
+export function Pitch({players, captain, placement}: {
+  players: readonly (Player | undefined)[];
+  captain: string;
+  placement?: {name: string; positions: readonly number[]; onPlace: (position: number) => void};
+}) {
+  return <div className="xi-pitch" role="group" aria-label="Playing XI batting order">
     <div className="pitch-square" aria-hidden><i /><i /></div>
     <ol>
       {Array.from({length: 11}, (_, position) => {
         const player = players[position];
         return <li key={position} className={player ? "occupied" : ""}
           style={player ? {"--club": clubColors[player.club]} as CSSProperties : undefined}>
-          <span className="pitch-slot" title={player?.name}>{position + 1}{player?.id === captain && <b>C</b>}</span>
+          {placement?.positions.includes(position + 1)
+            ? <button type="button" className="pitch-slot" aria-label={`Bat ${placement.name} at No. ${position + 1}`}
+              onClick={() => placement.onPlace(position + 1)}>{position + 1}</button>
+            : <span className="pitch-slot" title={player?.name}>{position + 1}{player?.id === captain && <b>C</b>}</span>}
           {player && <span className="pitch-name">{player.name.split(" ").at(-1)}</span>}
         </li>;
       })}
