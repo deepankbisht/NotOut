@@ -2,6 +2,7 @@
 node_modules/
 *.tsbuildinfo
 next-env.d.ts
+/AGENTS.md
 .env*
 .local/
 .DS_Store
