@@ -365,7 +365,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
               </tr></thead>
               {roles.map((group) => {
                 const members = roster.filter((player) => player.role === group)
-                  .sort((a, b) => playerRatings.get(b.id)!.overall - playerRatings.get(a.id)!.overall);
+                  .sort((a, b) => (playerRatings.get(b.id)?.overall ?? -1) - (playerRatings.get(a.id)?.overall ?? -1));
                 if (!members.length) return null;
                 return <tbody key={group}>
                   <tr className="draft-role-heading"><th colSpan={6} scope="rowgroup">{`${roleNames[group]}s`}</th></tr>
@@ -459,7 +459,7 @@ export function CricketApp({mode, initialChallenge, initialSquad}: {
 function PlayerRow({player, added, removable, selected, unavailable, onSelect}: {
   player: Player; added: boolean; removable: boolean; selected: boolean; unavailable: string | null; onSelect: () => void;
 }) {
-  const rating = playerRatings.get(player.id)!;
+  const rating = playerRatings.get(player.id);
   const blocked = removable ? null : unavailable;
   const reasonId = blocked ? `pick-issue-${player.id}` : undefined;
   const action = removable ? `Remove ${player.name}` : added ? `${player.name} already drafted` : `Select ${player.name}`;
@@ -467,13 +467,15 @@ function PlayerRow({player, added, removable, selected, unavailable, onSelect}: 
     <th scope="row" className="player-identity"><strong>{player.name}</strong>
       <span>{roleNames[player.role]}{player.role !== "BOWL" && canBowl(player) && " · Can bowl"}
         {player.overseas && <Globe2 size={12} aria-label="Overseas player" />}</span>
-      <span className="season-slots">{player.battingPositions.length ? `Batted at ${player.battingPositions.join(", ")}` : "Did not bat"}</span>
+      <span className="season-slots">{!player.matches ? "No recorded appearance" :
+        player.battingPositions.length ? `Batted at ${player.battingPositions.join(", ")}` : "Did not bat"}</span>
     </th>
     <td className="draft-matches">{player.matches}</td>
     <td>{player.runs}</td>
     <td>{player.wickets}</td>
-    <td className="draft-rating"><span title={seasonRatingDetails(rating)}
-      aria-label={`Season rating ${rating.overall}`}><strong>{rating.overall}</strong></span></td>
+    <td className="draft-rating">{rating ? <span title={seasonRatingDetails(rating)}
+      aria-label={`Season rating ${rating.overall}`}><strong>{rating.overall}</strong></span>
+      : <span aria-label="Unrated">—</span>}</td>
     <td className="draft-action">
       <button className="pick-button" disabled={Boolean(blocked)} onClick={onSelect}
         title={removable ? "Remove from XI" : blocked ?? "Select player"}

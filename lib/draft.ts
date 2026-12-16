@@ -21,8 +21,9 @@ export const roleNames: Record<Role, string> = {
 type Club = "CSK" | "KKR" | "RR" | "SRH" | "KXIP" | "MI" | "DC" | "RCB";
 type Profile = (typeof historicalData.squads)[number]["players"][number];
 
-export interface Player extends Omit<Profile, "role"> {
+export interface Player extends Omit<Profile, "role" | "battingPositions"> {
   role: Role;
+  battingPositions: number[];
   squad: string;
   club: Club;
   year: number;
@@ -132,7 +133,7 @@ export function defaultBowlingOrder<T extends Pick<Player, "wickets" | "conceded
 }
 
 export function playsAt(player: Player, position: number) {
-  return player.battingPositions.includes(position);
+  return player.matches > 0 && player.battingPositions.includes(position);
 }
 
 function pickIssue(picked: Player[], player: Player) {
@@ -157,6 +158,7 @@ export function draftAvailability(slots: BattingXI, roster: Player[], futureSqua
   const picked = slots.filter((player) => player !== undefined);
   const placements = new Map<string, number[]>();
   const issues = new Map<string, string | null>(roster.map((player) => {
+    if (!player.matches) return [player.id, "No match appearance was recorded for this season."];
     const issue = pickIssue(picked, player);
     if (issue) return [player.id, issue];
     if (!player.battingPositions.length) return [player.id, "No batting position was recorded for this season."];
@@ -256,7 +258,7 @@ const finishFreeDraft = draftCompletion();
 
 export function validateLineup(lineup: Lineup, mode: Mode, day: string) {
   const players = lineup.ids.map((id) => playersById.get(id));
-  if (players.length !== 11 || players.some((player) => !player)) {
+  if (players.length !== 11 || players.some((player) => !player?.matches)) {
     return "Pick 11 eligible players from this draft pool.";
   }
   const xi = players as Player[];

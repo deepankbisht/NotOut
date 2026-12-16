@@ -91,7 +91,7 @@ export function seasonRating(player: SeasonProfile, baseline: number[][]): Ratin
   }
 }
 
-export const playerRatings = new Map([...playersById.values()].map((player) => [
+export const playerRatings = new Map([...playersById.values()].filter((player) => player.matches > 0).map((player) => [
   player.id, seasonRating(player, baselines[player.year]),
 ] as const));
 
