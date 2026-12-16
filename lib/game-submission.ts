@@ -1,0 +1,64 @@
+import {battingPositions, rerollLimit, type Lineup, type Mode, type RollDraft} from "./draft";
+
+const maxBodyBytes = 8 * 1024;
+const invalidSubmission = {status: 400, error: "Send a complete draft and select a game mode."} as const;
+const oversizedSubmission = {status: 413, error: "The draft request is too large."} as const;
+
+type GameSubmission = {mode: Mode; day?: string; lineup: Lineup};
+type SubmissionError = {status: 400 | 413 | 415; error: string};
+
+export async function readGameSubmission(request: Request): Promise<GameSubmission | SubmissionError> {
+  const mediaType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  if (mediaType !== "application/json") return {status: 415, error: "Send the draft as JSON."};
+  if (Number(request.headers.get("content-length")) > maxBodyBytes) return oversizedSubmission;
+  if (!request.body) return invalidSubmission;
+
+  const reader = request.body.getReader();
+  const buffer = new Uint8Array(maxBodyBytes);
+  let length = 0;
+  try {
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      if (length + value.byteLength > buffer.length) {
+        void reader.cancel().catch(() => {});
+        return oversizedSubmission;
+      }
+      buffer.set(value, length);
+      length += value.byteLength;
+    }
+    const value: unknown = JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(buffer.subarray(0, length)));
+    if (!value || typeof value !== "object") return invalidSubmission;
+    const {day, mode, lineup: draft} = value as Partial<GameSubmission>;
+    if (mode !== "practice" && mode !== "solo" && mode !== "daily") return invalidSubmission;
+    const lineup = parseLineup(draft);
+    return lineup ? {mode, day: typeof day === "string" ? day : undefined, lineup} : invalidSubmission;
+  } catch {
+    return invalidSubmission;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function isPlayerId(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length < 40;
+}
+
+function parseLineup(value: unknown): Lineup | undefined {
+  if (!value || typeof value !== "object") return;
+  const {ids, bowlingOrder, captain, keeper, name, draft} = value as Partial<Lineup>;
+  if (!Array.isArray(ids) || ids.length !== battingPositions.length || !ids.every(isPlayerId)
+    || !isPlayerId(captain) || !isPlayerId(keeper) || typeof name !== "string" || name.length > 32) return;
+  if (bowlingOrder !== undefined && (!Array.isArray(bowlingOrder)
+    || bowlingOrder.length > battingPositions.length || !bowlingOrder.every(isPlayerId))) return;
+
+  let roll: RollDraft | undefined;
+  if (draft !== undefined) {
+    if (!draft || typeof draft.seed !== "string" || !draft.seed.length || draft.seed.length > 40
+      || !Array.isArray(draft.picks) || draft.picks.length !== battingPositions.length
+      || !draft.picks.every((pick) => pick && Number.isInteger(pick.draw) && pick.draw >= 0
+        && pick.draw < battingPositions.length + rerollLimit && isPlayerId(pick.id))) return;
+    roll = {seed: draft.seed, picks: draft.picks.map(({draw, id}) => ({draw, id}))};
+  }
+  return {ids, bowlingOrder, name: name.trim(), captain, keeper, draft: roll};
+}
