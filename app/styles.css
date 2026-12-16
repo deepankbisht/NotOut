@@ -131,7 +131,7 @@ footer a { text-underline-offset: 3px; }
 @media (max-width: 900px) {
   .shell, .header-inner { width: calc(100% - 40px); }
 }
-@media (max-width: 590px) {
+@media (max-width: 680px) {
   .shell, .header-inner { width: calc(100% - 28px); }
   .header-inner { min-height: 54px; grid-template-columns: auto 1fr auto; gap: 4px; }
   .wordmark { font-size: 1.45rem; gap: 5px; }
@@ -144,7 +144,7 @@ footer a { text-underline-offset: 3px; }
   .primary, .outline { min-height: 38px; }
 }
 
-@media (max-width: 400px) {
+@media (max-width: 420px) {
   .header-inner { grid-template-columns: 1fr auto; gap: 0; }
   .header-inner .wordmark, .header-inner .help-button { min-height: 40px; }
   .header-inner .help-button { grid-column: 2; grid-row: 1; width: 40px; }
