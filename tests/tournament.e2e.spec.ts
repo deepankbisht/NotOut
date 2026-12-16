@@ -1,0 +1,88 @@
+import {expect, test} from "@playwright/test";
+import type {RatedRun} from "../lib/simulation";
+
+test("Ultra fast finishes a full tournament with the chosen rotation, then replays and resets", async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.goto("/free");
+  await page.getByRole("button", {name: "Quick fill"}).click();
+  await page.getByRole("button", {name: /^Appoint .+ captain$/}).first().click();
+  await page.getByRole("button", {name: "Bowling order", exact: true}).click();
+  const bowlers = page.getByRole("list", {name: "Bowling order"}).getByRole("button", {name: /to swap$/});
+  const first = await bowlers.first().getAttribute("aria-label");
+  await bowlers.first().dragTo(bowlers.nth(1));
+  await expect(bowlers.nth(1)).toHaveAttribute("aria-label", first!);
+  const response = page.waitForResponse("**/api/game");
+  await page.getByRole("button", {name: "Play tournament"}).click();
+  const {result}: {result: RatedRun} = await (await response).json();
+  const live = page.getByRole("region", {name: "Match in progress"});
+  await live.getByRole("button", {name: "Pause"}).click();
+  await page.getByRole("button", {name: "Ultra fast"}).click();
+  await page.getByRole("button", {name: "Automatic"}).click();
+  await live.getByRole("button", {name: "Resume"}).click();
+  await expect(page.getByText(`${result.matches.length} matches completed`)).toBeVisible({timeout: 45_000});
+  const last = result.matches.at(-1)!;
+  const current = page.getByRole("region", {name: "Current match scorecard"});
+  await expect(current).toContainText(last.opponent);
+  await expect(current).toContainText(`${last.ours.runs}/${last.ours.wickets}`);
+  await expect(current).toContainText(`${last.theirs.runs}/${last.theirs.wickets}`);
+  await expect(current.getByRole("table", {name: / · (Batting|Bowling)$/})).toHaveCount(4);
+  const previous = page.getByRole("region", {name: "Previous matches"});
+  await expect(previous.getByRole("listitem")).toHaveCount(result.matches.length - 1);
+  await expect(previous.getByRole("table")).toHaveCount(0);
+  await page.getByText("League standings").click();
+  await expect(page.getByRole("row", {name: /My IPL XI/})).toContainText("14");
+  await page.getByRole("button", {name: "Team card"}).click();
+  await expect(page.getByRole("heading", {name: "Bowling rotation"})).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.getByRole("button", {name: "Replay", exact: true}).click();
+  await expect(live).toContainText("League match 1");
+  await expect(previous).toHaveCount(0);
+  await page.getByRole("button", {name: "Show all results"}).click();
+  await page.getByRole("button", {name: "Play again"}).click();
+  await expect(page.getByRole("button", {name: "Batting slot 1, empty"})).toBeVisible();
+});
+
+test("the live match transitions to both scorecards and older matches keep only results", async ({page}) => {
+  await page.goto("/free");
+  await page.getByRole("button", {name: "Quick fill"}).click();
+  await page.getByRole("button", {name: /^Appoint .+ captain$/}).first().click();
+  await page.getByRole("button", {name: "Play tournament"}).click();
+
+  const live = page.getByRole("region", {name: "Match in progress"});
+  const current = page.getByRole("region", {name: "Current match scorecard"});
+  const previous = page.getByRole("region", {name: "Previous matches"});
+  await expect(live).toContainText("League match 1");
+  await expect(current).toHaveCount(0);
+  await live.getByRole("button", {name: "Skip to score"}).click();
+  await expect(current).toContainText("League match 1");
+  const batting = current.getByRole("table", {name: / · Batting$/});
+  const bowling = current.getByRole("table", {name: / · Bowling$/});
+  await expect(batting).toHaveCount(2);
+  await expect(bowling).toHaveCount(2);
+  for (let index = 0; index < 2; index++) {
+    await expect(batting.nth(index).locator("tbody tr")).toHaveCount(11);
+    await expect(bowling.nth(index).locator("tbody tr")).toHaveCount(5);
+  }
+
+  await page.getByRole("button", {name: "Play match 2", exact: true}).click();
+  await expect(live).toContainText("League match 2");
+  await expect(current).toHaveCount(0);
+  await expect(previous.getByRole("listitem")).toHaveCount(1);
+  await expect(previous.getByRole("listitem")).toContainText(/Won|Lost|Tied/);
+  await expect(previous.getByRole("table")).toHaveCount(0);
+  await live.getByRole("button", {name: "Skip to score"}).click();
+  await expect(current).toContainText("League match 2");
+  await expect(batting).toHaveCount(2);
+  await expect(bowling).toHaveCount(2);
+  await expect(previous.getByRole("listitem")).toHaveCount(1);
+});
+
+test("the IPL archive exposes both endpoint seasons and opens an archived squad in Free Draft", async ({page}) => {
+  await page.goto("/squads/dec-2008");
+  await expect(page.getByRole("heading", {name: "Deccan Chargers", exact: true})).toBeVisible();
+  await page.getByRole("link", {name: "Draft from this squad"}).click();
+  await expect(page.getByRole("table", {name: "Deccan Chargers 2008 player roster"})).toBeVisible();
+  const selector = page.getByRole("combobox", {name: "Franchise and season"});
+  await selector.selectOption("rr-2026");
+  await expect(page.getByRole("table", {name: "Rajasthan Royals 2026 player roster"})).toBeVisible();
+});
