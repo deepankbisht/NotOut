@@ -269,8 +269,24 @@
 .super-over-scores { list-style: none; margin: 8px 0; padding: 6px 10px;
   color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 4px; font-size: .85rem; }
 .super-over-scores li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.super-over-scores details { width: 100%; min-width: 0; }
+.super-over-scores summary, .scorecard-details summary { display: flex; flex-wrap: wrap; align-items: center;
+  gap: 4px 8px; cursor: pointer; }
+.super-over-scores summary { padding-block: 4px; }
+.super-over-scores summary strong, .scorecard-details summary > span:nth-child(2) { margin-left: auto; }
 .super-over-scores strong { font-variant-numeric: tabular-nums; }
 .versus { max-width: 95px; }
+.match-innings-tables { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start;
+  gap: 8px; margin-top: 10px; }
+.match-innings-tables table { min-width: 310px; }
+.match-innings-tables .match-batting-table { min-width: 465px; }
+.match-innings-tables caption { padding: 8px; text-align: left; color: var(--accent-dark); font-weight: 800; }
+.match-innings-tables :is(th, td) { padding-inline: 7px; font-variant-numeric: tabular-nums; }
+.match-innings-tables .match-batting-table :is(th, td):nth-child(2) { text-align: left; }
+.match-batting-table tbody td:nth-child(2) { color: var(--muted); white-space: normal; }
+.scorecard-details { margin-top: 8px; border: 1px solid var(--line); border-radius: 5px; }
+.scorecard-details summary { padding: 8px; font-size: .85rem; font-weight: 750; }
+.scorecard-note { margin-top: 9px; color: var(--muted); font-size: .85rem; }
 .innings-highlights { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
 .innings-highlights details, .league-table { background: var(--surface); border: 1px solid var(--line); border-radius: 5px; }
 .innings-highlights summary, .league-table summary { display: flex; align-items: center; gap: 6px; padding: 8px; cursor: pointer; font-size: .85rem; font-weight: 750; }
@@ -345,7 +361,7 @@
 
 @media (max-width: 900px) {
   .squad-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .archive-innings-tables { grid-template-columns: 1fr; }
+  .archive-innings-tables, .match-innings-tables { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 760px) {

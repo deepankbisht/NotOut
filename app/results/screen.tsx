@@ -3,16 +3,16 @@
 import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {useCallback, useEffect, useMemo, useState} from "react";
-import {BarChart3, ChevronDown, CircleDot, Copy, Flag, Play, RotateCcw, Trophy} from "lucide-react";
+import {BarChart3, ChevronDown, Copy, Flag, Play, RotateCcw, Trophy} from "lucide-react";
 import {playersById, preferredRatedPlayer, roleNames, roles, type Mode} from "../../lib/draft";
-import {formatOvers as overs} from "../../lib/match-playback";
 import {seasonRatingDetails} from "../../lib/ratings";
 import {eliteOpponentStrength, leagueMatches, minimumBowlingOptions, qualifyingWins, teamScale} from "../../lib/rules";
-import type {Innings, Match, RunResult} from "../../lib/simulation";
+import type {Match, RunResult} from "../../lib/simulation";
 import {clearDraft} from "../draft-session";
 import {Pitch} from "../pitch";
 import {LiveMatch} from "./live-match";
 import {readRun} from "./run-storage";
+import {Scorecard} from "./scorecard";
 
 const draftRoute: Record<Mode, string> = {solo: "/play", daily: "/daily", practice: "/free"};
 const playbackTempo = {Slow: 220, Normal: 110, Fast: 35, "Ultra fast": 17};
@@ -238,55 +238,4 @@ function OpponentStrength({match}: {match: Match}) {
   return <small className={`opponent-strength${elite ? " elite-opponent" : ""}`}>
     {elite ? "Elite" : "Strength"} {match.opponentStrength}/{teamScale}
   </small>;
-}
-
-function Scorecard({result, match}: {result: RunResult; match: Match}) {
-  const innings = [{name: result.name, data: match.ours}, {name: match.opponent, data: match.theirs}];
-  const rated = match.teamRating !== undefined;
-  const margin = match.result === "Tied" ? "Match tied"
-    : match.margin === "Super Over" ? `${match.result} in the Super Over`
-      : match.margin === "Higher league seed" ? `${match.result} on league seeding` : `${match.result} by ${match.margin}`;
-  if (match.battingFirst === "theirs") innings.reverse();
-  return <div className="match-scorecard-body">
-    <div className="score-strip">
-      <div><span>{result.name}</span><strong>{match.ours.runs}/{match.ours.wickets}</strong><small>{overs(match.ours.balls)} overs</small></div>
-      <span className="versus">{margin}</span>
-      <div><span>{match.opponent}</span><strong>{match.theirs.runs}/{match.theirs.wickets}</strong><small>{overs(match.theirs.balls)} overs</small></div>
-    </div>
-    {match.superOvers && match.superOvers.length > 0 && <ul className="super-over-scores" aria-label="Super Over scores">
-      {match.superOvers.map(({ours, theirs}, index) => <li key={index}>
-        <span>Super Over {index + 1}</span><strong>{ours.runs}/{ours.wickets} vs {theirs.runs}/{theirs.wickets}</strong>
-      </li>)}
-    </ul>}
-    {innings.some(({data}) => data.highlights?.length) && <div className="innings-highlights">
-      {innings.map(({name, data}) => <Highlights key={name + data.runs} name={name} innings={data} />)}
-    </div>}
-    <div className="table-scroll">
-      <table className={`performance-table${rated ? " rated-scorecard" : ""}`}>
-        <thead><tr><th>Player</th><th>Batting</th><th>Bowling</th>
-          {rated ? <><th>Fielding</th><th title="Execution in the player's historical IPL season">Season performance</th>
-            <th title="Runs added or saved, wickets and fielding in the player's historical IPL season">Season impact</th><th>Rating</th></>
-            : <><th>Field pts</th><th>Points</th></>}</tr></thead>
-        <tbody>{match.stats.map((stat) => <tr key={stat.id}><th>{stat.name} {stat.id === result.lineup.captain && <span className="captain-tag">C</span>}
-          {stat.rating && <span className="scorecard-role">{roleNames[stat.rating.role]}</span>}</th>
-          <td>{stat.batted || stat.faced || stat.out ? `${stat.runs}${stat.out ? "" : "*"} (${stat.faced})` : "–"}</td>
-          <td>{stat.balls || stat.conceded ? `${stat.wickets}/${stat.conceded} (${overs(stat.balls)})` : "–"}</td>
-          {rated ? <><td>{stat.catches || stat.stumpings || stat.runOuts
-            ? [stat.catches && `${stat.catches} ct`, stat.stumpings && `${stat.stumpings} st`, stat.runOuts && `${stat.runOuts} ro`].filter(Boolean).join(" · ") : "–"}</td>
-            <td>{stat.rating?.performance ?? "–"}</td><td>{stat.rating?.impact ?? "–"}</td>
-            <td className="rating-cell" title={stat.rating ? seasonRatingDetails(stat.rating) : undefined}>{stat.rating?.overall ?? "–"}</td></>
-            : <><td>{stat.points?.field || "–"}</td><td>{stat.points?.total ?? "–"}</td></>}</tr>)}
-        </tbody><tfoot><tr><th colSpan={rated ? 6 : 4}>{rated ? "Team match rating" : "Team performance points"}</th>
-          <td>{rated ? `${match.teamRating?.toFixed(1)}/${teamScale}` : match.points}</td></tr></tfoot>
-      </table>
-    </div>
-  </div>;
-}
-
-function Highlights({name, innings}: {name: string; innings: Innings}) {
-  return <details>
-    <summary><CircleDot size={15} /> {name} innings highlights <ChevronDown size={15} /></summary>
-    <ul>{innings.highlights?.map((event, i) => <li key={i} className={event.kind}>
-      <time>{event.ball}</time><span>{event.text}</span></li>) ?? <li>No highlights recorded</li>}</ul>
-  </details>;
 }
