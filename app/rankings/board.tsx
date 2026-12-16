@@ -63,7 +63,7 @@ export function Rankings({day}: {day: string}) {
             : <div className="table-scroll"><table className="ranking-table">
               <thead><tr><th>Rank</th><th>Team</th><th>Total wins</th>{!previous && <th>League wins</th>}
                 <th>{previous ? "Avg. points" : `Team rating /${teamScale}`}</th><th>Finish</th></tr></thead>
-              <tbody>{feed.rows.map((row, index) => <tr key={`${row.day}-${index}`}>
+              <tbody>{feed.rows.map((row, index) => <tr key={`${row.day}-${index}`} className={row.mine ? "your-team-row" : undefined}>
                 <td><strong>#{row.rank}</strong></td>
                 <th>{row.lineup ? <details><summary>{row.name}</summary><ol>{row.lineup.map((p) =>
                   <li key={p.name}>{p.name}{p.captain && " (C)"}{p.keeper && " (WK)"}</li>)}</ol></details> : row.name}

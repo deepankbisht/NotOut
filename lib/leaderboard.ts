@@ -111,11 +111,18 @@ export function rankings(day: string, browser: string, view: RankingView): Ranki
       RANK() OVER (ORDER BY stage_rank DESC, points DESC) AS rank
     FROM entries WHERE day <= ?
     ORDER BY stage_rank DESC, points DESC, day, team_name LIMIT 100
-  `).all(day, day) : store().prepare(`
-    SELECT day, browser, team_name, stage, wins, league_wins, team_rating,
-      ${view === "all" ? "result" : "NULL AS result"},
+  `).all(day, day) : view === "daily" ? store().prepare(`
+    WITH ranked AS (
+      SELECT day, browser, team_name, stage, wins, league_wins, team_rating,
+        RANK() OVER (ORDER BY wins DESC, team_rating DESC) AS rank,
+        ROW_NUMBER() OVER (ORDER BY wins DESC, team_rating DESC, team_name, rowid) AS position
+      FROM league_entries WHERE version = ? AND day = ?
+    )
+    SELECT * FROM ranked WHERE position <= 100 OR browser = ? ORDER BY position
+  `).all(leagueVersion, day, browser) : store().prepare(`
+    SELECT day, browser, team_name, stage, wins, league_wins, team_rating, result,
       RANK() OVER (ORDER BY wins DESC, team_rating DESC) AS rank
-    FROM league_entries WHERE version = ? AND day ${view === "all" ? "<" : "="} ?
+    FROM league_entries WHERE version = ? AND day < ?
     ORDER BY wins DESC, team_rating DESC, day, team_name LIMIT 100
   `).all(leagueVersion, day);
 
