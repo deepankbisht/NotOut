@@ -304,6 +304,9 @@ export function validateLineup(lineup: Lineup, mode: Mode, day: string) {
   }
   if (!lineup.ids.includes(lineup.captain)) return "Appoint a captain from your XI.";
   if (!lineup.name.trim() || lineup.name.trim().length > 32) return "Use a team name of 1–32 characters.";
+  if (/[\p{Bidi_Control}\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(lineup.name) || !/[\p{L}\p{N}\p{S}\p{P}]/u.test(lineup.name)) {
+    return "Choose a visible team name without control characters.";
+  }
   if (mode !== "practice" && !validRolls(lineup, mode, day)) {
     return "Draft one player from each rolled squad before submitting.";
   }

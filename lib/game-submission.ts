@@ -1,11 +1,12 @@
 import {battingPositions, rerollLimit, type Lineup, type Mode, type RollDraft} from "./draft";
 
 const maxBodyBytes = 8 * 1024;
+const bodyDeadlineMs = 10_000;
 const invalidSubmission = {status: 400, error: "Send a complete draft and select a game mode."} as const;
 const oversizedSubmission = {status: 413, error: "The draft request is too large."} as const;
 
 type GameSubmission = {mode: Mode; day?: string; lineup: Lineup};
-type SubmissionError = {status: 400 | 413 | 415; error: string};
+type SubmissionError = {status: 400 | 408 | 413 | 415; error: string};
 
 export async function readGameSubmission(request: Request): Promise<GameSubmission | SubmissionError> {
   const mediaType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
@@ -15,10 +16,16 @@ export async function readGameSubmission(request: Request): Promise<GameSubmissi
 
   const reader = request.body.getReader();
   const buffer = new Uint8Array(maxBodyBytes);
+  let stalled = false;
+  const timeout = setTimeout(() => {
+    stalled = true;
+    void reader.cancel().catch(() => {});
+  }, bodyDeadlineMs);
   let length = 0;
   try {
     for (;;) {
       const {done, value} = await reader.read();
+      if (stalled) return {status: 408, error: "Draft upload timed out. Please try again."};
       if (done) break;
       if (length + value.byteLength > buffer.length) {
         void reader.cancel().catch(() => {});
@@ -36,6 +43,7 @@ export async function readGameSubmission(request: Request): Promise<GameSubmissi
   } catch {
     return invalidSubmission;
   } finally {
+    clearTimeout(timeout);
     reader.releaseLock();
   }
 }
