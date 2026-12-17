@@ -3,6 +3,8 @@ import {redirect} from "next/navigation";
 import {ChevronRight} from "lucide-react";
 import {archiveByYear, archiveMatchCount, archiveSeasons, archiveTeams} from "../../lib/ipl-history";
 
+export const metadata = {title: "IPL archive 2008–2026"};
+
 export default async function ArchivePage({searchParams}: {searchParams: Promise<{season?: string}>}) {
   const {season} = await searchParams;
   if (season && archiveByYear.has(season)) redirect(`/seasons/${season}`);

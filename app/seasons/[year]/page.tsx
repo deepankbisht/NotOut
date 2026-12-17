@@ -2,10 +2,11 @@ import Link from "next/link";
 import {notFound} from "next/navigation";
 import {ArrowLeft, ChevronRight, Trophy} from "lucide-react";
 import {ArchiveMatches} from "../../archive-matches";
-import {archiveByYear, archiveMatchHref, archiveResult, archiveSeasons, archiveTeams} from "../../../lib/ipl-history";
+import {archiveByYear, archiveMatchHref, archiveResult, archiveTeams} from "../../../lib/ipl-history";
 
-export function generateStaticParams() {
-  return archiveSeasons.map(({year}) => ({year: String(year)}));
+export async function generateMetadata({params}: {params: Promise<{year: string}>}) {
+  const {year} = await params;
+  if (archiveByYear.has(year)) return {title: `IPL ${year} squads and results`};
 }
 
 export default async function SeasonPage({params}: {params: Promise<{year: string}>}) {

@@ -6,8 +6,10 @@ import {roleNames, squadsById} from "../../../lib/draft";
 import {archiveByYear, archiveTeams, getSeasonPlayers} from "../../../lib/ipl-history";
 import {playerRatings, seasonRatingDetails} from "../../../lib/ratings";
 
-export function generateStaticParams() {
-  return [...archiveTeams.keys()].map((id) => ({id}));
+export async function generateMetadata({params}: {params: Promise<{id: string}>}) {
+  const {id} = await params;
+  const team = archiveTeams.get(id);
+  if (team) return {title: `${team.name} ${id.slice(-4)} squad and ratings`};
 }
 
 export default async function SquadPage({params}: {params: Promise<{id: string}>}) {

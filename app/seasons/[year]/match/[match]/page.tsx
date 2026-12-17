@@ -6,8 +6,13 @@ import {
   type Dismissal, type InningsCard,
 } from "../../../../../lib/ipl-history";
 
-export function generateStaticParams() {
-  return [];
+export async function generateMetadata({params}: {params: Promise<{year: string; match: string}>}) {
+  const {year, match: id} = await params;
+  const match = archiveByYear.get(year)?.matches.find((entry) => entry.id === id);
+  if (match) {
+    const teams = match.teams.map((team) => archiveTeams.get(team)?.short).join(" v ");
+    return {title: `${teams} · IPL ${year} ${archiveMatchLabel(match)} scorecard`};
+  }
 }
 
 export default async function MatchPage({params}: {params: Promise<{year: string; match: string}>}) {
@@ -100,11 +105,13 @@ function Innings({innings, ballsPerOver, label, revisedTarget}: {
           <thead><tr><th scope="col">Batting</th><th scope="col">Dismissal</th><th scope="col">R</th><th scope="col">B</th>
             <th scope="col">4s</th><th scope="col">6s</th><th scope="col">SR</th></tr></thead>
           <tbody>{batting.map((player) => <tr key={player.name}>
-            <th scope="row">{player.name}</th><td>{dismissalText(player.dismissal)}</td>
+            <th scope="row">{player.name}<small className="compact-dismissal">{dismissalText(player.dismissal)}</small></th>
+            <td>{dismissalText(player.dismissal)}</td>
             <td>{player.runs}</td><td>{player.balls}</td><td>{player.fours}</td><td>{player.sixes}</td>
             <td>{player.balls ? (100 * player.runs / player.balls).toFixed(2) : "—"}</td>
           </tr>)}</tbody>
-          <tfoot><tr><th scope="row">Extras</th><td>{extrasBreakdown || "—"}</td><td>{extrasTotal}</td><td colSpan={4} /></tr></tfoot>
+          <tfoot><tr><th scope="row">Extras<small className="compact-dismissal">{extrasBreakdown}</small></th>
+            <td>{extrasBreakdown || "—"}</td><td>{extrasTotal}</td><td colSpan={4} /></tr></tfoot>
         </table>
       </div>
       <div className="panel table-scroll">

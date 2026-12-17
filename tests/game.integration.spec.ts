@@ -4,6 +4,88 @@ import {dailyLineup, practiceLineup} from "./lineups";
 
 const game = "/api/game";
 
+test("daily entries require a server-issued, unmodified cookie", async ({request}) => {
+  const initial = await request.get(game);
+  const {challenge: {day}} = await initial.json();
+  const cookie = initial.headers()["set-cookie"].split(";")[0];
+  const data = {mode: "daily", day, lineup: dailyLineup(day, "Session check")};
+  const modified = cookie.slice(0, -1) + (cookie.endsWith("a") ? "b" : "a");
+  for (const invalid of ["cricket_browser=00000000-0000-4000-8000-000000000001", modified, cookie.split(".")[0]]) {
+    const response = await request.post(game, {data, headers: {cookie: invalid}});
+    expect(response.status()).toBe(409);
+    expect((await response.json()).sessionRequired).toBe(true);
+  }
+  expect((await (await request.get(game, {headers: {cookie}})).json()).result).toBeNull();
+});
+
+test("only same-origin browser requests can submit a tournament", async ({request, baseURL}) => {
+  const data = {mode: "practice", lineup: practiceLineup()};
+  for (const headers of [{origin: "https://example.invalid"}, {origin: "null"},
+    {"sec-fetch-site": "cross-site"}, {"sec-fetch-site": "same-site"}] as Record<string, string>[]) {
+    const response = await request.post(game, {data, headers});
+    expect(response.status()).toBe(403);
+    expect(response.headers()["set-cookie"]).toBeUndefined();
+    expect(response.headers()["cache-control"]).toBe("no-store");
+  }
+  expect((await request.post(game, {data, headers: {origin: baseURL!, "sec-fetch-site": "same-origin"}})).status()).toBe(200);
+});
+
+test("every page load uses a fresh script nonce and denies embedding", async ({request}) => {
+  const nonces = new Set<string>();
+  for (const path of ["/", "/", "/daily", "/squads", "/seasons/2024", "/rankings"]) {
+    const response = await request.get(path);
+    const policy = response.headers()["content-security-policy"];
+    const scripts = policy.split(";").find((rule) => rule.trim().startsWith("script-src ")) ?? "";
+    const nonce = scripts.match(/'nonce-([^']+)'/)?.[1];
+    expect(nonce).toBeTruthy();
+    expect(scripts).not.toMatch(/unsafe-inline|unsafe-eval/);
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(response.headers()["cache-control"]).toContain("no-store");
+    expect(response.headers()["x-frame-options"]).toBe("DENY");
+    const tags = (await response.text()).match(/<script\b[^>]*>/gi) ?? [];
+    expect(tags.length).toBeGreaterThan(0);
+    for (const tag of tags) expect(tag).toContain(`nonce="${nonce}"`);
+    nonces.add(nonce!);
+  }
+  expect(nonces.size).toBe(6);
+});
+
+test("readiness checks persistent storage without creating a player session", async ({request}) => {
+  const check = await request.get("/api/health");
+  expect(check.status()).toBe(200);
+  expect(check.headers()["set-cookie"]).toBeUndefined();
+  expect(check.headers()["cache-control"]).toBe("no-store");
+  expect(await check.json()).toEqual({status: "ready"});
+});
+
+test("public previews leave browser sessions alone and unknown views are rejected", async ({request}) => {
+  const preview = await request.get(game + "?rankings=all&preview=1");
+  expect(preview.ok()).toBe(true);
+  expect(preview.headers()["set-cookie"]).toBeUndefined();
+  expect(preview.headers()["cache-control"]).toBe("no-store");
+  const invalid = await request.get(game + "?rankings=other");
+  expect(invalid.status()).toBe(400);
+});
+
+test("a ranked entry requires a browser session and is visible on both boards immediately", async ({request}) => {
+  const day = (await (await request.get(game)).json()).challenge.day;
+  const data = {mode: "daily", day, lineup: dailyLineup(day, "Both boards XI")};
+  const noSession = await request.post(game, {data, headers: {cookie: "cricket_browser=invalid"}});
+  expect(noSession.status()).toBe(409);
+  const saved = await request.post(game, {data});
+  expect(saved.ok()).toBe(true);
+  expect(saved.headers()["x-content-type-options"]).toBe("nosniff");
+  const positions = await (await request.get(`${game}?rankings=mine`)).json();
+  for (const view of ["daily", "all"]) {
+    const board = await (await request.get(`${game}?rankings=${view}`)).json();
+    const row = board.rankings.find((item: {mine: boolean}) => item.mine);
+    expect(positions[view]).toEqual({rank: row.rank, total: board.total});
+    expect(row).toMatchObject({name: "Both boards XI", nrr: expect.any(Number)});
+    expect(row).not.toHaveProperty("lineup");
+    expect(row).not.toHaveProperty("browser");
+  }
+});
+
 test("a practice submission returns scorecards for both XIs without saving a ranked result", async ({request}) => {
   const lineup = practiceLineup();
   const response = await request.post(game, {data: {mode: "practice", lineup}});
