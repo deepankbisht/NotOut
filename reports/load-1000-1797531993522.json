@@ -1,0 +1,52 @@
+{
+  "startedAt": "2026-12-17T18:26:29.819Z",
+  "users": 1000,
+  "day": "2026-12-17",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "cpus": 8,
+  "memoryGiB": 8,
+  "replicas": 2,
+  "workersPerReplica": 2,
+  "quotaPerMinute": 12000,
+  "queueLimit": 10000,
+  "warmed": 111,
+  "sent": 1000,
+  "peakOutstanding": 675,
+  "burstMs": 2689,
+  "elapsedMs": 3701,
+  "persisted": 1000,
+  "boards": [
+    "daily",
+    "all"
+  ],
+  "latencyMs": {
+    "login": {
+      "success": 1000,
+      "p50": 11,
+      "p95": 161,
+      "p99": 293,
+      "max": 295
+    },
+    "submit": {
+      "success": 1000,
+      "p50": 1858,
+      "p95": 2622,
+      "p99": 2647,
+      "max": 2673
+    },
+    "restore": {
+      "success": 1000,
+      "p50": 57,
+      "p95": 97,
+      "p99": 108,
+      "max": 113
+    }
+  },
+  "overClientDeadline": {
+    "login": 0,
+    "submit": 0,
+    "restore": 0
+  },
+  "failures": {}
+}
