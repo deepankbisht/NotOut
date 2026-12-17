@@ -1,3 +1,4 @@
+import {readFile} from "node:fs/promises";
 import {expect, test} from "@playwright/test";
 import type {RatedRun} from "../lib/simulation";
 
@@ -31,7 +32,15 @@ test("Ultra fast finishes a full tournament with the chosen rotation, then repla
   await expect(previous.getByRole("table")).toHaveCount(0);
   await page.getByText("League standings").click();
   await expect(page.getByRole("row", {name: /My IPL XI/})).toContainText("14");
-  await page.getByRole("button", {name: "Team card"}).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", {name: "Download team card"}).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("100xcricket-xi.png");
+  const png = await readFile(await download.path());
+  expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1350]);
+  await page.getByRole("button", {name: "Team card", exact: true}).click();
   await expect(page.getByRole("heading", {name: "Bowling rotation"})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.getByRole("button", {name: "Replay", exact: true}).click();

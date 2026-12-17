@@ -4,6 +4,53 @@ const pick = (page: Page, name: string) => page.getByRole("button", {name: `Sele
 const slot = (page: Page, name: string, position: number) =>
   page.getByRole("button", {name: `Place ${name} at No. ${position}`, exact: true});
 
+test("Solo blind draft hides season clues and persists until restart", async ({page}) => {
+  await page.goto("/play");
+  await page.getByRole("button", {name: "Blind draft"}).click();
+  await page.getByRole("button", {name: "Roll squad"}).click();
+  const roster = page.getByRole("table", {name: /player roster/});
+  await expect(roster.getByRole("columnheader", {name: /Rating|Runs|Wkts/})).toHaveCount(0);
+  await expect(roster.getByLabel(/Season rating/)).toHaveCount(0);
+  await roster.getByRole("button", {name: /^Select /, disabled: false}).first().click();
+  await page.getByRole("group", {name: /Available batting slots/}).getByRole("button").first().click();
+  await expect(page.getByText("Ratings hidden until results")).toBeVisible();
+  await page.getByRole("button", {name: "Undo last pick"}).click();
+  await expect(roster.getByRole("columnheader", {name: "Rating"})).toHaveCount(0);
+  await page.getByRole("button", {name: "Restart XI"}).click();
+  await expect(page.getByRole("button", {name: "Classic"})).toBeEnabled();
+});
+
+test("Free Draft searches past seasons, protects eligibility and previews strength", async ({page}) => {
+  await page.goto("/free");
+  const search = page.getByRole("searchbox", {name: "Search all IPL players"});
+  await search.fill("Kohli 2016");
+  await page.getByRole("button", {name: /Virat Kohli · RCB 2016/}).click();
+  await slot(page, "Virat Kohli", 1).click();
+  const strength = page.getByRole("group", {name: "XI strength"});
+  await expect(strength).toContainText("BAT");
+  await expect(strength).toContainText(/\d+\.\d/);
+  await page.getByRole("checkbox", {name: "Eligible only"}).check();
+  await expect(page.getByRole("table").getByRole("button", {disabled: true})).toHaveCount(0);
+  await search.fill("Virat Kohli");
+  await expect(page.getByRole("button", {name: /Virat Kohli · RCB 2017/})).toBeDisabled();
+});
+
+test("a batting slot filters a mobile roster and only offers placement at that number", async ({page}) => {
+  await page.setViewportSize({width: 360, height: 780});
+  await page.goto("/free");
+  await page.getByRole("button", {name: /Review XI/}).click();
+  await page.getByRole("button", {name: "Find players for No. 2", exact: true}).click();
+  const position = page.getByRole("combobox", {name: "Filter by batting slot"});
+  await expect(position).toBeInViewport();
+  await expect(position).toHaveValue("2");
+  await expect(pick(page, "Suryakumar Yadav")).toHaveCount(0);
+  await pick(page, "Rohit Sharma").click();
+  await expect(slot(page, "Rohit Sharma", 1)).toHaveCount(0);
+  await slot(page, "Rohit Sharma", 2).click();
+  await expect(position).toHaveValue("0");
+  await expect(page.getByRole("list", {name: "Batting order"}).getByRole("listitem").nth(1)).toContainText("Rohit Sharma");
+});
+
 test("the pitch offers exactly the legal batting positions and a placed player can move", async ({page}) => {
   await page.goto("/free");
   await pick(page, "Rohit Sharma").click();
@@ -95,6 +142,29 @@ test("a complete Solo draft supports undo, re-rolls, captain selection and submi
   await expect(page.getByRole("region", {name: "Match in progress"})).toBeVisible();
 });
 
+test("Daily Draft recovers a lost submission response without posting a second XI", async ({page}) => {
+  await page.goto("/daily");
+  const play = await draftXI(page);
+  let submissions = 0;
+  let checks = 0;
+  await page.route("**/api/game", async (route) => {
+    if (route.request().method() === "POST") {
+      submissions++;
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      await route.abort("connectionreset");
+    } else {
+      checks++;
+      await route.continue();
+    }
+  });
+  await play.click();
+  await page.getByRole("button", {name: "Lock and play"}).click();
+  await expect(page.getByRole("region", {name: "Match in progress"})).toBeVisible();
+  expect(submissions).toBe(1);
+  expect(checks).toBeGreaterThan(0);
+});
+
 test("Daily Draft confirms once, ranks the team and restores its scorecard after reload", async ({page}) => {
   await page.setViewportSize({width: 390, height: 844});
   await page.goto("/daily");
@@ -105,12 +175,15 @@ test("Daily Draft confirms once, ranks the team and restores its scorecard after
   await play.click();
   await page.getByRole("button", {name: "Lock and play"}).click();
   await page.getByRole("button", {name: "Show all results"}).click();
+  await expect(page.getByRole("link", {name: /Daily rank #/})).toBeVisible();
+  await expect(page.getByRole("link", {name: /All-time rank #/})).toBeVisible();
   const scorecard = page.getByRole("region", {name: "Current match scorecard"});
   const result = await scorecard.innerText();
   await page.getByRole("navigation").getByRole("link", {name: "Rankings"}).click();
   await expect(page.getByRole("row", {name: /Daily browser XI/})).toContainText("Your XI");
   await page.getByRole("button", {name: "All-time"}).click();
-  await expect(page.getByRole("heading", {name: "No archived teams"})).toBeVisible();
+  await expect(page.getByRole("row", {name: /Daily browser XI/})).toContainText("Your XI");
+  await expect(page.getByRole("button", {name: /View lineup/})).toHaveCount(0);
   await page.getByRole("button", {name: "Previous format"}).click();
   await expect(page.getByRole("heading", {name: "No previous-format teams"})).toBeVisible();
   await page.getByRole("link", {name: "Daily", exact: true}).click();
@@ -146,4 +219,26 @@ test("mobile Review XI shows the entire pitch and a way back to the selected squ
   await expect(back).toBeInViewport();
   await back.click();
   await expect(slot(page, "Rohit Sharma", 1)).toBeInViewport();
+});
+
+test("a dropped response keeps the XI and allows a retry", async ({page}) => {
+  await page.goto("/free");
+  await page.getByRole("button", {name: "Quick fill"}).click();
+  const captain = page.getByRole("button", {name: /^Appoint .+ captain$/}).first();
+  await captain.click();
+  const play = page.getByRole("button", {name: "Play tournament"});
+  await page.route("**/api/game", (route) => route.abort("connectionreset"), {times: 1});
+  await play.click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Your picks are safe");
+  await expect(captain).toHaveAttribute("aria-pressed", "true");
+  await expect(play).toBeEnabled();
+  await play.click();
+  await expect(page.getByRole("region", {name: "Match in progress"})).toBeVisible();
+});
+
+test("Solo can roll over a local phone connection without randomUUID", async ({page}) => {
+  await page.addInitScript(() => Object.defineProperty(window.crypto, "randomUUID", {value: undefined}));
+  await page.goto("/play");
+  await page.getByRole("button", {name: "Roll squad"}).click();
+  await expect(page.getByRole("table", {name: /player roster/})).toBeVisible();
 });

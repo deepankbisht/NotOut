@@ -2,7 +2,7 @@ import {randomUUID} from "node:crypto";
 import {rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {defineConfig} from "@playwright/test";
+import {defineConfig, devices} from "@playwright/test";
 
 const database = join(tmpdir(), `100xcricket-test-${randomUUID()}.sqlite`);
 const baseURL = "http://127.0.0.1:3210";
@@ -25,6 +25,9 @@ export default defineConfig({
   projects: [
     {name: "integration", testMatch: "**/*.integration.spec.ts"},
     {name: "e2e", testMatch: "**/*.e2e.spec.ts", use: {browserName: "chromium"}},
+    {name: "android", testMatch: "**/devices.spec.ts", use: {...devices["Pixel 7"], browserName: "chromium"}},
+    {name: "iphone", testMatch: "**/devices.spec.ts", use: {...devices["iPhone 13"], browserName: "webkit"}},
+    {name: "laptop", testMatch: "**/devices.spec.ts", use: {browserName: "firefox", viewport: {width: 1366, height: 768}}},
     {name: "load", testMatch: "**/*.load.spec.ts"},
   ],
 });
