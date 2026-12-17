@@ -311,7 +311,12 @@ export function scoreTournament(lineup: Lineup, matches: Match[]) {
   };
 }
 
-export function simulateTournament(lineup: Lineup, seed: string): RatedRun {
+// Each worker can reuse the 91 opponent-only league games for the current day.
+// No drafted XI, user name or playoff result enters this cache.
+type OpponentTable = Map<string, LeagueEntry>;
+let dailyOpponents: {seed: string; rows: OpponentTable} | undefined;
+
+export function simulateTournament(lineup: Lineup, seed: string, reuseDaily = false): RatedRun {
   const ourId = "drafted-xi";
   const players = lineup.ids.map((id) => simulationPlayers.get(id)!);
   const bowlingOrder = lineup.bowlingOrder
@@ -358,9 +363,19 @@ export function simulateTournament(lineup: Lineup, seed: string): RatedRun {
     return game.winner === first.id ? first : second;
   }
 
-  for (let a = 0; a < teams.length; a++) {
-    for (let b = a + 1; b < teams.length; b++) fixture(teams[a], teams[b], "League stage");
+  if (reuseDaily && dailyOpponents?.seed === seed) {
+    for (const [id, row] of dailyOpponents.rows) table.set(id, {...row});
+  } else {
+    for (let a = 1; a < teams.length; a++) {
+      for (let b = a + 1; b < teams.length; b++) fixture(teams[a], teams[b], "League stage");
+    }
+    if (reuseDaily) {
+      const rows = new Map<string, LeagueEntry>();
+      for (const [id, row] of table) if (id !== ourId) rows.set(id, {...row});
+      dailyOpponents = {seed, rows};
+    }
   }
+  for (const opponent of teams.slice(1)) fixture(ours, opponent, "League stage");
   const nrr = (entry: LeagueEntry) =>
     6 * (entry.forRuns / entry.forBalls - entry.againstRuns / entry.againstBalls);
   const standings = [...table.values()].sort((a, b) => b.wins - a.wins || nrr(b) - nrr(a));

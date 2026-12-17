@@ -1,4 +1,5 @@
 import {existsSync, readFileSync, writeFileSync} from "node:fs";
+import {buildSync} from "esbuild";
 import source from "../data/ipl.json";
 import type {DraftRecord, Role} from "../lib/draft";
 import {seasonRating} from "../lib/season-rating";
@@ -19,3 +20,5 @@ const roster = source.squads.map(({players, ...squad}) => ({
 const path = "data/draft-pool.json";
 const output = JSON.stringify(roster);
 if (!existsSync(path) || readFileSync(path, "utf8") !== output) writeFileSync(path, output);
+buildSync({entryPoints: ["lib/simulation-worker.ts"], bundle: true, platform: "node",
+  target: "node24", format: "cjs", outfile: "generated/simulation.cjs"});
