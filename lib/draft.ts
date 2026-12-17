@@ -310,6 +310,18 @@ export function validateLineup(lineup: Lineup, mode: Mode, day: string) {
   return null;
 }
 
+export function readSharedXI(value: unknown): Lineup | null {
+  if (typeof value !== "string" || value.length > 512) return null;
+  const parts = value.split("~");
+  if (parts.length !== 4) return null;
+  const [batting, captain, keeper, rotation] = parts;
+  const ids = batting.split(",");
+  const at = (position: string) => /^(?:[1-9]|1[01])$/.test(position) ? ids[Number(position) - 1] : "";
+  const lineup = {ids, name: "My IPL XI", captain: at(captain), keeper: at(keeper),
+    bowlingOrder: rotation ? rotation.split(",").map(at) : undefined};
+  return validateLineup(lineup, "practice", "") ? null : lineup;
+}
+
 function validRolls(lineup: Lineup, mode: RollMode, day: string) {
   const draft = lineup.draft;
   if (!draft || draft.picks.length !== 11 || (mode === "daily" && draft.seed !== day)) return false;
