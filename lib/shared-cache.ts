@@ -1,0 +1,86 @@
+import {createClient} from "@redis/client";
+import {leagueVersion} from "./rules";
+
+const prefix = "cricket:{" + (process.env.CRICKET_NAMESPACE || "default") + "}:" + leagueVersion + ":";
+function connect() {
+  const client = createClient({
+    url: process.env.CRICKET_REDIS_URL, disableOfflineQueue: true,
+    socket: {reconnectStrategy: false, connectTimeout: 3000},
+    commandOptions: {timeout: 5000, rejectInFlight: true},
+  });
+  client.on("error", () => console.error("Redis connection unavailable"));
+  return client.connect();
+}
+let connecting: ReturnType<typeof connect> | undefined;
+async function shared() {
+  connecting ??= connect().catch((error) => { connecting = undefined; throw error; });
+  const client = await connecting;
+  if (!client.isReady) {
+    connecting = undefined;
+    throw new Error("Redis is unavailable");
+  }
+  return client;
+}
+
+export async function checkCache() {
+  if (process.env.CRICKET_REDIS_URL) await (await shared()).ping();
+}
+
+// Both counters and the decision must execute together across every Node replica.
+const reserve = `
+  local total = tonumber(redis.call('GET', KEYS[1]) or '0')
+  local mine = tonumber(redis.call('GET', KEYS[2]) or '0')
+  if total >= tonumber(ARGV[1]) then return math.max(1, redis.call('TTL', KEYS[1])) end
+  if mine >= 20 then return math.max(1, redis.call('TTL', KEYS[2])) end
+  if redis.call('INCR', KEYS[1]) == 1 then redis.call('EXPIRE', KEYS[1], 60) end
+  if redis.call('INCR', KEYS[2]) == 1 then redis.call('EXPIRE', KEYS[2], 60) end
+  return 0
+`;
+
+export async function reserveShared(browser: string) {
+  const limit = Number(process.env.CRICKET_RUNS_PER_MINUTE ?? 1000);
+  if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error("Invalid shared rate limit");
+  return Number(await (await shared()).eval(reserve, {
+    keys: [prefix + "runs", prefix + "browser:" + browser], arguments: [String(limit)],
+  }));
+}
+
+const generation = prefix + "generation";
+export async function invalidateBoards() {
+  if (!process.env.CRICKET_REDIS_URL) return;
+  // A committed run must remain retrievable even if Redis drops during this call.
+  try { await (await shared()).incr(generation); }
+  catch { console.error("Board cache could not be refreshed. Entries expire in 10 seconds."); }
+}
+
+const reads = new Map<string, Promise<unknown>>();
+
+// Cache only the common top rows. Mark ownership and append a personal rank after this step.
+export async function boardCache<T>(name: string, read: () => Promise<T>): Promise<T> {
+  if (!process.env.CRICKET_REDIS_URL) return read();
+  let client: Awaited<ReturnType<typeof shared>>;
+  let key: string;
+  try {
+    client = await shared();
+    const version = await client.get(generation);
+    key = prefix + "board:" + (version ?? "0") + ":" + name;
+  } catch { return read(); }
+  const pending = reads.get(key);
+  if (pending) return pending as Promise<T>;
+  const task = (async () => {
+    const cached = await client.get(key).catch(() => null);
+    if (cached) return JSON.parse(cached) as T;
+    const data = await read();
+    await client.set(key, JSON.stringify(data), {EX: 10}).catch(() => {});
+    return data;
+  })();
+  reads.set(key, task);
+  try { return await task; }
+  finally { reads.delete(key); }
+}
+
+export async function closeCache() {
+  const client = await connecting?.catch(() => undefined);
+  if (client?.isOpen) client.destroy();
+  connecting = undefined;
+}
