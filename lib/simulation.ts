@@ -1,3 +1,4 @@
+import profiles from "../data/ipl.json";
 import {canBowl, defaultBowlingOrder, playersById, randomFor, type Lineup} from "./draft";
 import {drawOpponents, historicalBaselines, type FixturePlayer} from "./opponents";
 import {lineupRating, playerRatings, roundTeamRating, teamMatchRating, type Rating} from "./ratings";
@@ -104,6 +105,8 @@ function sum(values: number[]) {
 const phaseRates = Object.fromEntries(Object.entries(historicalBaselines).map(([year, phases]) => [
   year, phases.map((counts) => counts.map((count) => count / sum(counts))),
 ]));
+const simulationPlayers = new Map(profiles.squads.flatMap(({players, year}) => players.map((raw) =>
+  [raw.id, {...raw, year, bowls: canBowl(playersById.get(raw.id)!)}] as const)));
 const distributions = new WeakMap<FixturePlayer, Record<"batting" | "bowling", number[][]>>();
 
 function distribution(player: FixturePlayer, discipline: "batting" | "bowling", phase: number) {
@@ -310,10 +313,7 @@ export function scoreTournament(lineup: Lineup, matches: Match[]) {
 
 export function simulateTournament(lineup: Lineup, seed: string): RatedRun {
   const ourId = "drafted-xi";
-  const players = lineup.ids.map((id) => {
-    const player = playersById.get(id)!;
-    return {...player, bowls: canBowl(player)};
-  });
+  const players = lineup.ids.map((id) => simulationPlayers.get(id)!);
   const bowlingOrder = lineup.bowlingOrder
     ? lineup.bowlingOrder.map((id) => players.find((player) => player.id === id)!)
     : defaultBowlingOrder(players.filter((player) => player.bowls));

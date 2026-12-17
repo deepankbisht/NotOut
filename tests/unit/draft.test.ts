@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {baselines, getChallenge, playersById, squadsById, validateLineup} from "../../lib/draft";
+import source from "../../data/ipl.json";
+import {getChallenge, playersById, type Role, validateLineup} from "../../lib/draft";
 import {playerRatings, seasonRating} from "../../lib/ratings";
 import {dailyLineup, practiceLineup} from "../lineups";
 
@@ -34,10 +35,31 @@ test("a daily squad pick must belong to its recorded draw", () => {
 });
 
 test("a 95+ rating requires both sufficient appearances and a qualifying score", () => {
-  const standout = squadsById.get("rr-2026")!.players.find(({name}) => name === "Vaibhav Sooryavanshi")!;
+  const raw = source.squads.find((s) => s.id === "rr-2026")!.players.find(({name}) => name === "Vaibhav Sooryavanshi")!;
+  const standout = {...raw, role: raw.role as Role};
+  const {baselines} = source;
   assert.equal(seasonRating({...standout, matches: 11}, baselines[2026]).overall, 94);
   assert.ok(seasonRating({...standout, matches: 12}, baselines[2026]).overall >= 95);
   const regular = [...playersById.values()].find(({matches, id}) => matches === 12 && playerRatings.get(id)!.overall < 90);
   assert.ok(regular);
   assert.ok([...playersById.values()].filter(({matches}) => !matches).every(({id}) => !playerRatings.has(id)));
+});
+
+test("all player-seasons preserve their full-profile ratings and powerplay usage in the browser roster", () => {
+  let seen = 0;
+  const baselines: Record<string, number[][]> = source.baselines;
+  for (const squad of source.squads) {
+    for (const raw of squad.players) {
+      const player = playersById.get(raw.id)!;
+      const rating = raw.matches ? seasonRating({...raw, role: raw.role as Role}, baselines[squad.year]) : undefined;
+      assert.deepEqual(playerRatings.get(raw.id), rating, raw.id);
+      assert.equal(player.powerplayBalls, raw.bowling[0].reduce((sum, n) => sum + n, 0));
+      assert.deepEqual(player.battingPositions, raw.battingPositions);
+      assert.equal(player.name, raw.name);
+      assert.equal(player.overseas, raw.overseas);
+      assert.equal(player.role, raw.role);
+      seen++;
+    }
+  }
+  assert.equal(playersById.size, seen);
 });

@@ -1,4 +1,5 @@
-import historicalData from "../data/ipl.json";
+import pool from "../data/draft-pool.json";
+import type {Rating} from "./season-rating";
 import {minimumBowlingOptions} from "./rules";
 
 export const maxOverseas = 4;
@@ -20,9 +21,28 @@ export const roleNames: Record<Role, string> = {
 
 type Club = "CSK" | "DC" | "DD" | "DEC" | "GL" | "GT" | "KKR" | "KTK" | "KXIP" | "LSG"
   | "MI" | "PBKS" | "PWI" | "RCB" | "RPS" | "RR" | "SRH";
-type Profile = (typeof historicalData.squads)[number]["players"][number];
+// The build packs each player once. The simulator keeps the full phase distributions on the server.
+export type DraftRecord = [
+  person: string, name: string, role: string, overseas: boolean | null, matches: number, runs: number,
+  balls: number, wickets: number, conceded: number, delivered: number, catches: number, stumpings: number,
+  positions: number[], powerplayBalls: number, performance: number, impact: number, overall: number,
+];
 
-export interface Player extends Omit<Profile, "role" | "battingPositions"> {
+export interface Player {
+  id: string;
+  person: string;
+  name: string;
+  overseas: boolean | null;
+  matches: number;
+  runs: number;
+  balls: number;
+  wickets: number;
+  conceded: number;
+  delivered: number;
+  catches: number;
+  stumpings: number;
+  powerplayBalls: number;
+  rating?: Rating;
   role: Role;
   battingPositions: number[];
   squad: string;
@@ -62,18 +82,19 @@ export const clubColors: Record<Club, string> = {
   LSG: "#80c5ef", PBKS: "#fa8796", PWI: "#79c8da", RPS: "#c4a1e9",
 };
 
-export const squads: Squad[] = historicalData.squads.map(({players, ...squad}) => ({
+export const squads: Squad[] = pool.map(({players, ...squad}) => ({
   ...squad,
   short: squad.short as Club,
-  players: players.map((player) => ({
-    ...player,
-    role: player.role as Role,
-    squad: squad.id,
-    club: squad.short as Club,
-    year: squad.year,
-  })),
+  players: (players as DraftRecord[]).map(([person, name, code, overseas, matches, runs, balls, wickets, conceded,
+    delivered, catches, stumpings, battingPositions, powerplayBalls, performance, impact, overall]) => {
+    const role = code as Role;
+    return {
+      id: squad.id + "-" + person, squad: squad.id, club: squad.short as Club, year: squad.year,
+      person, name, role, overseas, matches, runs, balls, wickets, conceded, delivered, catches, stumpings,
+      battingPositions, powerplayBalls, rating: matches ? {role, performance, impact, overall} : undefined,
+    };
+  }),
 }));
-export const baselines: Record<string, number[][]> = historicalData.baselines;
 export const playersById = new Map(squads.flatMap((squad) => squad.players.map((p) => [p.id, p])));
 export const squadsById = new Map(squads.map((squad) => [squad.id, squad]));
 
@@ -124,11 +145,12 @@ export function canBowl(player: Player) {
   return player.role !== "WK" && player.delivered >= 12;
 }
 
-export function defaultBowlingOrder<T extends Pick<Player, "wickets" | "conceded" | "delivered" | "bowling">>(
+export function defaultBowlingOrder<T extends Pick<Player, "wickets" | "conceded" | "delivered"> &
+  ({powerplayBalls: number} | {bowling: number[][]})>(
   eligible: readonly T[],
 ) {
   const strength = (player: T) => (player.wickets * 25 - player.conceded + player.delivered * 1.25) / (player.delivered + 48);
-  const powerplayBalls = (player: T) => player.bowling[0].reduce((total, count) => total + count, 0);
+  const powerplayBalls = (player: T) => "powerplayBalls" in player ? player.powerplayBalls : player.bowling[0].reduce((total, count) => total + count, 0);
   const ranked = [...eligible].sort((a, b) => strength(b) - strength(a));
   const opening = ranked.slice(0, minimumBowlingOptions).sort((a, b) => powerplayBalls(b) - powerplayBalls(a)).slice(0, 2);
   return [...opening, ...ranked.filter((player) => !opening.includes(player))];

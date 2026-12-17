@@ -16,11 +16,15 @@
     "node": "^24.24.0 || >=26.15.0"
   },
   "scripts": {
+    "predev": "node --import tsx scripts/prepare-draft.ts",
     "dev": "next dev",
+    "prebuild": "node --import tsx scripts/prepare-draft.ts",
     "build": "next build",
     "start": "next start",
+    "precheck": "node --import tsx scripts/prepare-draft.ts",
     "check": "tsc --noEmit",
     "test": "npm run test:unit && npm run test:app",
+    "pretest:unit": "node --import tsx scripts/prepare-draft.ts",
     "test:unit": "node --import tsx --test tests/unit/*.test.ts",
     "test:app": "npm run build && playwright test"
   },

@@ -1,10 +1,8 @@
 import historical from "../data/ipl-opponents.json";
-import {randomFor, shuffle, type Player} from "./draft";
+import {randomFor, shuffle} from "./draft";
 import {eliteOpponentStrength, leagueMatches} from "./rules";
 
-export type FixturePlayer = Pick<Player,
-  "id" | "name" | "year" | "matches" | "wickets" | "conceded" | "delivered" | "wides" | "catches" | "batting" | "bowling"
-> & {bowls: boolean};
+export type FixturePlayer = (typeof historical.opponents)[number]["players"][number];
 
 export const historicalBaselines: Record<string, number[][]> = historical.baselines;
 const elite = historical.opponents.filter((team) => team.strength >= eliteOpponentStrength);
