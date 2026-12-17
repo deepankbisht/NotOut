@@ -29,7 +29,10 @@
     "pretest:unit": "node --import tsx scripts/prepare-draft.ts",
     "test:unit": "node --import tsx --test tests/unit/*.test.ts",
     "test:app": "npm run build && playwright test",
-    "db:migrate": "node --import tsx scripts/migrate.ts"
+    "db:migrate": "node --import tsx scripts/migrate.ts",
+    "start:local": "node scripts/local-stack.mjs preview",
+    "test:scale": "node scripts/local-stack.mjs test",
+    "test:load": "node scripts/local-stack.mjs load"
   },
   "private": true,
   "devDependencies": {

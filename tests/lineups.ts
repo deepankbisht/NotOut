@@ -1,4 +1,4 @@
-import {battingPositions, draftAvailability, rollDeck, validateLineup, type Lineup, type Player, type RollPick} from "../lib/draft";
+import {battingPositions, draftAvailability, randomFor, rollDeck, validateLineup, type Lineup, type Player, type RollPick} from "../lib/draft";
 
 export function practiceLineup(name = "Scorecard Test XI"): Lineup {
   return {
@@ -17,13 +17,15 @@ export function practiceLineup(name = "Scorecard Test XI"): Lineup {
   };
 }
 
-export function dailyLineup(day: string, name: string): Lineup {
+export function dailyLineup(day: string, name: string, variant = 0): Lineup {
+  const random = randomFor(day + "/" + variant);
   const slots = battingPositions.map<Player | undefined>(() => undefined);
   const deck = rollDeck("daily", day, day);
   const picks: RollPick[] = [];
   for (const [draw, squad] of deck.entries()) {
     const {placements} = draftAvailability(slots, squad.players, deck.slice(draw + 1));
-    const player = squad.players.find(({id}) => placements.get(id)?.length);
+    const options = squad.players.filter(({id}) => placements.get(id)?.length);
+    const player = options[variant ? Math.floor(random() * options.length) : 0];
     if (!player) continue;
     slots[placements.get(player.id)![0] - 1] = player;
     picks.push({draw, id: player.id});
