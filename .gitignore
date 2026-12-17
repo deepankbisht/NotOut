@@ -5,6 +5,14 @@ next-env.d.ts
 /AGENTS.md
 .env*
 .local/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.pem
+*.key
+/data/draft-pool.json
+/generated/
 .DS_Store
 test-results/
 playwright-report/
