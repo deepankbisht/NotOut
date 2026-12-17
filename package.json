@@ -26,7 +26,8 @@
     "test": "npm run test:unit && npm run test:app",
     "pretest:unit": "node --import tsx scripts/prepare-draft.ts",
     "test:unit": "node --import tsx --test tests/unit/*.test.ts",
-    "test:app": "npm run build && playwright test"
+    "test:app": "npm run build && playwright test",
+    "db:migrate": "node --import tsx scripts/migrate.ts"
   },
   "private": true,
   "devDependencies": {
