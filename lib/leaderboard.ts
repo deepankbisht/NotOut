@@ -1,16 +1,31 @@
-import {mkdirSync} from "node:fs";
+import {randomBytes} from "node:crypto";
+import {chmodSync, closeSync, constants, lstatSync, mkdirSync, openSync} from "node:fs";
 import {dirname, resolve} from "node:path";
 import {DatabaseSync} from "node:sqlite";
+import {leagueRate, publicXI} from "./ranking-data";
 import {leagueVersion} from "./rules";
 import {scoreTournament, type RatedRun, type RunResult} from "./simulation";
+import {browserId, browserUUID} from "./browser-session";
 
 let database: DatabaseSync | undefined;
-const ratingRevision = 3;
+const schemaRevision = 5;
+
+function prepareFile(file: string) {
+  mkdirSync(dirname(file), {recursive: true, mode: 0o700});
+  // SQLite inherits the database's permissions when it creates its WAL and shared memory.
+  closeSync(openSync(file, constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW, 0o600));
+  for (const path of [file, file + "-wal", file + "-shm"]) {
+    const stat = lstatSync(path, {throwIfNoEntry: false});
+    if (!stat) continue;
+    if (!stat.isFile()) throw new Error("Expected a regular database file");
+    if (process.platform !== "win32" && (stat.mode & 0o077)) chmodSync(path, 0o600);
+  }
+}
 
 function store() {
   if (database) return database;
   const file = resolve(/* turbopackIgnore: true */ process.env.CRICKET_DB_PATH || ".local/100xcricket.sqlite");
-  mkdirSync(dirname(file), {recursive: true});
+  prepareFile(file);
   const connection = new DatabaseSync(file);
   connection.exec(`
     PRAGMA busy_timeout=5000;
@@ -38,30 +53,81 @@ function store() {
       result TEXT NOT NULL,
       PRIMARY KEY (version, day, browser)
     );
-    CREATE INDEX IF NOT EXISTS league_wins_rank
-      ON league_entries (version, wins DESC, team_rating DESC, day);
   `);
-  updateLeaderboardRatings(connection);
+  migrate(connection);
   database = connection;
   return connection;
 }
 
-function updateLeaderboardRatings(connection: DatabaseSync) {
+export function checkLeaderboard() {
+  store().prepare("SELECT nrr, public_xi IS NOT NULL FROM league_entries LIMIT 1").get();
+  sessionKey();
+}
+
+let signingKey: Uint8Array | undefined;
+export function sessionKey() {
+  if (!signingKey) {
+    const value = store().prepare("SELECT signing_key FROM game_settings WHERE id = 1").get()?.signing_key;
+    if (!(value instanceof Uint8Array) || value.length !== 32) throw new Error("Invalid session configuration");
+    signingKey = value;
+  }
+  return signingKey;
+}
+
+// Only a previously saved browser may exchange its original cookie, once, for a signed one.
+export function claimLegacyBrowser(uuid: string, replacement: string) {
+  const db = store();
+  const previous = "legacy:" + browserId(uuid);
+  if (!db.prepare("SELECT 1 FROM league_entries WHERE browser = ? UNION ALL SELECT 1 FROM entries WHERE browser = ? LIMIT 1")
+    .get(previous, previous)) return false;
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const current = db.prepare("UPDATE league_entries SET browser = ? WHERE browser = ?").run(replacement, previous);
+    const older = db.prepare("UPDATE entries SET browser = ? WHERE browser = ?").run(replacement, previous);
+    db.exec("COMMIT");
+    return Boolean(current.changes || older.changes);
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+function migrate(connection: DatabaseSync) {
   const revision = () => Number(connection.prepare("PRAGMA user_version").get()?.user_version);
-  if (revision() >= ratingRevision) return;
+  if (revision() >= schemaRevision) return;
   connection.exec("BEGIN IMMEDIATE");
   try {
-    if (revision() < ratingRevision) {
-      // Update the ranking cache while retaining the original scorecard payload.
+    if (revision() < 4) {
+      // Keep the board independent of the much larger ball-by-ball scorecards.
+      connection.exec(`
+        ALTER TABLE league_entries ADD COLUMN nrr REAL NOT NULL DEFAULT 0;
+        ALTER TABLE league_entries ADD COLUMN public_xi TEXT;
+        CREATE INDEX league_overall ON league_entries (version, wins DESC, team_rating DESC, nrr DESC, day, team_name);
+        CREATE INDEX league_daily ON league_entries (version, day, wins DESC, team_rating DESC, nrr DESC, team_name);
+        CREATE INDEX league_personal ON league_entries (version, browser, wins DESC, team_rating DESC, nrr DESC);
+        DROP INDEX IF EXISTS league_wins_rank;
+      `);
       const runs = connection.prepare("SELECT rowid FROM league_entries WHERE version = ?").all(leagueVersion);
       const read = connection.prepare("SELECT result FROM league_entries WHERE rowid = ?");
-      const update = connection.prepare("UPDATE league_entries SET team_rating = ? WHERE rowid = ?");
+      const update = connection.prepare("UPDATE league_entries SET team_rating = ?, nrr = ?, public_xi = ? WHERE rowid = ?");
       for (const {rowid} of runs) {
         const result = JSON.parse(read.get(rowid)?.result as string) as RatedRun;
         const {teamRating} = scoreTournament(result.lineup, result.matches);
-        update.run(teamRating, rowid);
+        update.run(teamRating, leagueRate(result), JSON.stringify(publicXI(result)), rowid);
       }
-      connection.exec(`PRAGMA user_version = ${ratingRevision}`);
+    }
+    if (revision() < 5) {
+      connection.function("legacy_id", (value) => typeof value === "string" && browserUUID.test(value)
+        ? "legacy:" + browserId(value) : value);
+      connection.exec(`
+        CREATE TABLE game_settings (id INTEGER PRIMARY KEY CHECK (id = 1), signing_key BLOB NOT NULL);
+        UPDATE league_entries SET browser = legacy_id(browser);
+        UPDATE entries SET browser = legacy_id(browser);
+        CREATE INDEX league_browser ON league_entries (browser);
+        CREATE INDEX previous_browser ON entries (browser);
+      `);
+      connection.prepare("INSERT INTO game_settings VALUES (1, ?)").run(randomBytes(32));
+      connection.exec(`PRAGMA user_version = ${schemaRevision}`);
     }
     connection.exec("COMMIT");
   } catch (error) {
@@ -83,7 +149,8 @@ export interface Ranking {
   teamRating?: number;
   legacyPoints?: number;
   mine: boolean;
-  lineup?: {name: string; captain: boolean; keeper: boolean}[];
+  nrr?: number;
+  lineup?: ReturnType<typeof publicXI>;
 }
 
 export function findRun(day: string, browser: string) {
@@ -97,46 +164,80 @@ export function findRun(day: string, browser: string) {
 
 export function saveRun(day: string, browser: string, result: RatedRun) {
   const inserted = store().prepare(`
-    INSERT INTO league_entries (version, day, browser, team_name, stage, wins, league_wins, team_rating, result)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(version, day, browser) DO NOTHING
+    INSERT INTO league_entries (version, day, browser, team_name, stage, wins, league_wins, team_rating, result, nrr, public_xi)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(version, day, browser) DO NOTHING
   `).run(leagueVersion, day, browser, result.name, result.stage, result.wins, result.leagueWins,
-    result.teamRating, JSON.stringify(result));
+    result.teamRating, JSON.stringify(result), leagueRate(result), JSON.stringify(publicXI(result)));
   return inserted.changes ? result : findRun(day, browser)!;
 }
 
-export function rankings(day: string, browser: string, view: RankingView): Ranking[] {
-  const records = view === "previous" ? store().prepare(`
-    SELECT day, browser, team_name, stage, wins, points AS legacy_points,
-      CASE WHEN day < ? THEN result END AS result,
-      RANK() OVER (ORDER BY stage_rank DESC, points DESC) AS rank
-    FROM entries WHERE day <= ?
-    ORDER BY stage_rank DESC, points DESC, day, team_name LIMIT 100
-  `).all(day, day) : view === "daily" ? store().prepare(`
-    WITH ranked AS (
-      SELECT day, browser, team_name, stage, wins, league_wins, team_rating,
-        RANK() OVER (ORDER BY wins DESC, team_rating DESC) AS rank,
-        ROW_NUMBER() OVER (ORDER BY wins DESC, team_rating DESC, team_name, rowid) AS position
-      FROM league_entries WHERE version = ? AND day = ?
-    )
-    SELECT * FROM ranked WHERE position <= 100 OR browser = ? ORDER BY position
-  `).all(leagueVersion, day, browser) : store().prepare(`
-    SELECT day, browser, team_name, stage, wins, league_wins, team_rating, result,
-      RANK() OVER (ORDER BY wins DESC, team_rating DESC) AS rank
-    FROM league_entries WHERE version = ? AND day < ?
-    ORDER BY wins DESC, team_rating DESC, day, team_name LIMIT 100
-  `).all(leagueVersion, day);
+export type Board = {rankings: Ranking[]; total: number};
+export type Position = {rank: number; total: number};
+type Period = Exclude<RankingView, "previous">;
 
-  return records.map((record) => {
-    const result = record.result ? JSON.parse(record.result as string) as RunResult : undefined;
-    return {
+const byScore = "wins DESC, team_rating DESC, nrr DESC";
+const byPosition = `${byScore}, day, team_name, rowid`;
+const fields = "day, browser, team_name, stage, wins, league_wins, team_rating, nrr";
+const period = (view: Period) => view === "daily" ? "version = ? AND day = ?" : "version = ? AND day <= ?";
+
+function countEntries(day: string, view: Period) {
+  return Number(store().prepare(`SELECT COUNT(*) AS total FROM league_entries WHERE ${period(view)}`)
+    .get(leagueVersion, day)?.total);
+}
+
+function personalEntry(day: string, browser: string, view: Period, currentOnly = false) {
+  // Results show this run's position. The overall board pins the browser's best run.
+  const entry = store().prepare(`
+    SELECT ${fields}, CASE WHEN day < ? THEN public_xi END AS lineup
+    FROM league_entries WHERE ${period(currentOnly ? "daily" : view)} AND browser = ?
+    ORDER BY ${byPosition} LIMIT 1
+  `).get(day, leagueVersion, day, browser);
+  if (!entry) return;
+  const rank = store().prepare(`
+    SELECT 1 + COUNT(*) AS rank FROM league_entries
+    WHERE ${period(view)} AND (wins, team_rating, nrr) > (?, ?, ?)
+  `).get(leagueVersion, day, entry.wins, entry.team_rating, entry.nrr);
+  return {...entry, rank: Number(rank?.rank)};
+}
+
+export function currentPosition(day: string, browser: string, view: Period): Position | null {
+  const row = personalEntry(day, browser, view, true);
+  return row ? {rank: row.rank, total: countEntries(day, view)} : null;
+}
+
+export function rankings(day: string, browser: string, view: RankingView, preview = false): Board {
+  if (view === "previous") {
+    const records = store().prepare(`
+      SELECT day, browser, team_name, stage, wins, points, CASE WHEN day < ? THEN result END AS result,
+        RANK() OVER (ORDER BY stage_rank DESC, points DESC) AS rank, COUNT(*) OVER () AS total
+      FROM entries WHERE day <= ?
+      ORDER BY stage_rank DESC, points DESC, day, team_name LIMIT 100
+    `).all(day, day);
+    return {total: Number(records[0]?.total ?? 0), rankings: records.map((record) => ({
       rank: Number(record.rank), day: String(record.day), name: String(record.team_name), stage: String(record.stage),
-      wins: Number(record.wins), mine: record.browser === browser,
-      leagueWins: typeof record.league_wins === "number" ? record.league_wins : undefined,
-      teamRating: typeof record.team_rating === "number" ? record.team_rating : undefined,
-      legacyPoints: typeof record.legacy_points === "number" ? record.legacy_points : undefined,
-      lineup: result?.matches[0]?.stats.map((player) => ({
-        name: player.name, captain: player.id === result.lineup.captain, keeper: player.id === result.lineup.keeper,
-      })),
-    };
-  });
+      wins: Number(record.wins), mine: record.browser === browser, legacyPoints: Number(record.points),
+      lineup: record.result ? publicXI(JSON.parse(String(record.result))) : undefined,
+    }))};
+  }
+
+  // Limit the index scan first. Exact ties get the same rank, even at the cutoff.
+  const records = store().prepare(`
+    WITH leaders AS (
+      SELECT rowid AS id, ${fields}, CASE WHEN day < ? THEN public_xi END AS lineup
+      FROM league_entries WHERE ${period(view)} ORDER BY ${byPosition} LIMIT ?
+    )
+    SELECT *, RANK() OVER (ORDER BY ${byScore}) AS rank FROM leaders
+    ORDER BY ${byScore}, day, team_name, id
+  `).all(preview ? "" : day, leagueVersion, day, preview ? 5 : 100);
+  const total = countEntries(day, view);
+  if (!preview && total > records.length && !records.some((row) => row.browser === browser)) {
+    const mine = personalEntry(day, browser, view);
+    if (mine) records.push(mine);
+  }
+  return {total, rankings: records.map((record) => ({
+    rank: Number(record.rank), day: String(record.day), name: String(record.team_name), stage: String(record.stage),
+    wins: Number(record.wins), mine: record.browser === browser, leagueWins: Number(record.league_wins),
+    teamRating: Number(record.team_rating), nrr: Number(record.nrr),
+    lineup: record.lineup ? JSON.parse(String(record.lineup)) : undefined,
+  }))};
 }

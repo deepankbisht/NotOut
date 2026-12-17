@@ -1,0 +1,176 @@
+import {Pool} from "pg";
+import {browserId} from "./browser-session";
+import type {Board, Position, Ranking, RankingView} from "./leaderboard";
+import {publicXI, type StoredRun} from "./ranking-data";
+import {leagueVersion} from "./rules";
+import {boardCache, invalidateBoards} from "./shared-cache";
+
+let pool: Pool | undefined;
+let key: Promise<Uint8Array> | undefined;
+function database() {
+  if (!process.env.CRICKET_DATABASE_URL) throw new Error("Missing PostgreSQL configuration");
+  if (!pool) {
+    pool = new Pool({connectionString: process.env.CRICKET_DATABASE_URL, max: 12, idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 10_000, statement_timeout: 8000, application_name: "100xcricket"});
+    pool.on("error", () => console.error("PostgreSQL connection unavailable"));
+  }
+  return pool;
+}
+
+export async function closeDatabase() {
+  await pool?.end();
+  pool = undefined;
+  key = undefined;
+}
+
+export function sessionKey() {
+  return key ??= database().query("SELECT signing_key FROM cricket.settings WHERE id = 1").then(({rows}) => {
+    const value = rows[0]?.signing_key;
+    if (!(value instanceof Uint8Array) || value.length !== 32) throw new Error("Missing signing key");
+    return value;
+  }).catch((error) => {key = undefined; throw error;});
+}
+
+export async function checkLeaderboard() {
+  await database().query("SELECT nrr, public_xi IS NOT NULL FROM cricket.runs LIMIT 1");
+  await sessionKey();
+}
+
+export async function claimLegacyBrowser(uuid: string, replacement: string) {
+  const result = await database().query(`
+    WITH current AS (UPDATE cricket.runs SET browser=$2 WHERE browser=$1 RETURNING 1),
+      old AS (UPDATE cricket.previous SET browser=$2 WHERE browser=$1 RETURNING 1)
+    SELECT 1 FROM current UNION ALL SELECT 1 FROM old LIMIT 1`, ["legacy:" + browserId(uuid), replacement]);
+  if (result.rowCount) await invalidateBoards();
+  return Boolean(result.rowCount);
+}
+
+export async function findRun(day: string, browser: string): Promise<string | null> {
+  const {rows} = await database().query(`
+    SELECT result FROM cricket.runs WHERE version=$1 AND day=$2 AND browser=$3`, [leagueVersion, day, browser]);
+  return rows[0]?.result ?? null;
+}
+
+type Write = {
+  day: string; browser: string; result: StoredRun;
+  resolve: (json: string) => void;
+  reject: (error: unknown) => void;
+};
+
+const waiting: Write[] = [];
+let flushTimer: ReturnType<typeof setTimeout> | undefined;
+
+export function saveRun(day: string, browser: string, result: StoredRun) {
+  // Coalesce a burst into short commits without holding a transaction during simulation.
+  return new Promise<string>((resolve, reject) => {
+    waiting.push({day, browser, result, resolve, reject});
+    if (waiting.length >= 8) void flush();
+    else flushTimer ??= setTimeout(flush, 5);
+  });
+}
+
+async function flush() {
+  clearTimeout(flushTimer);
+  flushTimer = undefined;
+  const batch = waiting.splice(0);
+  const unique = new Map<string, Write>();
+  for (const item of batch) {
+    const id = item.day + ":" + item.browser;
+    if (!unique.has(id)) unique.set(id, item);
+  }
+  try {
+    const params: Array<string | number> = [];
+    const tuples = Array.from(unique.values(), ({day, browser, result}) => {
+      const fields = [leagueVersion, day, browser, result.name, result.stage, result.wins, result.leagueWins,
+        result.teamRating, result.nrr, result.xi, result.json];
+      return "(" + fields.map(field => "$" + params.push(field)).join(",") + ")";
+    });
+    const {rows} = await database().query(`
+      INSERT INTO cricket.runs (version, day, browser, team_name, stage, wins, league_wins, team_rating, nrr, public_xi, result)
+      VALUES ${tuples.join(",")} ON CONFLICT (version,day,browser) DO NOTHING RETURNING day,browser`, params);
+    if (rows.length) await invalidateBoards();
+    const inserted = new Set(rows.map(row => row.day + ":" + row.browser));
+    await Promise.all(batch.map(async (item) => {
+      const id = item.day + ":" + item.browser;
+      // On a race with another replica, read the winning row after the insert committed.
+      const saved = inserted.has(id) ? unique.get(id)!.result.json : await findRun(item.day, item.browser);
+      if (!saved) throw new Error("Missing committed run");
+      item.resolve(saved);
+    }));
+  } catch (error) {
+    for (const item of batch) item.reject(error);
+  }
+}
+
+type Period = Exclude<RankingView, "previous">;
+type Leader = Omit<Ranking, "mine"> & {browser: string};
+const byScore = "wins DESC, team_rating DESC, nrr DESC";
+const ordered = byScore + ", day, team_name, id";
+const columns = "id, day, browser, team_name, stage, wins, league_wins, team_rating, nrr";
+const period = (view: Period) => view === "daily" ? "version=$1 AND day=$2" : "version=$1 AND day<=$2";
+const better = "(wins,team_rating,nrr) > (me.wins,me.team_rating,me.nrr)";
+
+export async function positions(day: string, browser: string): Promise<Record<Period, Position | null>> {
+  const {rows} = await database().query(`
+    SELECT (SELECT count(*)+1 FROM cricket.runs WHERE ${period("daily")} AND ${better}) AS daily,
+      (SELECT count(*)+1 FROM cricket.runs WHERE ${period("all")} AND ${better}) AS overall,
+      (SELECT count(*) FROM cricket.runs WHERE ${period("daily")}) AS today,
+      (SELECT count(*) FROM cricket.runs WHERE ${period("all")}) AS total
+    FROM cricket.runs me WHERE version=$1 AND day=$2 AND browser=$3`, [leagueVersion, day, browser]);
+  const me = rows[0];
+  return me ? {daily: {rank: Number(me.daily), total: Number(me.today)},
+    all: {rank: Number(me.overall), total: Number(me.total)}} : {daily: null, all: null};
+}
+
+function leader(row: Record<string, string | number | null>): Leader {
+  return {browser: String(row.browser), rank: Number(row.rank), day: String(row.day), name: String(row.team_name),
+    stage: String(row.stage), wins: Number(row.wins), leagueWins: Number(row.league_wins),
+    teamRating: Number(row.team_rating), nrr: Number(row.nrr),
+    lineup: row.lineup ? JSON.parse(String(row.lineup)) : undefined};
+}
+
+async function personal(day: string, browser: string, view: Period) {
+  const {rows} = await database().query(`
+    SELECT me.*, (SELECT count(*)+1 FROM cricket.runs WHERE ${period(view)} AND ${better}) AS rank
+    FROM (SELECT ${columns}, CASE WHEN day < $2 THEN public_xi END AS lineup
+      FROM cricket.runs WHERE ${period(view)} AND browser=$3 ORDER BY ${ordered} LIMIT 1) me`,
+    [leagueVersion, day, browser]);
+  return rows[0] && leader(rows[0]);
+}
+
+async function leaders(day: string, view: RankingView, preview: boolean): Promise<{total: number; rows: Leader[]}> {
+  if (view === "previous") {
+    const {rows} = await database().query(`
+      SELECT day, browser, team_name, stage, wins, points, CASE WHEN day < $1 THEN result END AS result,
+        rank() OVER (ORDER BY stage_rank DESC, points DESC) AS rank,
+        (SELECT count(*) FROM cricket.previous WHERE day <= $1) AS total
+      FROM cricket.previous WHERE day <= $1 ORDER BY stage_rank DESC, points DESC, day, team_name LIMIT 100`, [day]);
+    return {total: Number(rows[0]?.total ?? 0), rows: rows.map((row) => ({
+      browser: row.browser, rank: Number(row.rank), name: row.team_name, stage: row.stage, day: row.day,
+      wins: row.wins, legacyPoints: row.points, lineup: row.result ? publicXI(JSON.parse(row.result)) : undefined,
+    }))};
+  }
+  // Limit first, then compute ties on at most 100 rows. Never fetch full scorecards for current boards.
+  const {rows} = await database().query(`
+    WITH top AS MATERIALIZED (
+      SELECT ${columns}, CASE WHEN day < $2 AND NOT $3 THEN public_xi END AS lineup
+      FROM cricket.runs WHERE ${period(view)} ORDER BY ${ordered} LIMIT $4
+    )
+    SELECT *, rank() OVER (ORDER BY ${byScore}) AS rank,
+      (SELECT count(*) FROM cricket.runs WHERE ${period(view)}) AS total FROM top ORDER BY ${ordered}`,
+    [leagueVersion, day, preview, preview ? 5 : 100]);
+  return {total: Number(rows[0]?.total ?? 0), rows: rows.map(leader)};
+}
+
+export async function rankings(day: string, browser: string, view: RankingView, preview = false): Promise<Board> {
+  const {total, rows} = await boardCache([day, view, preview].join(":"), () => leaders(day, view, preview));
+  const output = rows.map(({browser: owner, ...row}) => ({...row, mine: owner === browser}));
+  if (!preview && view !== "previous" && total > rows.length && !output.some((row) => row.mine)) {
+    const mine = await personal(day, browser, view);
+    if (mine) {
+      const {browser: owner, ...row} = mine;
+      output.push({...row, mine: owner === browser});
+    }
+  }
+  return {total, rankings: output};
+}

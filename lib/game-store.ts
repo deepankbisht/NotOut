@@ -1,0 +1,32 @@
+import * as sqlite from "./leaderboard";
+import * as postgres from "./postgres";
+import type {StoredRun} from "./ranking-data";
+import {checkCache, reserveShared} from "./shared-cache";
+import {reserveSimulation} from "./simulation-limit";
+import type {RatedRun} from "./simulation";
+
+// Local checkouts retain single-process SQLite. A configured deployment never falls back to it.
+const scaled = Boolean(process.env.CRICKET_DATABASE_URL);
+export const store = scaled ? postgres : {
+  ...sqlite,
+  positions(day: string, browser: string) {
+    return {daily: sqlite.currentPosition(day, browser, "daily"), all: sqlite.currentPosition(day, browser, "all")};
+  },
+  findRun(day: string, browser: string) {
+    const run = sqlite.findRun(day, browser);
+    return run ? JSON.stringify(run) : null;
+  },
+  saveRun(day: string, browser: string, result: StoredRun) {
+    return JSON.stringify(sqlite.saveRun(day, browser, JSON.parse(result.json) as RatedRun));
+  },
+};
+
+export async function readiness() {
+  if (scaled && !process.env.CRICKET_REDIS_URL) throw new Error("Configure Redis for the PostgreSQL deployment");
+  await Promise.all([store.checkLeaderboard(), checkCache()]);
+}
+
+export function reserve(browser: string) {
+  if (scaled && !process.env.CRICKET_REDIS_URL) throw new Error("Shared limit unavailable");
+  return process.env.CRICKET_REDIS_URL ? reserveShared(browser) : reserveSimulation(browser);
+}

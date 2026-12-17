@@ -1,60 +1,115 @@
 import {randomUUID} from "node:crypto";
 import {NextRequest, NextResponse} from "next/server";
+import {browserUUID, issueSession, sessionLifetime, verifySession} from "../../../lib/browser-session";
 import {getChallenge, validateLineup} from "../../../lib/draft";
+import {gameOrigin, publicOrigin} from "../../../lib/game-origin";
 import {readGameSubmission} from "../../../lib/game-submission";
-import {findRun, rankings, saveRun} from "../../../lib/leaderboard";
-import {simulateTournament} from "../../../lib/simulation";
+import {store, reserve} from "../../../lib/game-store";
+import {QueueFull, runTournament, withCapacity} from "../../../lib/workers";
 
 export const runtime = "nodejs";
-const cookieName = "cricket_browser";
-const browserToken = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const localCookie = "cricket_browser";
+const secureCookie = "__Host-cricket_browser";
 
-function browserFor(request: NextRequest) {
-  const cookie = request.cookies.get(cookieName)?.value;
-  const existing = cookie && browserToken.test(cookie);
-  return {id: existing ? cookie : randomUUID(), isNew: !existing};
+function requestOrigin(request: NextRequest) {
+  return gameOrigin(request.headers, request.nextUrl.protocol, publicOrigin(process.env.CRICKET_ORIGIN));
 }
 
-function respond(
-  payload: object, status: number, browser: ReturnType<typeof browserFor>, request: NextRequest,
-) {
-  const response = NextResponse.json(payload, {status, headers: {"Cache-Control": "no-store"}});
-  if (browser.isNew) {
-    response.cookies.set(cookieName, browser.id, {
-      httpOnly: true, sameSite: "lax", secure: request.nextUrl.protocol === "https:",
-      maxAge: 60 * 60 * 24 * 365, path: "/",
+async function browserFor(request: NextRequest, origin: URL) {
+  const secure = origin.protocol === "https:";
+  const name = secure ? secureCookie : localCookie;
+  // Browser cookies are scoped to the host, even if the server restarts on a different port.
+  const scope = origin.hostname + "/" + name;
+  const token = request.cookies.get(name)?.value;
+  const key = await store.sessionKey();
+  const existing = token && verifySession(key, scope, token);
+  if (existing) return {id: existing, isNew: false, secure, name, cookie: undefined};
+  const session = issueSession(key, scope);
+  const legacy = request.cookies.get(localCookie)?.value;
+  const migrated = (!secure || !token) && legacy && browserUUID.test(legacy) && await store.claimLegacyBrowser(legacy, session.id);
+  return {...session, isNew: !migrated, secure, name};
+}
+
+function respond(payload: object, status: number, browser?: Awaited<ReturnType<typeof browserFor>>, result?: string | null) {
+  // Workers serialize the large scorecard once. Only server-generated JSON enters this response.
+  const metadata = JSON.stringify(payload);
+  const body = result === undefined ? metadata :
+    metadata.slice(0, -1) + (metadata.length > 2 ? "," : "") + '"result":' + (result ?? "null") + "}";
+  const response = new NextResponse(body, {status, headers: {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store", "Vary": "Origin, Sec-Fetch-Site, Cookie",
+  }});
+  if (browser?.cookie) {
+    response.cookies.set(browser.name, browser.cookie, {
+      httpOnly: true, sameSite: "lax", secure: browser.secure, maxAge: sessionLifetime, path: "/",
     });
   }
   return response;
 }
 
-export function GET(request: NextRequest) {
-  const browser = browserFor(request);
-  const challenge = getChallenge();
-  const view = request.nextUrl.searchParams.get("rankings");
-  const payload = view === "daily" || view === "all" || view === "previous"
-    ? {challenge, rankings: rankings(challenge.day, browser.id, view)}
-    : {challenge, result: findRun(challenge.day, browser.id)};
-  return respond(payload, 200, browser, request);
+export async function GET(request: NextRequest) {
+  try {
+    const origin = requestOrigin(request);
+    if (!origin) return respond({error: "Open the game on this site."}, 403);
+    const challenge = getChallenge();
+    const view = request.nextUrl.searchParams.get("rankings");
+    if (view !== null && view !== "mine" && view !== "all" && view !== "daily" && view !== "previous") {
+      return respond({error: "Unknown leaderboard."}, 400);
+    }
+    const browser = await browserFor(request, origin);
+    if (view === "mine") {
+      return respond({challenge, ...await store.positions(challenge.day, browser.id)}, 200, browser);
+    }
+    if (view) {
+      const preview = request.nextUrl.searchParams.get("preview") === "1";
+      const board = await store.rankings(challenge.day, browser.id, view, preview);
+      return respond({challenge, ...board}, 200, browser.isNew ? undefined : browser);
+    }
+    return respond({challenge}, 200, browser, browser.isNew ? null : await store.findRun(challenge.day, browser.id));
+  } catch (error) {
+    console.error("Game data unavailable", error);
+    return respond({error: "Game data is temporarily unavailable."}, 503);
+  }
 }
 
 export async function POST(request: NextRequest) {
-  const browser = browserFor(request);
-  const submission = await readGameSubmission(request);
-  if ("status" in submission) return respond({error: submission.error}, submission.status, browser, request);
-  const {mode, day, lineup} = submission;
-  const challenge = getChallenge();
-  if (mode === "daily" && day !== challenge.day) {
-    return respond({error: "A new daily draft is open.", challenge}, 409, browser, request);
+  try {
+    const origin = requestOrigin(request);
+    if (!origin) return respond({error: "Open the game on this site."}, 403);
+    const submission = await readGameSubmission(request);
+    if ("status" in submission) return respond({error: submission.error}, submission.status);
+    const {mode, day, lineup} = submission;
+    const challenge = getChallenge();
+    if (mode === "daily" && day !== challenge.day) {
+      return respond({error: "A new daily draft is open.", challenge}, 409);
+    }
+    const error = validateLineup(lineup, mode, challenge.day);
+    if (error) return respond({error}, 400);
+    const browser = await browserFor(request, origin);
+    if (mode === "daily" && browser.isNew) {
+      return respond({error: "Enable cookies and reopen Daily Draft before locking your XI.", sessionRequired: true},
+        409, browser);
+    }
+    return await withCapacity(async () => {
+      const existing = mode === "daily" && await store.findRun(challenge.day, browser.id);
+      if (existing) return respond({}, 200, browser, existing);
+      const wait = await reserve(browser.id);
+      if (wait) {
+        const limited = respond({error: `Please wait ${wait}s before starting another tournament.`}, 429, browser);
+        limited.headers.set("Retry-After", String(wait));
+        return limited;
+      }
+      const result = await runTournament({lineup, seed: mode === "daily" ? challenge.day : randomUUID()});
+      const json = mode === "daily" ? await store.saveRun(challenge.day, browser.id, result) : result.json;
+      return respond({}, 200, browser, json);
+    });
+  } catch (error) {
+    if (error instanceof QueueFull) {
+      const busy = respond({error: "All simulators are busy. Try again shortly."}, 503);
+      busy.headers.set("Retry-After", "3");
+      return busy;
+    }
+    console.error("Tournament unavailable", error);
+    return respond({error: "Couldn’t finish your tournament. Your picks are safe. Try again shortly."}, 503);
   }
-
-  const error = validateLineup(lineup, mode, challenge.day);
-  if (error) return respond({error}, 400, browser, request);
-
-  if (mode !== "daily") return respond({result: simulateTournament(lineup, randomUUID())}, 200, browser, request);
-
-  const existing = findRun(challenge.day, browser.id);
-  if (existing) return respond({result: existing}, 200, browser, request);
-  const result = simulateTournament(lineup, challenge.day);
-  return respond({result: saveRun(challenge.day, browser.id, result)}, 200, browser, request);
 }
