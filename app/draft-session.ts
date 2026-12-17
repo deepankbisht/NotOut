@@ -1,6 +1,6 @@
 import type {Lineup, Mode} from "../lib/draft";
 
-export type DraftState = {lineup: Lineup; draw: number; revealed: boolean; squadId?: string};
+export type DraftState = {lineup: Lineup; draw: number; revealed: boolean; squadId?: string; blind?: boolean};
 
 // Keep drafts available during in-app navigation for the lifetime of the page.
 const drafts = new Map<Mode, {day: string; draft: DraftState}>();
