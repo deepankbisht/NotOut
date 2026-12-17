@@ -103,14 +103,14 @@ svg { flex: 0 0 auto; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 table th { text-align: left; font-weight: 720; }
 table td { text-align: right; }
-.performance-table, .ranking-table { margin: 0; min-width: 430px; }
-.performance-table th, .performance-table td, .ranking-table th, .ranking-table td {
+.performance-table { margin: 0; min-width: 430px; }
+.performance-table th, .performance-table td {
   padding: 10px 11px; border-bottom: 1px solid var(--line-soft); font-size: .86rem;
 }
-.performance-table thead, .ranking-table thead { background: var(--card); color: var(--muted); }
-.performance-table thead th, .ranking-table thead th { white-space: nowrap; font-size: .78rem; }
+.performance-table thead { background: var(--card); color: var(--muted); }
+.performance-table thead th { white-space: nowrap; font-size: .78rem; }
 .performance-table thead th:not(:first-child) { text-align: right; }
-.performance-table tbody tr:last-child > *, .ranking-table tbody tr:last-child > * { border-bottom: 0; }
+.performance-table tbody tr:last-child > * { border-bottom: 0; }
 .performance-table tfoot { background: var(--accent-soft); }
 .performance-table tfoot th, .performance-table tfoot td { border: 0; }
 .performance-table tfoot td, .rating-cell { color: var(--accent-dark); font-weight: 800; }
@@ -130,6 +130,11 @@ footer a { text-underline-offset: 3px; }
 
 @media (max-width: 900px) {
   .shell, .header-inner { width: calc(100% - 40px); }
+  .header-inner { grid-template-columns: auto 1fr auto; gap: 8px; }
+  .header-inner nav { justify-content: center; }
+  .header-inner nav a { padding-inline: 8px; }
+  .help-button { width: 40px; }
+  .help-button span { display: none; }
 }
 @media (max-width: 680px) {
   .shell, .header-inner { width: calc(100% - 28px); }
@@ -138,18 +143,8 @@ footer a { text-underline-offset: 3px; }
   .brand-ball { width: 17px; height: 17px; }
   .header-inner nav { justify-content: flex-end; gap: 0; }
   .header-inner nav a { font-size: .76rem; padding-inline: 5px; }
-  .help-button { width: 25px; }
-  .help-button span { display: none; }
   .section-heading { gap: 7px; }
   .primary, .outline { min-height: 38px; }
-}
-
-@media (max-width: 420px) {
-  .header-inner { grid-template-columns: 1fr auto; gap: 0; }
-  .header-inner .wordmark, .header-inner .help-button { min-height: 40px; }
-  .header-inner .help-button { grid-column: 2; grid-row: 1; width: 40px; }
-  .header-inner nav { grid-column: 1 / -1; grid-row: 2; min-height: 40px; }
-  .header-inner nav a { flex: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

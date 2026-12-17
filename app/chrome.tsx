@@ -6,8 +6,9 @@ import {CircleHelp} from "lucide-react";
 import {BrandLogo} from "./brand-logo";
 
 const links = [
-  {href: "/play", label: "Play"},
+  {href: "/play", label: "Solo"},
   {href: "/daily", label: "Daily"},
+  {href: "/free", label: "Free"},
   {href: "/rankings", label: "Rankings"},
   {href: "/squads", label: "Archive"},
 ];
@@ -21,7 +22,7 @@ export function SiteHeader() {
       </Link>
       <nav aria-label="Main navigation">
         {links.map(({href, label}) => <Link key={href} href={href}
-          aria-current={(path.startsWith(href) || href === "/play" && path === "/free"
+          aria-current={(path.startsWith(href)
             || href === "/squads" && path.startsWith("/seasons/")) ? "page" : undefined}>{label}</Link>)}
       </nav>
       <Link href="/how-to-play" className="quiet help-button" aria-label="How to play"><CircleHelp size={17} /><span>How to play</span></Link>
