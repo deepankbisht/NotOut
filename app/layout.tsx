@@ -6,6 +6,7 @@ import "@fontsource-variable/dm-sans";
 import "./styles.css";
 import "./arena.css";
 import "./competition.css";
+import "./devices.css";
 import {SiteFooter, SiteHeader} from "./chrome";
 
 export const viewport: Viewport = {

@@ -1,0 +1,167 @@
+/* Safe-area insets apply in landscape and on edge-to-edge phone displays. */
+body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+footer.shell { padding-bottom: calc(21px + env(safe-area-inset-bottom)); }
+.skip-link { position: fixed; left: 8px; top: 8px; z-index: 10; padding: 12px 18px; background: white;
+  border-radius: 4px; transform: translateY(-150%); font-weight: 700; }
+.skip-link:focus { transform: none; }
+#content:focus { outline: none; }
+.dialog { overflow-wrap: anywhere; }
+.dialog .confirm-actions { flex-wrap: wrap; }
+.live-match :focus-visible, .board-hero :focus-visible { outline-color: #ffda81; }
+.compact-dismissal { display: none; }
+.lineup-actions:empty { display: none; }
+.draft-panel, .lineup-panel, .shared-xi, .team-result-card { overflow-wrap: anywhere; }
+.order-player-name > * { white-space: normal; line-height: 1.25; }
+.order-arrows .icon-action { min-width: 27px; min-height: 32px; }
+.draft-table .pick-button { min-width: 48px; min-height: 36px; }
+.draft-panel .filters button { min-height: 34px; }
+.draft-column .draft-rankings { min-width: 0; }
+.roster-scroll, .table-scroll { scroll-padding-top: 12px; }
+
+/* Keep the pitch and the actions in reach while the player list scrolls. */
+@media (min-width: 761px) and (min-height: 660px) {
+  .lineup-panel { position: sticky; top: 10px; display: flex; flex-direction: column;
+    max-height: calc(100dvh - 20px); overflow-y: auto; }
+  .lineup-panel > * { flex: none; }
+  .lineup-panel .player-order { flex: 1 1 auto; min-height: 110px; max-height: min(430px, 44vh); }
+  .lineup-panel .order-tabs { align-self: flex-start; }
+  .lineup-panel .lineup-submit[data-full=true] { position: sticky; bottom: -14px; padding-bottom: 8px; background: white; }
+  .draft-panel .roster-header { display: block; position: sticky; top: 0; background: var(--surface); z-index: 2; }
+  .draft-panel .pick-button { scroll-margin-top: 150px; }
+}
+@media (min-width: 761px) and (max-height: 880px) {
+  .lineup-panel { padding-block: 9px; }
+  .lineup-panel .section-heading { margin-bottom: 7px; }
+  .lineup-panel .section-heading h2 { font-size: 1.58rem; }
+  .lineup-panel .section-heading p { font-size: .8rem; }
+  .lineup-panel .xi-pitch ol { padding-block: 5px; gap: 2px; }
+  .lineup-panel .lineup-overseas { padding-block: 5px; }
+  .lineup-panel .xi-strength { padding: 6px 9px; margin: 4px 0; }
+  .lineup-panel .role-strength { padding-top: 5px; margin-top: 5px; }
+  .lineup-panel .role-strength div { display: flex; align-items: center; justify-content: space-around; }
+  .lineup-panel .strength-total strong { font-size: 1.35rem; }
+  .lineup-panel .lineup-features, .lineup-panel .name-field, .lineup-panel .order-hint { margin-block: 5px; }
+  .lineup-panel .lineup-actions { margin: 0; }
+  .lineup-panel .lineup-submit[data-full=true] { bottom: -9px; }
+}
+@media (max-width: 900px), (pointer: coarse) {
+  .draft-table .pick-button, .pending-slots .outline, .draft-panel .filters button, .segments button,
+  .mobile-back, .quiet, .order-row .icon-action, .eligibility-bar label { min-height: 40px; }
+  .order-row .icon-action, .pending-slots .outline, .pending-pick .icon-action { min-width: 38px; }
+  .order-arrows .icon-action { min-width: 34px; }
+  .order-grip { width: 26px; min-height: 42px; justify-items: center; }
+  .order-row { gap: 2px; }
+  .order-player { scroll-margin-block: 80px 165px; }
+  .order-tabs button { padding-inline: 7px; }
+  .order-player-name > span { font-size: .75rem; }
+  .name-field input, .search-field input, .squad-select select, .eligibility-bar select { font-size: 1rem; min-height: 40px; }
+  .mobile-review.primary, .primary, .outline { min-height: 44px; }
+  .roster-tools { flex-wrap: wrap; }
+  .draft-panel .filters { gap: 3px; }
+  .lineup-panel .lineup-actions { gap: 4px 18px; }
+  .lineup-panel .order-tabs { display: flex; }
+  .order-tabs button { flex: 1; }
+  .live-match-actions .quiet { padding-inline: 9px; }
+  .board-rules summary { padding-block: 10px; }
+}
+@media (max-width: 760px), (max-height: 659px) {
+  .lineup-submit[data-full=true] { position: sticky; bottom: 0; z-index: 2; padding: 3px 0 calc(8px + env(safe-area-inset-bottom));
+    background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -7px 10px -10px #142d2460; }
+  .lineup-submit .name-field { margin: 3px 0 8px; }
+  .lineup-submit .lineup-hint { margin: 0 0 5px; }
+  .lineup-panel :is(.icon-action, .order-player) { scroll-margin-bottom: 160px; }
+  .draft-masthead { align-items: center; padding-bottom: 10px; margin-bottom: 10px; gap: 7px; }
+  .draft-masthead > div { flex: 1 1 190px; }
+  .draft-masthead h1 { font-size: clamp(2.1rem, 8vw, 3rem); }
+  .draft-masthead p:not(.eyebrow) { font-size: .84rem; }
+  .draft-page, .result-page, .content-page, .rankings-page { padding-top: 15px; }
+  .draft-page .lineup-panel .section-heading { margin-bottom: 8px; }
+  .draft-page .lineup-panel .mobile-back { margin: 0 0 5px; }
+  .tournament-controls { gap: 6px 8px; }
+  .playback-speed { width: 100%; order: 2; }
+  .tournament-controls .reveal-count { order: 3; }
+  .tournament-controls > .outline { order: 4; margin-left: auto; }
+  .tournament-controls > .segments, .playback-speed .segments { display: flex; flex: 1; }
+  .tournament-controls .segments button { flex: 1; padding-inline: 5px; }
+  .tournament-controls > .segments { flex-basis: 100%; }
+  .live-match { padding: 9px; }
+  .live-innings { padding: 8px; }
+  .live-match-stage, .live-match-actions { justify-content: space-between; width: 100%; }
+  .live-match-heading { gap: 0; padding-bottom: 3px; }
+  .live-match-actions .quiet { padding-inline: 0; font-size: .87rem; }
+  .archive-section, .league-table, .scorecard-details { scroll-margin-top: 12px; }
+}
+@media (max-width: 540px) {
+  .header-inner { grid-template-columns: 1fr auto; gap: 0; }
+  .header-inner .wordmark, .header-inner .help-button { min-height: 43px; }
+  .header-inner .help-button { grid-column: 2; grid-row: 1; width: 42px; }
+  .header-inner nav { grid-column: 1 / -1; grid-row: 2; min-height: 42px; }
+  .header-inner nav a { flex: 1; font-size: .85rem; }
+  .draft-masthead > .outline { padding-inline: 10px; }
+  .draft-panel .section-heading { gap: 6px 10px; }
+  .draft-panel .section-heading > div { flex: 1; min-width: 0; }
+  .draft-panel .filters button span { display: none; }
+  .draft-panel .section-heading h2 { font-size: 1.55rem; }
+  .squad-banner { grid-template-columns: 41px minmax(0, 1fr) auto; }
+  .eligibility-bar { gap: 5px 10px; }
+  .eligibility-bar > span { margin-left: auto; }
+  .roster-tools { gap: 6px 3px; padding-block: 6px; }
+  .filters { flex: 1 1 auto; }
+  .draft-panel .filters button { flex: 1 0 auto; white-space: nowrap; padding-inline: 4px; font-size: .78rem; }
+  .roster-tools .mobile-review { flex: 1 1 auto; min-height: 40px; }
+  .draft-table .draft-action { width: 49px; }
+  .draft-table :is(th, td) { padding-inline: 3px; }
+  .draft-table thead th { font-size: .73rem; }
+  .draft-table .player-identity { font-size: .86rem; }
+  .draft-table .player-identity > span { font-size: .74rem; }
+  .draft-table .draft-rating { font-size: .92rem; }
+  .order-player-name strong { font-size: .88rem; }
+  .order-row .order-arrows { display: none; }
+  .lineup-panel .order-grip { flex: 0 0 25px; }
+  .team-result-card .section-heading { flex-wrap: wrap; }
+  .team-result-card .section-heading > div { flex-basis: 100%; }
+  .board-hero h1 { font-size: 2.9rem; }
+  .board-hero p:last-child { font-size: .88rem; }
+  .board-hero { gap: 12px; }
+  .board-rules { width: 100%; }
+  .rankings-panel .mode-bar { gap: 1px; }
+  .rankings-panel .segments { flex: 1 0 100%; }
+  .rankings-panel .segments button { flex: 1; }
+  .standings-board th[scope=row] { max-width: 42vw; }
+  .archived-xi { display: block; }
+  .archived-xi li + li { margin-top: 10px; }
+}
+
+/* Put dismissals below names on a phone so runs, balls, boundaries and rates remain visible together. */
+@media (max-width: 560px) {
+  .match-innings-tables .performance-table, .archive-innings-tables .performance-table,
+  .league-table .performance-table, .scorecard-details .performance-table { min-width: 0; }
+  :is(.match-innings-tables, .archive-innings-tables, .league-table, .scorecard-details) .performance-table :is(td, th) {
+    padding: 9px 4px; font-size: .79rem; }
+  :is(.match-innings-tables, .archive-innings-tables, .league-table, .scorecard-details) .performance-table th:first-child {
+    overflow-wrap: anywhere; }
+  :is(.match-innings-tables, .archive-innings-tables) .performance-table :is(td, th):not(:first-child) {
+    white-space: nowrap; text-align: right; }
+  :is(.match-batting-table, .archive-batting) :is(th, td):nth-child(2) { display: none; }
+  .compact-dismissal { display: block; color: var(--muted); font-size: .74rem; font-weight: 500; margin-top: 2px; }
+  .match-batting-table tbody td:nth-child(3), .match-innings-tables table:not(.match-batting-table) tbody td:nth-child(5) {
+    font-weight: 800; color: var(--accent); }
+  .scorecard-details .performance-table thead th { white-space: normal; overflow-wrap: anywhere; }
+  .scorecard-details .performance-table thead th:first-child { min-width: 70px; }
+  .score-strip { grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px; }
+  .score-strip .versus { grid-area: 2 / 1 / 3 / 3; max-width: none; color: #ffda81; }
+}
+@media (max-width: 374px) {
+  .draft-panel .section-heading { flex-wrap: wrap; }
+  .draft-panel .filters, .roster-tools .mobile-review { flex-basis: 100%; }
+  .playback-speed > span { position: absolute; clip-path: inset(50%); }
+  .live-match-stage { font-size: .8rem; }
+  .tournament-controls .reveal-count, .tournament-controls > .outline { font-size: .76rem; }
+  .tournament-controls > .outline { padding-inline: 8px; }
+  .match-innings-tables .performance-table :is(th, td), .archive-innings-tables .performance-table :is(th, td) { padding-inline: 3px; }
+  .name-field input { width: 61%; }
+}
+@media (max-height: 480px) {
+  .lineup-submit[data-full=true] { position: static; }
+  .player-order { max-height: none; }
+}
