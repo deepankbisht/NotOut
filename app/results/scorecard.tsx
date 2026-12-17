@@ -55,6 +55,7 @@ export function Scorecard({result, match}: {result: RunResult; match: Match}) {
 function InningsTables({batting, bowling, superOver = false}: {
   batting: ScorecardTeam; bowling: ScorecardTeam; superOver?: boolean;
 }) {
+  const dismissal = (p: Performance) => !hasBatted(p) ? "Did not bat" : p.out ? p.dismissal ?? "Out" : "Not out";
   const batters = superOver ? batting.players.filter(hasBatted) : batting.players;
   const bowlers = bowling.players.filter((player) => player.balls || player.conceded)
     .sort((a, b) => (a.firstBowlingOver ?? 20) - (b.firstBowlingOver ?? 20));
@@ -66,17 +67,20 @@ function InningsTables({batting, bowling, superOver = false}: {
         <thead><tr><th scope="col">Batter</th><th scope="col">Dismissal</th><th scope="col">R</th><th scope="col">B</th>
           <th scope="col">4s</th><th scope="col">6s</th><th scope="col"><abbr title="Strike rate">SR</abbr></th></tr></thead>
         <tbody>{batters.map((player) => <tr key={player.id}>
-          <th scope="row"><PlayerName player={player} team={batting} /></th>
+          <th scope="row"><PlayerName player={player} team={batting} />
+            <small className="compact-dismissal">{dismissal(player)}</small></th>
           {hasBatted(player) ? <>
-            <td>{player.out ? player.dismissal ?? "Out" : "Not out"}</td>
+            <td>{dismissal(player)}</td>
             <td>{player.runs}</td><td>{player.faced}</td><td>{player.fours ?? "—"}</td><td>{player.sixes ?? "—"}</td>
             <td>{player.faced ? (100 * player.runs / player.faced).toFixed(2) : "—"}</td>
           </> : <><td>Did not bat</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></>}
         </tr>)}</tbody>
         <tfoot>
-          {wides !== undefined && <tr><th scope="row">Extras</th><td>{wides} {wides === 1 ? "wide" : "wides"}</td>
+          {wides !== undefined && <tr><th scope="row">Extras<small className="compact-dismissal">{wides} {wides === 1 ? "wide" : "wides"}</small></th>
+            <td>{wides} {wides === 1 ? "wide" : "wides"}</td>
             <td>{wides}</td><td colSpan={4} /></tr>}
-          <tr><th scope="row">Total</th><td>{overs(batting.score.balls)} overs</td>
+          <tr><th scope="row">Total<small className="compact-dismissal">{overs(batting.score.balls)} overs</small></th>
+            <td>{overs(batting.score.balls)} overs</td>
             <td colSpan={5}>{batting.score.runs}/{batting.score.wickets}</td></tr>
         </tfoot>
       </table>
