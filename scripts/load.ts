@@ -161,6 +161,7 @@ async function load(origins: string[]) {
   const report = {startedAt, users, distinctTeams, day, node: process.version, platform: process.platform,
     cpus: availableParallelism(), memoryGiB: totalmem()/2**30, replicas: origins.length, workersPerReplica: 2,
     quotaPerMinute: Number(process.env.CRICKET_RUNS_PER_MINUTE), queueLimit: Number(process.env.CRICKET_QUEUE_LIMIT),
+    compactRuns: process.env.CRICKET_COMPACT_RUNS === "1",
     warmed, sent, peakOutstanding: peak, burstMs, elapsedMs: Math.round(now()-start), persisted, boards,
     latencyMs: {login: summary(latencies.login), submit: summary(latencies.submit), restore: summary(latencies.restore)},
     overClientDeadline: {login: latencies.login.filter(n => n > 12_000).length,

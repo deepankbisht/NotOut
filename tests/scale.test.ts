@@ -11,6 +11,7 @@ import * as postgres from "../lib/postgres";
 import {closeCache} from "../lib/shared-cache";
 import {simulateTournament} from "../lib/simulation";
 import {serializeRun} from "../lib/ranking-data";
+import {packRun} from "../lib/run-codec";
 import {migratePostgres} from "../scripts/pg-schema";
 import {withServers} from "../scripts/local-servers";
 import {dailyLineup, practiceLineup} from "./lineups";
@@ -52,12 +53,20 @@ test("a fresh PostgreSQL import preserves signed sessions, old boards, NRR ties 
   const first = serializeRun(run);
   const other = serializeRun({...run, name: "Another team"});
   const saved = await Promise.all([
-    postgres.saveRun(next, "a", first),
+    postgres.saveRun(next, "a", {...first, packed: packRun(first.json)}),
     postgres.saveRun(next, "a", other),
     postgres.saveRun(next, "b", other),
     postgres.saveRun(day, session.id, other),
   ]);
   assert.deepEqual(saved, [first.json, first.json, other.json, first.json]);
+  await postgres.saveRun(day, "a", other);
+  const reads = await Promise.all(Array.from({length: 40}, (_, n) => {
+    if (n % 4 === 0) return postgres.findRun(next, "a");
+    if (n % 4 === 1) return postgres.findRun(day, "a");
+    if (n % 4 === 2) return postgres.findRun(next, "b");
+    return postgres.findRun(day, "unknown");
+  }));
+  assert.deepEqual(reads, Array.from({length: 10}, () => [first.json, other.json, other.json, null]).flat());
   assert.equal((await postgres.rankings(next, session.id, "daily")).total, 2);
 });
 

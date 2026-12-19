@@ -3,6 +3,7 @@ import {browserId} from "./browser-session";
 import type {Board, Position, Ranking, RankingView} from "./leaderboard";
 import {publicXI, type StoredRun} from "./ranking-data";
 import {leagueVersion} from "./rules";
+import {unpackRun} from "./run-codec";
 import {boardCache, invalidateBoards} from "./shared-cache";
 
 let pool: Pool | undefined;
@@ -48,7 +49,7 @@ export async function claimLegacyBrowser(uuid: string, replacement: string) {
 export async function findRun(day: string, browser: string): Promise<string | null> {
   const {rows} = await database().query(`
     SELECT result FROM cricket.runs WHERE version=$1 AND day=$2 AND browser=$3`, [leagueVersion, day, browser]);
-  return rows[0]?.result ?? null;
+  return rows[0] ? unpackRun(rows[0].result) : null;
 }
 
 type Write = {
@@ -82,7 +83,7 @@ async function flush() {
     const params: Array<string | number> = [];
     const tuples = Array.from(unique.values(), ({day, browser, result}) => {
       const fields = [leagueVersion, day, browser, result.name, result.stage, result.wins, result.leagueWins,
-        result.teamRating, result.nrr, result.xi, result.json];
+        result.teamRating, result.nrr, result.xi, result.packed ?? result.json];
       return "(" + fields.map(field => "$" + params.push(field)).join(",") + ")";
     });
     const {rows} = await database().query(`

@@ -11,6 +11,7 @@ export function publicXI(run: RunResult) {
     const player = playersById.get(id);
     return {
       id, name, club: player?.club, year: player?.year, role: player?.role, rating: playerRatings.get(id)?.overall,
+      bowlingPlan: id === run.lineup.captain ? run.lineup.bowlingPlan : undefined,
       bowlingSlot: (run.lineup.bowlingOrder?.indexOf(id) ?? -1) + 1,
       captain: id === run.lineup.captain, keeper: id === run.lineup.keeper,
     };
@@ -23,4 +24,4 @@ export function serializeRun(result: RatedRun) {
     xi: JSON.stringify(publicXI(result)), json: JSON.stringify(result)};
 }
 
-export type StoredRun = ReturnType<typeof serializeRun>;
+export type StoredRun = ReturnType<typeof serializeRun> & {packed?: string};
