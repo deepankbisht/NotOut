@@ -1,6 +1,6 @@
 import {useMemo, useState} from "react";
 import {Search} from "lucide-react";
-import {draftAvailability, playersById, roles, roleNames, type Lineup, type Player} from "../lib/draft";
+import {canBowl, draftAvailability, freeSlotMatches, playersById, playsAt, roles, roleNames, type Formation, type Lineup, type Player} from "../lib/draft";
 import {lineupRating, playerRatings} from "../lib/ratings";
 import {teamScale} from "../lib/rules";
 
@@ -16,7 +16,7 @@ export function Strength({players, lineup, blind}: {players: Player[]; lineup: L
         const group = players.filter((p) => p.role === role);
         const sum = group.reduce((total, p) => total + (playerRatings.get(p.id)?.overall ?? 0), 0);
         return <div key={role} title={roleNames[role]}>
-          <span>{role} · {group.length}</span>
+          <span>{role} · {group.length}{lineup.formation && "/" + lineup.formation[role]}</span>
           {!blind && <b>{group.length ? Math.round(sum / group.length) : "—"}</b>}
         </div>;
       })}
@@ -25,38 +25,51 @@ export function Strength({players, lineup, blind}: {players: Player[]; lineup: L
   </div>;
 }
 
-const normalize = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+const normalize = (name: string) => name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
 const pool = [...playersById.values()].map((player) => ({
   player, text: normalize(`${player.name} ${player.club} ${player.year}`),
-}));
+})).sort(({player: a}, {player: b}) => (b.rating?.overall ?? -1) - (a.rating?.overall ?? -1) || b.year - a.year);
 
-export function PlayerSearch({slots, onChoose}: {
-  slots: (Player | undefined)[]; onChoose: (player: Player) => void;
+export function PlayerSearch({slots, position, onChoose, formation}: {
+  formation?: Formation; slots: (Player | undefined)[]; position: number; onChoose: (player: Player) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [suggest, setSuggest] = useState(false);
   const result = useMemo(() => {
     const terms = query.split(/\s+/).map(normalize).filter(Boolean);
-    if (terms.join("").length < 2) return null;
-    const matches = pool.filter(({text}) => terms.every((term) => text.includes(term))).map(({player}) => player);
-    const rows = matches.sort((a, b) => (playerRatings.get(b.id)?.overall ?? -1) - (playerRatings.get(a.id)?.overall ?? -1)
-      || b.year - a.year).slice(0, 30);
-    return {rows, issues: draftAvailability(slots, rows).issues, total: matches.length};
-  }, [slots, query]);
+    const suggestions = suggest && position && !query;
+    if (!suggestions && terms.join("").length < 2) return null;
+    const matches = pool.filter(({player, text}) => (!position || playsAt(player, position))
+      && terms.every((term) => text.includes(term))).map(({player}) => player);
+    if (!position) {
+      const rows = matches.slice(0, 30);
+      return {rows, issues: draftAvailability(slots, rows, undefined, formation).issues, total: matches.length};
+    }
+    const fits = freeSlotMatches(slots, matches, position, formation, Boolean(suggestions));
+    return {rows: fits.slice(0, 30), issues: new Map<string, string | null>(), total: fits.length};
+  }, [slots, query, position, suggest, formation]);
 
   return <div className="player-search">
     <label className="search-field"><Search size={16} /><input aria-label="Search all IPL players" type="search"
-      placeholder="Search players, e.g. Kohli 2016" value={query} onChange={(event) => setQuery(event.target.value)}
-      onKeyDown={(event) => { if (event.key === "Escape") setQuery(""); }} /></label>
+      placeholder={position ? `Search eligible players for No. ${position}` : "Search players, e.g. Kohli 2016"}
+      value={query} onChange={(event) => { setQuery(event.target.value); setSuggest(false); }}
+      onKeyDown={(event) => { if (event.key === "Escape") { setQuery(""); setSuggest(false); } }} /></label>
+    {!!position && !query && <button type="button" className="quiet" aria-expanded={suggest} onClick={() => setSuggest(!suggest)}>
+      {suggest ? "Hide suggestions" : `Suggest players for No. ${position} across all squads`}
+    </button>}
     {result && <div className="player-hits">
-      <p role="status">{!result.total ? "No matching players" : result.total > result.rows.length
-        ? `Top ${result.rows.length} of ${result.total} results. Refine the name or add a team code.`
+      <p role="status">{!result.total ? "No matching players" : suggest ? `Top fits for No. ${position} · Best eligible season per player` : result.total > result.rows.length
+        ? `Top ${result.rows.length} results. Refine the name or add a team code.`
         : `${result.total} player-season ${result.total === 1 ? "match" : "matches"}`}</p>
       {result.rows.map((player) => {
         const issue = result.issues.get(player.id);
         return <button key={player.id} disabled={Boolean(issue)} onClick={() => {
           setQuery("");
+          setSuggest(false);
           onChoose(player);
-        }}><span>{player.name} · {player.club} {player.year}<small>{issue ?? roleNames[player.role]}</small></span>
+        }}><span>{player.name} · {player.club} {player.year}<small>{issue ?? [
+          roleNames[player.role], canBowl(player) && "Bowling option", player.overseas && "Overseas",
+        ].filter(Boolean).join(" · ")}</small></span>
           <strong>{playerRatings.get(player.id)?.overall ?? "—"}</strong></button>;
       })}
     </div>}

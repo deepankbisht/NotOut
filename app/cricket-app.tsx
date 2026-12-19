@@ -8,9 +8,9 @@ import {
   ListOrdered, RotateCcw, Shield, Target, Trophy, Undo2, X,
 } from "lucide-react";
 import {
-  battingBands, battingPositions, canBowl, canCompleteDraft, clubColors, completeDraft, defaultBowlingOrder,
-  draftAvailability, maxOverseas, playersById, playsAt, rerollLimit, roleNames, roles, rollDeck, squads, squadsById, validateLineup,
-  type Challenge, type Lineup, type Mode, type Player, type Role,
+  battingBands, battingPositions, battingSlotIssue, canBowl, canCompleteDraft, clubColors, completeDraft, defaultBowlingOrder,
+  draftAvailability, lowerOrderStart, maxOverseas, playersById, playsAt, rerollLimit, roleNames, roles, rollDeck, squads, squadsById, validateLineup,
+  type Challenge, type Formation, type Lineup, type Mode, type Player, type Role,
 } from "../lib/draft";
 import type {RunResult} from "../lib/simulation";
 import {playerRatings, seasonRatingDetails} from "../lib/ratings";
@@ -22,8 +22,13 @@ import {Countdown} from "./countdown";
 import {gameRequest, recoverDaily} from "./game-request";
 import {DraftSummary, PlayerSearch, Strength} from "./draft-tools";
 import {Rankings, MyRanks} from "./rankings/board";
+import {bowlingPlans, scheduledOvers, type BowlingPlan} from "../lib/bowling-plan";
+import {lineupCode} from "../lib/lineup-link";
+import {ChallengeButton, RivalPreview, SeasonPicker} from "./challenge";
+import {FormationPicker} from "./formation-picker";
 import {Pitch} from "./pitch";
 
+const newSoloSeed = () => crypto.getRandomValues(new Uint32Array(3)).join("-");
 const blank: Lineup = {ids: battingPositions.map(() => ""), captain: "", keeper: "", name: "My IPL XI"};
 const headings: Record<Mode, string> = {solo: "Solo draft", daily: "Daily draft", practice: "Free draft"};
 
@@ -36,8 +41,8 @@ function newDraft(mode: Mode, day: string, squadId?: string): DraftState {
   };
 }
 
-export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
-  mode: Mode; initialChallenge: Challenge; initialSquad?: string; sharedXI?: Lineup | null;
+export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, rival, inviting}: {
+  mode: Mode; initialChallenge: Challenge; initialSquad?: string; sharedXI?: Lineup | null; rival?: Lineup | null; inviting?: boolean;
 }) {
   const router = useRouter();
   const [day, setDay] = useState(initialChallenge.day);
@@ -66,6 +71,8 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
   const fieldMode = mode !== "practice";
   const {lineup} = draft;
   const blind = Boolean(draft.blind);
+  const plan = lineup.bowlingPlan ?? "balanced";
+  const challenge = rival ? lineupCode(rival) : undefined;
 
   useEffect(() => {
     const saved = readDraft(mode, initialChallenge.day);
@@ -125,8 +132,8 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
   const squad = mode === "practice" ? squadsById.get(draft.squadId ?? "mi-2020")! : draft.revealed ? deck[draft.draw] : undefined;
   const slots = useMemo(() => lineup.ids.map((id) => playersById.get(id)), [lineup.ids]);
   const picked = slots.filter((player) => player !== undefined);
-  const available = useMemo(() => squad && draftAvailability(slots, squad.players, fieldMode ? deck.slice(draft.draw + 1) : undefined),
-    [slots, squad, fieldMode, deck, draft.draw]);
+  const available = useMemo(() => squad && draftAvailability(slots, squad.players, fieldMode ? deck.slice(draft.draw + 1) : undefined, lineup.formation),
+    [slots, squad, fieldMode, deck, draft.draw, lineup.formation]);
   const bowlers = lineup.bowlingOrder?.map((id) => playersById.get(id)!) ?? defaultBowlingOrder(picked.filter(canBowl));
   const bowlingOptions = bowlers.length;
   const overseas = picked.filter((player) => player.overseas).length;
@@ -150,7 +157,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
   }
 
   function save(next: DraftState) {
-    if (next.lineup.ids !== lineup.ids || next.draw !== draft.draw || next.squadId !== draft.squadId) setBattingSlot(0);
+    if (next.lineup.ids !== lineup.ids || next.draw !== draft.draw) setBattingSlot(0);
     const order = next.lineup.bowlingOrder;
     if (order && next.lineup.ids !== lineup.ids) {
       const eligible = next.lineup.ids.filter((id) => id && canBowl(playersById.get(id)!));
@@ -184,11 +191,27 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
     panel.scrollIntoView({block: "start", behavior: "instant"});
   }
 
+  function applyFormation(formation?: Formation) {
+    // Fix the solo deck before checking feasibility so the first roll uses that same draw.
+    const roll = formation && mode === "solo" && lineup.draft && !lineup.draft.seed
+      ? {...lineup.draft, seed: newSoloSeed()} : lineup.draft;
+    const remaining = mode === "practice" ? undefined : rollDeck(mode, day, roll!.seed).slice(draft.draw);
+    if (formation && !canCompleteDraft(slots, remaining, formation)) {
+      return fieldMode ? "The remaining rolls can’t fill this formation. Try another mix or use a flexible XI."
+        : "This mix can’t fill the open batting slots with five bowling options. Adjust the counts or your picks.";
+    }
+    setPending(undefined);
+    setRole("all");
+    setBattingSlot(0);
+    updateLineup({...lineup, formation, draft: roll});
+    return undefined;
+  }
+
   function openDraw(reroll = false) {
     if (!fieldMode || locked || full || (reroll && !canReroll)) return;
     setPending(undefined);
     setRole("all");
-    const seed = lineup.draft?.seed || (mode === "daily" ? day : crypto.getRandomValues(new Uint32Array(3)).join("-"));
+    const seed = lineup.draft?.seed || (mode === "daily" ? day : newSoloSeed());
     const next = {...draft, draw: draft.draw + Number(reroll), revealed: true};
     save({...next, lineup: {...lineup, draft: {seed, picks: lineup.draft?.picks ?? []}}});
   }
@@ -249,10 +272,10 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
     if (!player) return;
     const mismatch = !playsAt(player, to + 1) ? {player, position: to + 1}
       : other && !playsAt(other, from + 1) ? {player: other, position: from + 1} : null;
-    if (mismatch) return `${mismatch.player.name} did not bat at No. ${mismatch.position} in ${mismatch.player.year}.`;
+    if (mismatch) return battingSlotIssue(mismatch.player, mismatch.position);
     const next = [...slots];
     [next[from], next[to]] = [next[to], next[from]];
-    if (!other && !canCompleteDraft(next, fieldMode ? deck.slice(draft.draw) : undefined)) {
+    if (!other && !canCompleteDraft(next, fieldMode ? deck.slice(draft.draw) : undefined, lineup.formation)) {
       return "That move would leave an open batting slot you can’t fill.";
     }
     updateLineup({...lineup, ids: next.map((player) => player?.id ?? "")});
@@ -265,7 +288,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
   }
 
   function quickFill() {
-    const players = completeDraft(slots, (player) => playerRatings.get(player.id)?.overall);
+    const players = completeDraft(slots, (player) => playerRatings.get(player.id)?.overall, lineup.formation);
     if (!players) {
       setMessage("Replace an earlier pick to leave room for every batting position, a keeper and five bowling options.");
       return;
@@ -279,7 +302,10 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
   function closeOffer(use?: Lineup) {
     setOffer(undefined);
     window.history.replaceState(null, "", "/free");
-    if (!use) return;
+    if (use) loadLineup(use);
+  }
+
+  function loadLineup(use: Lineup) {
     setPending(undefined);
     setRole("all");
     setEligibleOnly(false);
@@ -302,7 +328,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
     setMessage("");
     try {
       const submitted = await gameRequest<{result?: RunResult; error?: string; sessionRequired?: boolean}>(
-        controller.signal, "", {mode, day, lineup}).catch(async (error) => {
+        controller.signal, "", {mode, day, lineup, challenge}).catch(async (error) => {
         if (mode !== "daily" || controller.signal.aborted) throw error;
         setChecking(true);
         const result = await recoverDaily(controller.signal, day);
@@ -344,12 +370,18 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
   return <main className="shell draft-page">
     <div className="draft-masthead">
       <div>
-        <h1>{headings[mode]}</h1>
-        <p>{mode === "daily" ? "Same squads and rolls for everyone." : fieldMode ? "Roll a squad. Pick one player. Build your playing XI." : "Browse any squad and build your own all-era XI."}</p></div>
+        <h1>{rival ? "Head-to-head" : inviting ? "Challenge a friend" : headings[mode]}</h1>
+        <p>{rival ? "Build your XI to face the challenger in one match." : inviting ?
+          "Build your XI, appoint a captain and copy the challenge link. Your friend can play whenever they like." : mode === "daily" ? "Same squads and rolls for everyone." : fieldMode ? "Roll a squad. Pick one player. Build your playing XI." : "Browse any squad and build your own all-era XI."}</p></div>
       {mode === "daily" ? <div className="deadline"><Clock3 size={17} /> Resets in <Countdown until={deadline} /></div>
         : <Link className="outline" href={fieldMode ? "/free" : "/play"}>{fieldMode ? "Free draft" : "Solo draft"}</Link>}
     </div>
 
+    {rival && <RivalPreview rival={rival} leave={() => router.replace("/free")} />}
+    {rival === null && <section className="panel shared-xi">
+      <p role="alert">This challenge link is invalid. Ask for a fresh link or play a Free Draft.</p>
+      <Link className="outline" href="/free" replace>Free Draft</Link>
+    </section>}
     {mode === "practice" && offer !== undefined && <section className="panel shared-xi">
       {offer ? <>
         <div><h2>Shared playing XI</h2>
@@ -373,6 +405,11 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
       }}>Retry connection</button>
     </section>}
 
+    {playing && <div className="submission-status" role="status">
+      <Clock3 size={17} />
+      {checking ? "Checking for your saved result. Your XI won’t be submitted again." :
+        rival ? "Playing your head-to-head match…" : "Simulating your tournament. Keep this page open."}
+    </div>}
     {locked && dailyResult ? <section className="panel completed">
       <Trophy size={35} /><h2>Today’s XI is locked</h2>
       <MyRanks day={day} />
@@ -387,6 +424,8 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
           {fieldMode && !full && <span className="reroll-count">{rerolls} re-roll{rerolls === 1 ? "" : "s"} left</span>}
           {!fieldMode && !full && <button className="outline" onClick={quickFill}><ListOrdered size={15} /> Quick fill</button>}
         </div>
+        {!full && <FormationPicker key={day} players={picked} formation={lineup.formation} onApply={applyFormation} />}
+        {rival && <SeasonPicker formation={lineup.formation} replace={Boolean(picked.length)} onPick={loadLineup} />}
         {mode === "solo" && !draft.revealed && !picked.length && <div className="difficulty-pick">
           <div className="segments" role="group" aria-label="Draft difficulty">
             <button aria-pressed={!blind} onClick={() => save({...draft, blind: false})}>Classic</button>
@@ -395,16 +434,16 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
           <p>{blind ? "Draft from memory. Season stats and ratings unlock after you play." :
             "Compare ratings and season stats as you draft."}</p>
         </div>}
-        {!fieldMode && !full && <PlayerSearch slots={slots} onChoose={(player) => {
+        {!fieldMode && !full && <PlayerSearch slots={slots} formation={lineup.formation} position={battingSlot} onChoose={(player) => {
           save({...draft, squadId: player.squad});
-          setBattingSlot(0);
           setRole("all");
           setOrderTab("batting");
           setPending(player.id);
         }} />}
         {full ? <div className="complete-draft">
           <DraftSummary players={picked} lineup={lineup} blind={blind} />
-          <p>Win {qualifyingWins} of {leagueMatches} league matches to reach the semifinal.</p>
+          <p>{rival ? "One T20. A tie goes to a Super Over." : inviting ? "Copy the link below your XI once you’ve named a captain." :
+            <>Win {qualifyingWins} of {leagueMatches} league matches to reach the semifinal.</>}</p>
           <button className="primary" onClick={reviewLineup}><ListOrdered size={17} /> Review playing XI</button>
         </div> : !squad ? <div className="roll-stage">
           <div className="brand-ball roll-ball" aria-hidden />
@@ -464,6 +503,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
               <button className="icon-action" aria-label="Cancel player selection" onClick={() => setPending(undefined)}><X size={17} /></button>
             </div>}
           </div>
+          {battingSlot >= lowerOrderStart && <p className="lineup-hint">Nos. 8–11 accept any bowler or all-rounder who played that season.</p>}
           {picked.length === 10 && <p className="lineup-hint">Pick {finalRole} who can bat at No. {slots.findIndex((player) => !player) + 1}.</p>}
           {!full && !canPick && <p className="lineup-hint">
             {fieldMode ? canReroll ? "Re-roll for a squad that can complete your XI." : "Undo your last pick to leave room for a valid XI."
@@ -525,7 +565,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
             <button type="button" aria-pressed={orderTab === "bowling"} onClick={() => setOrderTab("bowling")}>Bowling order</button>
           </div>
           {orderTab === "batting" ? <PlayerOrder key="batting" label="Batting order" players={slots} bands={battingBands}
-            details={(player) => `${player.club} ${player.year} · Batted at ${player.battingPositions.join(", ")}`}
+            details={(player) => `${player.club} ${player.year} · ${slotLabel(player)}`}
             canMove={canMoveBatter} onSwap={moveBatter}
             placement={selected ? {positions: placements, onPlace: (position) => choose(selected, position)} : undefined}
             actions={(player) => <>
@@ -536,11 +576,15 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
                 onClick={() => updateLineup({...lineup, keeper: player.id})}>WK</button>}
               {!fieldMode && <button className="icon-action remove" aria-label={`Remove ${player.name}`} onClick={() => removePlayer(player.id)}><X size={15} /></button>}
             </>} /> : <>
-            <p className="order-hint">{bowlers.length
-              ? "The first five bowl. The first two open and return late."
-              : "Draft a bowling option to start setting your rotation."}</p>
+            <div className="segments bowling-plans" role="group" aria-label="Bowling plan">
+              {(Object.keys(bowlingPlans) as BowlingPlan[]).map((key) =>
+                <button key={key} type="button" aria-pressed={plan === key} onClick={() => updateLineup({...lineup, bowlingPlan: key})}>
+                  {bowlingPlans[key].label}
+                </button>)}
+            </div>
+            <p className="order-hint" aria-live="polite">{bowlingPlans[plan].detail}</p>
             {bowlers.length > 0 && <PlayerOrder key="bowling" label="Bowling order" players={bowlers}
-              details={(_, index) => index < 2 ? "New ball and late overs" : index < minimumBowlingOptions ? "Middle overs" : "Reserve"}
+              details={(_, index) => index < minimumBowlingOptions ? "Overs " + scheduledOvers(plan, index).join(", ") : "Reserve"}
               onSwap={swapBowlers} />}
           </>}
         </>
@@ -556,8 +600,11 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
           </label>}
           {message && <p className="error" role="alert">{message}</p>}
           {full && issue && <p className="lineup-hint">{issue}</p>}
+          {mode === "practice" && !rival && !issue && <div className="draft-invite">
+            <ChallengeButton key={lineupCode(lineup)} lineup={lineup} />
+          </div>}
           <button className="primary simulate" onClick={() => mode === "daily" ? confirmation.current?.showModal() : void simulate()}
-            disabled={Boolean(issue) || playing || !ready}><Trophy size={17} /> {checking ? "Checking result…" : playing ? "Simulating…" : "Play tournament"}</button>
+            disabled={Boolean(issue) || playing || !ready}><Trophy size={17} /> {checking ? "Checking result…" : playing ? "Simulating…" : rival ? "Play head-to-head" : "Play tournament"}</button>
         </div>
         <div className="lineup-actions">
           {lastPick && <button className="quiet" onClick={() => removePlayer(lastPick.id, lastPick.draw)}><Undo2 size={15} /> Undo last pick</button>}
@@ -580,6 +627,13 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI}: {
   </main>;
 }
 
+function slotLabel(player: Player) {
+  if (!player.matches) return "No recorded appearance";
+  const slots = player.battingPositions.filter(position => position < lowerOrderStart).map(String);
+  if (playsAt(player, lowerOrderStart)) slots.push("8–11");
+  return slots.length ? "Eligible at " + slots.join(", ") : "No eligible batting slot";
+}
+
 function PlayerRow({player, added, removable, selected, unavailable, onSelect, blind}: {
   blind: boolean;
   player: Player; added: boolean; removable: boolean; selected: boolean; unavailable: string | null; onSelect: () => void;
@@ -590,11 +644,11 @@ function PlayerRow({player, added, removable, selected, unavailable, onSelect, b
   const action = removable ? `Remove ${player.name}` : added ? `${player.name} already drafted` : `Select ${player.name}`;
   return <tr className={selected || added ? "picked" : undefined}>
     <th scope="row" className="player-identity"><strong>{player.name}</strong>
-      <span>{roleNames[player.role]}{player.role !== "BOWL" && canBowl(player) && " · Can bowl"}
+      <span>{roleNames[player.role]}{canBowl(player) && " · Can bowl"}
         {player.overseas && <Globe2 size={12} aria-label="Overseas player" />}</span>
-      <span className="season-slots">{!player.matches ? "No recorded appearance" :
-        player.battingPositions.length ? `Batted at ${player.battingPositions.join(", ")}` : "Did not bat"}</span>
-      {blocked && !added && player.battingPositions.length > 0 && <span className="pick-blocked">{blocked}</span>}
+      <span className="season-slots" title={player.battingPositions.length ? "Batted at " + player.battingPositions.join(", ") : "Did not bat"}>
+        {slotLabel(player)}</span>
+      {blocked && !added && player.matches > 0 && <span className="pick-blocked">{blocked}</span>}
     </th>
     {!blind && <><td className="draft-matches">{player.matches}</td>
     <td>{player.runs}</td>
