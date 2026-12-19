@@ -1,0 +1,64 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {matchPlayback, overScores, runRate} from "../../lib/match-playback";
+import {matchReport} from "../../lib/match-report";
+import {simulateTournament} from "../../lib/simulation";
+import {tournamentFigures} from "../../lib/tournament-stats";
+import {practiceLineup} from "../lineups";
+
+test("download covers the current XIs and both tie-break rounds, with old saves labelled", () => {
+  const result = simulateTournament(practiceLineup(), "tie-check-99");
+  const match = result.matches.find((m) => m.superOvers?.length === 2)!;
+  const text = matchReport(result, match);
+  for (const p of [...match.stats, ...match.opponentStats!]) {
+    assert.ok(text.includes(p.name));
+    assert.ok(!text.includes(p.id));
+  }
+  assert.ok(text.includes("Super Over 2"));
+  assert.equal(text.match(/· Bowling/g)?.length, 6);
+  assert.ok(text.split("Super Over 2")[1].trimStart().startsWith(match.opponent));
+  const old = {...match, opponentStats: undefined, superOvers: undefined};
+  const legacy = matchReport({...result, matches: [old]}, old);
+  assert.match(legacy, /Batting figures unavailable/);
+  assert.match(legacy, /Bowling figures unavailable/);
+});
+
+test("over comparison counts wides and partial overs without leaking the next ball", () => {
+  const run = simulateTournament(practiceLineup(), "tie-check-19");
+  const match = run.matches[4];
+  const frames = matchPlayback(match);
+  for (const side of ["ours", "theirs"] as const) {
+    const score = match[side];
+    const events = frames.filter((f) => f.batting === side && !f.phase.startsWith("Super"));
+    assert.equal(events[0].recent, undefined);
+    events.slice(1).forEach((event, index) => {
+      assert.deepEqual(event.recent, score.deliveries!.slice(Math.max(0, index - 5), index + 1));
+    });
+    assert.deepEqual(overScores(score).at(-1), events.at(-1)?.score);
+    assert.equal(overScores({...score, deliveries: undefined})[0].wickets, null);
+  }
+  assert.deepEqual(overScores({runs: 8, balls: 7, wickets: 1, overs: [6, 2],
+    deliveries: [0, "wide", 1, 4, 0, 0, "wicket", "wide", 1]}), [
+    {runs: 6, balls: 6, wickets: 1}, {runs: 8, balls: 7, wickets: 1},
+  ]);
+  assert.equal(runRate(20, 0), "—");
+  assert.equal(runRate(20, 15), "8.00");
+});
+
+test("tournament totals reconcile with both innings, excluding Super Overs and run outs from bowling wickets", () => {
+  const {matches} = simulateTournament(practiceLineup(), "tie-check-99");
+  const {batting, bowling, fielding} = tournamentFigures(matches);
+  assert.equal(batting.length, 11);
+  assert.ok(matches.some((m) => m.superOvers?.length));
+  assert.equal(batting.reduce((n, p) => n + p.runs, 0),
+    matches.reduce((n, m) => n + m.ours.runs - m.ours.deliveries!.filter((d) => d === "wide").length, 0));
+  assert.equal(batting.reduce((n, p) => n + p.outs, 0), matches.reduce((n, m) => n + m.ours.wickets, 0));
+  assert.equal(bowling.reduce((n, p) => n + p.balls, 0), matches.reduce((n, m) => n + m.theirs.balls, 0));
+  assert.equal(bowling.reduce((n, p) => n + p.wickets, 0) + fielding.reduce((n, p) => n + p.runOuts, 0),
+    matches.reduce((n, m) => n + m.theirs.wickets, 0));
+  for (const player of bowling) {
+    const figures = matches.flatMap((m) => m.stats.filter((p) => p.id === player.id && (p.balls || p.conceded)));
+    const best = figures.sort((a, b) => b.wickets - a.wickets || a.conceded - b.conceded)[0];
+    assert.deepEqual(player.best, {wickets: best.wickets, conceded: best.conceded});
+  }
+});
