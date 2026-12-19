@@ -6,7 +6,11 @@ import {useCallback, useEffect, useMemo, useState} from "react";
 import {BarChart3, ChevronDown, Copy, Download, Flag, Link2, Play, RotateCcw, Trophy} from "lucide-react";
 import {playersById, preferredRatedPlayer, roleNames, roles, type Mode} from "../../lib/draft";
 import {seasonRatingDetails} from "../../lib/ratings";
-import {freeDraftLink} from "../../lib/lineup-link";
+import {bowlingPlans, scheduledOvers} from "../../lib/bowling-plan";
+import {matchMargin} from "../../lib/match-report";
+import {ChallengeButton} from "../challenge";
+import {useShareLink} from "../share";
+import {challengeLink, freeDraftLink} from "../../lib/lineup-link";
 import {eliteOpponentStrength, leagueMatches, minimumBowlingOptions, qualifyingWins, teamScale} from "../../lib/rules";
 import type {Match, RunResult} from "../../lib/simulation";
 import {clearDraft} from "../draft-session";
@@ -15,6 +19,7 @@ import {Pitch} from "../pitch";
 import {LiveMatch} from "./live-match";
 import {readRun} from "./run-storage";
 import {Scorecard} from "./scorecard";
+import {TournamentStats} from "./tournament-stats";
 
 const draftRoute: Record<Mode, string> = {solo: "/play", daily: "/daily", practice: "/free"};
 const playbackTempo = {Slow: 220, Normal: 110, Fast: 35, "Ultra fast": 17};
@@ -51,9 +56,13 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
   const [automatic, setAutomatic] = useState(false);
   const [playing, setPlaying] = useState(!summary && result.matches.length > 0);
   const [speed, setSpeed] = useState<PlaybackSpeed>("Normal");
-  const [copyState, setCopyState] = useState("");
+  const shareLink = useShareLink();
+  const [copyState, setCopyState] = useState<{message: string; link?: string; text?: string}>();
   const [downloadState, setDownloadState] = useState("");
   const [showLineup, setShowLineup] = useState(false);
+  const rival = result.rival;
+  const draftHref = rival ? challengeLink(rival) : draftRoute[mode];
+  const bowlingPlan = result.lineup.bowlingPlan ?? "balanced";
   const finished = revealed === result.matches.length;
   const ultraFast = speed === "Ultra fast";
   const live = playing && !finished ? result.matches[revealed] : undefined;
@@ -107,7 +116,7 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
     setAutomatic(false);
     setPlaying(result.matches.length > 0);
     setShowLineup(false);
-    setCopyState("");
+    setCopyState(undefined);
     setDownloadState("");
     window.scrollTo({top: 0, behavior: "instant"});
   }
@@ -129,9 +138,7 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
   }
 
   async function copyResult(linkOnly = false) {
-    try {
-      const url = new URL(freeDraftLink(result.lineup), window.location.origin);
-      await navigator.clipboard.writeText(linkOnly ? url.href : [
+    const text = linkOnly ? shareLink(freeDraftLink(result.lineup)) : [
         `100xCricket · ${result.name}`, `${result.stage} · ${result.wins}/${result.matches.length} wins`,
         result.teamRating === undefined ? `${result.averagePoints?.toFixed(1) ?? "–"} avg pts` : `Team rating ${result.teamRating.toFixed(1)}/${teamScale}`,
         ...result.matches.flatMap((match) => [
@@ -142,25 +149,28 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
           const score = result.playerRatings?.find((entry) => entry.id === p.id)?.rating;
           return `${i + 1}. ${p.name} · ${p.club} ${p.year} · ${roleNames[p.role]}${p.id === result.lineup.captain ? " (C)" : ""}${score ? ` · ${score.overall}` : ""}`;
         }),
-        ...(bowlingRotation.length ? ["Bowling rotation", ...bowlingRotation.map((player, index) => `${index + 1}. ${player.name}`)] : []),
-      ].join("\n"));
-      setCopyState(linkOnly ? "XI link copied. It opens an unranked Free Draft." : "Result copied");
+        ...(bowlingRotation.length ? ["Bowling rotation · " + bowlingPlans[bowlingPlan].label, ...bowlingRotation.map((player, index) => `${index + 1}. ${player.name}`)] : []),
+      ].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyState({message: linkOnly ? "XI link copied. It opens an unranked Free Draft." : "Result copied"});
     } catch {
-      setCopyState("Clipboard unavailable");
+      setCopyState(linkOnly ? {message: "Select and copy the XI link.", link: text}
+        : {message: "Select and copy the result.", text});
     }
   }
 
   return <div className="tournament">
     <div className="draft-masthead">
-      <div><h1>Tournament scorecard</h1>
+      <div><h1>{rival ? "Head-to-head scorecard" : "Tournament scorecard"}</h1>
         <p>{result.name} · {captain}, captain</p></div>
-      <Link className="outline" href={draftRoute[mode]}>Draft room</Link>
+      <Link className="outline" href={draftHref}>Draft room</Link>
     </div>
     {!finished && <div className="tournament-controls">
-      <div className="segments" aria-label="Playback mode">
+      {!rival && <div className="segments" aria-label="Playback mode">
         <button aria-pressed={!automatic} onClick={() => setAutomatic(false)}>Match by match</button>
         <button aria-pressed={automatic} onClick={() => setAutomatic(true)}>Automatic</button>
-      </div>
+      </div>}
       <div className="playback-speed">
         <span id="playback-speed-label">Speed</span>
         <div className="segments" role="group" aria-labelledby="playback-speed-label">
@@ -168,14 +178,14 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
             onClick={() => setSpeed(option)}>{option}</button>)}
         </div>
       </div>
-      <span className="reveal-count" role="status">{revealed} {revealed === 1 ? "match" : "matches"} completed</span>
+      {!rival && <><span className="reveal-count" role="status">{revealed} {revealed === 1 ? "match" : "matches"} completed</span>
       <button className="outline" onClick={() => {
         setPlaying(false);
         setAutomatic(false);
         setRevealed(result.matches.length);
-      }}>Show all results</button>
+      }}>Show all results</button></>}
     </div>}
-    {!finished && result.teamRating !== undefined && <div className="qualification-strip">
+    {!finished && !rival && result.teamRating !== undefined && <div className="qualification-strip">
       <Flag size={16} /><strong>{shownLeague.length}/{leagueLength} league matches</strong>
       <span>{shownLeagueWins} win{shownLeagueWins === 1 ? "" : "s"} · {shownLeagueWins >= qualifyingWins
         ? "Semifinal qualified" : shownLeague.length === leagueLength ? "League stage complete" : `${qualifyingWins} wins to qualify`}</span>
@@ -187,9 +197,12 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
       <button className="primary" onClick={() => setPlaying(true)} disabled={automatic}><Play size={17} /> Play match {revealed + 1}</button>
     </section>}
     {finished && <section className="result-hero finish-card">
-      <div><p className="hero-label"><Trophy size={17} /> FINAL RESULT · {revealed} matches completed</p><h2>{result.stage}</h2>
-        <p>{result.name}{result.leagueWins !== undefined && ` · ${result.leagueWins} league wins`}</p>
-        {roleLeaders.length > 0 && <ul className="result-role-leaders" aria-label={result.playerRatings ? "Top-rated players by role" : "Top performer"}>
+      <div><p className="hero-label"><Trophy size={17} /> {rival ? "T20 • UNRANKED" : `FINAL RESULT · ${revealed} matches completed`}</p>
+        <h2>{rival ? matchMargin(result.matches[0]) : result.stage}</h2>
+        {rival ? <p>{result.name} · {bowlingPlans[bowlingPlan].label} vs {rival.name} · {bowlingPlans[rival.bowlingPlan ?? "balanced"].label}</p>
+          : <p>{result.name}{result.leagueWins !== undefined && ` · ${result.leagueWins} league wins`}</p>}
+        {!rival && result.playerRatings && roleLeaders.length > 0 && <p className="rating-label">IPL season ratings</p>}
+        {!rival && roleLeaders.length > 0 && <ul className="result-role-leaders" aria-label={result.playerRatings ? "Top-rated players by role" : "Top performer"}>
           {roleLeaders.map(({label, name, value}) => <li key={label}><span>{label}</span><strong>{name}</strong><b>{value}</b></li>)}
         </ul>}
         {mode === "daily" && <MyRanks day={result.lineup.draft?.seed} />}
@@ -198,25 +211,35 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
           <button className="outline" onClick={downloadCard} disabled={downloadState === "Preparing card…"}>
             <Download size={16} /> Download team card</button>
           <button className="outline" onClick={replay}><RotateCcw size={16} /> Replay</button>
-          {mode !== "daily" && <button className="outline" onClick={playAgain}><Play size={16} /> Play again</button>}
+          {rival ? <Link className="outline" href={draftHref}><Play size={16} /> Set up rematch</Link> : mode !== "daily" && <button className="outline" onClick={playAgain}><Play size={16} /> Play again</button>}
           {mode === "daily" ? <Link className="outline" href="/rankings">Rankings</Link>
             : <Link className="outline" href="/daily">Play ranked</Link>}
+          {mode !== "daily" && <ChallengeButton lineup={result.lineup} />}
         </div>
         {downloadState && <p role="status">{downloadState}</p>}
       </div>
       <div className="result-metrics">
-        <div className="result-metric"><strong>{result.wins}/{result.matches.length}</strong><span>Matches won</span></div>
+        {rival ? (["ours", "theirs"] as const).map(side => {
+          const innings = result.matches[0][side];
+          return <div key={side} className="result-metric"><strong>{innings.runs}/{innings.wickets}</strong>
+            <span>{side === "ours" ? "Your XI" : rival.name}</span></div>;
+        }) : <div className="result-metric"><strong>{result.wins}/{result.matches.length}</strong><span>Matches won</span></div>}
         {nrr !== undefined && <div className="result-metric"><strong>{nrr.toFixed(3)}</strong><span>League NRR</span></div>}
         {result.teamRating === undefined
           ? <div className="result-metric"><strong>{result.averagePoints?.toFixed(1) ?? "–"}</strong><span>Avg. points per match</span></div>
           : <div className="result-metric"><strong>{result.teamRating.toFixed(1)}/{teamScale}</strong><span>Team rating</span></div>}
       </div>
     </section>}
+    {finished && !rival && <TournamentStats matches={result.matches} />}
     {showLineup && <section className="panel team-result-card">
       <div className="section-heading"><div><h2>{result.name}</h2><p>Final playing XI</p></div>
         <button className="outline" onClick={() => void copyResult(true)}><Link2 size={16} /> Copy XI link</button>
         <button className="outline" onClick={() => void copyResult()}><Copy size={16} /> Copy result</button></div>
-      {copyState && <p role="status">{copyState}</p>}
+      {copyState && <div className="challenge-share">
+        <p role="status">{copyState.message}</p>
+        {copyState.link && <input readOnly aria-label="Playing XI link" value={copyState.link} onFocus={e => e.currentTarget.select()} />}
+        {copyState.text && <textarea readOnly aria-label="Tournament result" value={copyState.text} rows={6} onFocus={e => e.currentTarget.select()} />}
+      </div>}
       <div className="team-card-body"><Pitch players={xi} captain={result.lineup.captain} />
         <ol>{xi.map((p) => {
           const entry = result.playerRatings?.find((player) => player.id === p.id);
@@ -228,7 +251,8 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
       </div>
       {bowlingRotation.length > 0 && <section className="result-bowling-order">
         <h3>Bowling rotation</h3>
-        <ol>{bowlingRotation.map((player) => <li key={player.id}>{player.name}</li>)}</ol>
+        <p>{bowlingPlans[bowlingPlan].label} · {bowlingPlans[bowlingPlan].detail}</p>
+        <ol>{bowlingRotation.map((player, i) => <li key={player.id}>{player.name} · Overs {scheduledOvers(bowlingPlan, i).join(", ")}</li>)}</ol>
       </section>}
     </section>}
     {current && <section key={revealed} className="panel current-match" aria-label="Current match scorecard">
@@ -239,7 +263,7 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
       </header>
       <Scorecard result={result} match={current} />
     </section>}
-    {revealed >= leagueLength && <details className="panel league-table">
+    {!rival && revealed >= leagueLength && <details className="panel league-table">
       <summary>League standings <ChevronDown size={17} /></summary>
       <div className="table-scroll"><table className="performance-table">
         <thead><tr><th>Team</th><th>Played</th><th>Wins</th><th>NRR</th></tr></thead>

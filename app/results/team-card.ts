@@ -1,3 +1,4 @@
+import {bowlingPlans} from "../../lib/bowling-plan";
 import {clubColors, playersById} from "../../lib/draft";
 import type {RunResult} from "../../lib/simulation";
 
@@ -44,7 +45,11 @@ export async function downloadTeamCard(run: RunResult) {
   text("IPL   /   PLAYING XI", 1020, 86, label, gold, 420, true);
   text(run.name, 56, 194, '800 82px "Barlow Condensed", sans-serif', white, 960);
   const nrr = run.standings.find((row) => row.yours)?.nrr;
-  const metrics = [
+  const {ours, theirs, result} = run.matches[0];
+  const metrics = run.rival ? [
+    ["T20 FRIENDLY", result], ["YOUR XI", ours.runs + "/" + ours.wickets],
+    ["RIVAL", theirs.runs + "/" + theirs.wickets], ["RATING", run.teamRating?.toFixed(1) ?? "—"],
+  ] : [
     ["FINISH", run.stage],
     ["WINS", run.wins + " / " + run.matches.length],
     ["RATING", run.teamRating?.toFixed(1) ?? "—"],
@@ -77,7 +82,7 @@ export async function downloadTeamCard(run: RunResult) {
     text(String(entry?.rating?.overall ?? "—"), 1018, y + 49, body, white, 80, true);
   });
   text("C   Captain      /      WK   Wicketkeeper", 60, 1320, label, muted, 660);
-  text("IPL    2008 – 2026", 1018, 1320, label, gold, 315, true);
+  text(bowlingPlans[run.lineup.bowlingPlan ?? "balanced"].label + "  /  IPL", 1018, 1320, label, gold, 315, true);
 
   const file = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!file) throw new Error("PNG unavailable");

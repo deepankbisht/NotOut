@@ -30,6 +30,24 @@ test("Ultra fast finishes a full tournament with the chosen rotation, then repla
   const previous = page.getByRole("region", {name: "Previous matches"});
   await expect(previous.getByRole("listitem")).toHaveCount(result.matches.length - 1);
   await expect(previous.getByRole("table")).toHaveCount(0);
+  await expect(previous.getByRole("button")).toHaveCount(0);
+  const [report] = await Promise.all([
+    page.waitForEvent("download"), current.getByRole("button", {name: "Download scorecard"}).click(),
+  ]);
+  expect(report.suggestedFilename()).toBe(`100xcricket-match-${result.matches.length}.txt`);
+  const text = await readFile(await report.path(), "utf8");
+  expect(text).toContain(`${last.opponent} · Bowling`);
+  for (const p of [...last.stats, ...last.opponentStats!]) expect(text).toContain(p.name);
+  await page.getByText("Tournament stats", {exact: true}).click();
+  const battingStats = page.getByRole("table", {name: "Tournament batting"});
+  await expect(battingStats.locator("tbody tr")).toHaveCount(11);
+  const topRuns = Math.max(...result.lineup.ids.map((id) =>
+    result.matches.reduce((sum, m) => sum + m.stats.find((p) => p.id === id)!.runs, 0)));
+  await expect(battingStats.locator("tbody tr").first().locator("td").nth(1)).toHaveText(String(topRuns));
+  await page.getByRole("button", {name: "Bowling", exact: true}).click();
+  await expect(page.getByRole("table", {name: "Tournament bowling"}).locator("tbody tr")).toHaveCount(5);
+  await page.getByRole("button", {name: "Fielding", exact: true}).click();
+  await expect(page.getByRole("table", {name: "Tournament fielding"}).locator("tbody tr")).toHaveCount(11);
   await page.getByText("League standings").click();
   await expect(page.getByRole("row", {name: /My IPL XI/})).toContainText("14");
   const [download] = await Promise.all([
@@ -46,6 +64,7 @@ test("Ultra fast finishes a full tournament with the chosen rotation, then repla
   await page.getByRole("button", {name: "Replay", exact: true}).click();
   await expect(live).toContainText("League match 1");
   await expect(previous).toHaveCount(0);
+  await expect(page.getByText("Tournament stats", {exact: true})).toHaveCount(0);
   await page.getByRole("button", {name: "Show all results"}).click();
   await page.getByRole("button", {name: "Play again"}).click();
   await expect(page.getByRole("button", {name: "Batting slot 1, empty"})).toBeVisible();
@@ -62,8 +81,14 @@ test("the live match transitions to both scorecards and older matches keep only 
   const previous = page.getByRole("region", {name: "Previous matches"});
   await expect(live).toContainText("League match 1");
   await expect(current).toHaveCount(0);
+  await expect(live.getByRole("list", {name: "Last six deliveries"}).getByRole("listitem")).toHaveCount(6);
+  await expect(live).toContainText("Run rate");
   await live.getByRole("button", {name: "Skip to score"}).click();
   await expect(current).toContainText("League match 1");
+  await current.getByText("Compare runs by over").click();
+  const slider = current.getByRole("slider", {name: "Compare at over"});
+  await slider.press("Home");
+  await expect(slider).toHaveAttribute("aria-valuetext", /Over 1\. My IPL XI/);
   const batting = current.getByRole("table", {name: / · Batting$/});
   const bowling = current.getByRole("table", {name: / · Bowling$/});
   await expect(batting).toHaveCount(2);
@@ -76,6 +101,7 @@ test("the live match transitions to both scorecards and older matches keep only 
   await page.getByRole("button", {name: "Play match 2", exact: true}).click();
   await expect(live).toContainText("League match 2");
   await expect(current).toHaveCount(0);
+  await expect(slider).toHaveCount(0);
   await expect(previous.getByRole("listitem")).toHaveCount(1);
   await expect(previous.getByRole("listitem")).toContainText(/Won|Lost|Tied/);
   await expect(previous.getByRole("table")).toHaveCount(0);
@@ -94,4 +120,24 @@ test("the IPL archive exposes both endpoint seasons and opens an archived squad 
   const selector = page.getByRole("combobox", {name: "Franchise and season"});
   await selector.selectOption("rr-2026");
   await expect(page.getByRole("table", {name: "Rajasthan Royals 2026 player roster"})).toBeVisible();
+});
+
+test("a 2008 Season XI can be challenged by 2026 without leaking a league result", async ({page}) => {
+  await page.goto("/seasons/2008");
+  await page.getByRole("link", {name: "Season XI", exact: true}).click();
+  const team = page.getByRole("region", {name: "2008 Season XI"});
+  await expect(team.getByRole("listitem")).toHaveCount(11);
+  await team.getByRole("link", {name: "Face the 2008 XI"}).click();
+  await expect(page.getByRole("heading", {name: "IPL 2008 XI"})).toBeVisible();
+  await page.getByLabel("Or play with a Season XI").selectOption("2026");
+  await page.getByRole("button", {name: "Use 2026 XI"}).click();
+  const pending = page.waitForResponse(resp => resp.url().endsWith("/api/game") && resp.request().method() === "POST");
+  await page.getByRole("button", {name: "Play head-to-head"}).click();
+  const {result}: {result: RatedRun} = await (await pending).json();
+  expect(result.matches).toHaveLength(1);
+  expect(result.rival?.ids.every(id => id.includes("-2008-"))).toBe(true);
+  expect(result.lineup.ids.every(id => id.includes("-2026-"))).toBe(true);
+  await page.getByRole("button", {name: "Skip to score"}).click();
+  await expect(page.getByRole("table", {name: "IPL 2008 XI · Batting"})).toBeVisible();
+  await expect(page.getByRole("table", {name: "IPL 2026 XI · Bowling"})).toBeVisible();
 });
