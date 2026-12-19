@@ -7,7 +7,9 @@ import "./styles.css";
 import "./arena.css";
 import "./competition.css";
 import "./devices.css";
+import "./results/scorebook.css";
 import {SiteFooter, SiteHeader} from "./chrome";
+import {WifiOrigin} from "./share";
 
 export const viewport: Viewport = {
   width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#142d24",
@@ -24,7 +26,9 @@ export default async function RootLayout({children}: Readonly<{children: React.R
   return <html lang="en" data-scroll-behavior="smooth"><body>
     <a className="skip-link" href="#content">Skip to content</a>
     <SiteHeader />
-    <div id="content" tabIndex={-1}>{children}</div>
+    <WifiOrigin value={process.env.CRICKET_WIFI_SHARE}>
+      <div id="content" tabIndex={-1}>{children}</div>
+    </WifiOrigin>
     <SiteFooter />
   </body></html>;
 }

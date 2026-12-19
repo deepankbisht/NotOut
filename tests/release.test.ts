@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
 import {cp, mkdtemp, readdir, rm} from "node:fs/promises";
+import {get} from "node:http";
 import {createServer} from "node:net";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -11,7 +12,8 @@ import {dailyLineup} from "./lineups";
 import type {RatedRun} from "../lib/simulation";
 import {archiveMatchHref, archiveSeasons} from "../lib/ipl-history";
 
-async function runServer(root: string, database: string, visit: (url: string) => Promise<void>, secure = false) {
+async function runServer(root: string, database: string, visit: (url: string) => Promise<void>,
+  mode: "local" | "wifi" | "secure" = "local") {
   const probe = createServer();
   probe.listen(0, "127.0.0.1");
   await once(probe, "listening");
@@ -23,7 +25,9 @@ async function runServer(root: string, database: string, visit: (url: string) =>
   const server = spawn(process.execPath, ["server.js"], {
     cwd: root,
     env: {HOSTNAME: "127.0.0.1", PORT: String(address.port), CRICKET_DB_PATH: database,
-      ...(secure && {CRICKET_ORIGIN: url.replace("http:", "https:")}),
+      ...(mode === "secure" && {CRICKET_ORIGIN: url.replace("http:", "https:")}),
+      ...(mode === "wifi" && {CRICKET_WIFI_ORIGIN: "http://cricket-laptop.local:3000",
+        CRICKET_WIFI_SHARE: "http://192.168.1.42:3000"}),
       NEXT_TELEMETRY_DISABLED: "1", NODE_ENV: "production"},
     stdio: ["ignore", "ignore", "inherit"],
   });
@@ -49,6 +53,16 @@ async function runServer(root: string, database: string, visit: (url: string) =>
   }
 }
 
+// Connect over loopback so this check works on CI without a local DNS responder.
+function gameStatus(url: string, host: string, origin = "http://" + host) {
+  return new Promise<number | undefined>((resolve, reject) => {
+    get(url + "/api/game", {headers: {host, origin}, signal: AbortSignal.timeout(5000)}, response => {
+      response.resume();
+      resolve(response.statusCode);
+    }).on("error", reject);
+  });
+}
+
 test("a detached release serves its own assets and restores a ranked run after restart", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "100xcricket-release-"));
   t.after(() => rm(directory, {force: true, recursive: true}));
@@ -62,7 +76,9 @@ test("a detached release serves its own assets and restores a ranked run after r
   let saved: RatedRun;
   let day = "";
   await runServer(root, database, async (url) => {
+    assert.equal(await gameStatus(url, "cricket-laptop.local:3000"), 403);
     const html = await (await fetch(url + "/")).text();
+    assert.doesNotMatch(html, /Share Wi-Fi link/);
     const asset = html.match(/src="(\/_next\/static\/[^"]+\.js)"/)?.[1];
     assert.ok(asset);
     assert.equal((await fetch(url + asset)).status, 200);
@@ -85,6 +101,13 @@ test("a detached release serves its own assets and restores a ranked run after r
   });
 
   await runServer(root, database, async (url) => {
+    const host = "cricket-laptop.local:3000";
+    const home = await (await fetch(url + "/")).text();
+    assert.match(home, /Share Wi-Fi link/);
+    assert.ok(home.includes("http://192.168.1.42:3000"));
+    assert.equal(await gameStatus(url, host), 200);
+    assert.equal(await gameStatus(url, "other.local:3000"), 403);
+    assert.equal(await gameStatus(url, host, "http://other.local:3000"), 403);
     const board = await (await fetch(url + "/api/game?rankings=all", {headers: {cookie}})).json();
     assert.equal(board.total, 1);
     assert.equal(board.rankings[0].name, "Release XI");
@@ -92,7 +115,7 @@ test("a detached release serves its own assets and restores a ranked run after r
     const restored = await (await fetch(url + "/api/game", {headers: {cookie}})).json();
     if (restored.challenge.day === day) assert.deepEqual(restored.result, saved);
     else assert.equal(restored.result, null);
-  });
+  }, "wifi");
 
   // Model TLS termination at a reverse proxy while the app receives HTTP over loopback.
   await runServer(root, database, async (url) => {
@@ -114,5 +137,5 @@ test("a detached release serves its own assets and restores a ranked run after r
     const wrongOrigin = await fetch(path, {headers: {origin: url, cookie: secure}});
     assert.equal(wrongOrigin.status, 403);
     assert.equal(wrongOrigin.headers.has("set-cookie"), false);
-  }, true);
+  }, "secure");
 });
