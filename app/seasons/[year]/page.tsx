@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {notFound} from "next/navigation";
 import {ArrowLeft, ChevronRight, Trophy} from "lucide-react";
+import {SeasonTeam} from "../../season-team";
 import {ArchiveMatches} from "../../archive-matches";
 import {archiveByYear, archiveMatchHref, archiveResult, archiveTeams} from "../../../lib/ipl-history";
 
@@ -31,7 +32,7 @@ export default async function SeasonPage({params}: {params: Promise<{year: strin
       <Link className="outline" href={archiveMatchHref(season.year, final)}>Final scorecard <ChevronRight size={15} /></Link>
     </div>
     <nav className="archive-jumps segments" aria-label="Season sections">
-      <a href="#teams">Teams</a><a href="#leaders">Leaders</a><a href="#matches">Matches</a>
+      <a href="#season-xi">Season XI</a><a href="#teams">Teams</a><a href="#leaders">Leaders</a><a href="#matches">Matches</a>
     </nav>
 
     <section id="teams" className="archive-section">
@@ -62,6 +63,8 @@ export default async function SeasonPage({params}: {params: Promise<{year: strin
           </section>)}
       </div>
     </section>
+
+    <SeasonTeam year={season.year} />
 
     <section id="matches" className="archive-section">
       <div className="section-heading"><div><h2>Matches</h2><p>{archiveResult(final)} in the final.</p></div></div>
