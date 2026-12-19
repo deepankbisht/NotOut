@@ -1,5 +1,7 @@
 import {expect, test} from "@playwright/test";
 import type {RunResult} from "../lib/simulation";
+import {playersById, roleCounts} from "../lib/draft";
+import {lineupCode} from "../lib/lineup-link";
 import {dailyLineup, practiceLineup} from "./lineups";
 
 const game = "/api/game";
@@ -162,4 +164,58 @@ test("overlapping daily submits produce one saved run and keep session results s
   } finally {
     await other.dispose();
   }
+});
+
+test("friendlies can only run with two legal XIs and never consume a Daily entry", async ({request}) => {
+  const {challenge: {day}} = await (await request.get(game)).json();
+  const lineup = practiceLineup();
+  const challenge = lineupCode({...lineup, bowlingPlan: "death"});
+  const data = {mode: "practice", lineup, challenge};
+  for (const invalid of [{...data, challenge: "broken"}, {...data, challenge: null}, {...data, challenge: [challenge]},
+    {...data, challenge: challenge.replace(lineup.ids[0], lineup.ids[1])},
+    {...data, mode: "daily", day, lineup: dailyLineup(day, "Invalid")},
+    {...data, lineup: {...lineup, bowlingPlan: "constructor"}}]) {
+    expect((await request.post(game, {data: invalid})).status()).toBe(400);
+  }
+  const response = await request.post(game, {data});
+  expect(response.ok()).toBe(true);
+  const {result} = await response.json();
+  expect(result.matches).toHaveLength(1);
+  expect(result.rival.bowlingPlan).toBe("death");
+  expect((await (await request.get(game)).json()).result).toBeNull();
+});
+
+test("the game validates exact formation counts and keeps legacy free selection", async ({request}) => {
+  const lineup = practiceLineup();
+  const target = roleCounts(lineup.ids.map(id => playersById.get(id)!));
+  for (const formation of [null, {...target, WK: 0}, {...target, AR: target.AR + 1, BOWL: target.BOWL - 1}]) {
+    const response = await request.post(game, {data: {mode: "practice", lineup: {...lineup, formation}}});
+    expect(response.status()).toBe(400);
+  }
+  const valid = await request.post(game, {data: {mode: "practice", lineup: {...lineup, formation: target}}});
+  expect(valid.ok()).toBe(true);
+  expect((await valid.json()).result.lineup.formation).toEqual(target);
+});
+
+test("the server accepts a flexible lower order and rejects a missing fifth bowling option", async ({request}) => {
+  const lineup = practiceLineup();
+  delete lineup.bowlingOrder;
+  lineup.ids[7] = "mi-2020-81049310"; // Jayant Yadav played without batting.
+  lineup.ids[8] = "mi-2020-dbe50b21"; // Hardik Pandya did not bowl in 2020.
+  const post = () => request.post(game, {data: {mode: "practice", lineup}});
+  const response = await post();
+  expect(response.ok()).toBe(true);
+  const {result} = await response.json();
+  expect(result.lineup.bowlingOrder).toHaveLength(5);
+  expect(result.lineup.bowlingOrder).not.toContain(lineup.ids[8]);
+  expect(result.matches[0].stats[7].id).toEqual(lineup.ids[7]);
+  lineup.ids[7] = "dc-2026-84d9c311"; // A specialist batter who actually played at No. 8.
+  const batter = await post();
+  expect(batter.status()).toBe(400);
+  expect((await batter.json()).error).toContain("bowler or all-rounder");
+  lineup.ids[7] = "mi-2020-81049310";
+  lineup.ids[10] = "rcb-2016-c3a96caf";
+  const four = await post();
+  expect(four.status()).toBe(400);
+  expect((await four.json()).error).toContain("five bowling options");
 });

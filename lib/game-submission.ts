@@ -1,11 +1,12 @@
-import {battingPositions, rerollLimit, type Lineup, type Mode, type RollDraft} from "./draft";
+import {isBowlingPlan} from "./bowling-plan";
+import {battingPositions, isFormation, readChallengeXI, rerollLimit, type Lineup, type Mode, type RollDraft} from "./draft";
 
 const maxBodyBytes = 8 * 1024;
 const bodyDeadlineMs = 10_000;
 const invalidSubmission = {status: 400, error: "Send a complete draft and select a game mode."} as const;
 const oversizedSubmission = {status: 413, error: "The draft request is too large."} as const;
 
-type GameSubmission = {mode: Mode; day?: string; lineup: Lineup};
+type GameSubmission = {mode: Mode; day?: string; lineup: Lineup; rival?: Lineup};
 type SubmissionError = {status: 400 | 408 | 413 | 415; error: string};
 
 export async function readGameSubmission(request: Request): Promise<GameSubmission | SubmissionError> {
@@ -36,10 +37,17 @@ export async function readGameSubmission(request: Request): Promise<GameSubmissi
     }
     const value: unknown = JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(buffer.subarray(0, length)));
     if (!value || typeof value !== "object") return invalidSubmission;
-    const {day, mode, lineup: draft} = value as Partial<GameSubmission>;
+    const {day, mode, lineup: draft, challenge} = value as Partial<GameSubmission> & {challenge?: unknown};
     if (mode !== "practice" && mode !== "solo" && mode !== "daily") return invalidSubmission;
     const lineup = parseLineup(draft);
-    return lineup ? {mode, day: typeof day === "string" ? day : undefined, lineup} : invalidSubmission;
+    if (!lineup) return invalidSubmission;
+    if (challenge !== undefined) {
+      if (mode !== "practice" || lineup.draft) return invalidSubmission;
+      const rival = readChallengeXI(challenge);
+      if (!rival) return {status: 400, error: "This challenge XI is invalid. Ask for a new link."};
+      return {mode, lineup, rival};
+    }
+    return {mode, day: typeof day === "string" ? day : undefined, lineup};
   } catch {
     return invalidSubmission;
   } finally {
@@ -54,9 +62,11 @@ function isPlayerId(value: unknown): value is string {
 
 function parseLineup(value: unknown): Lineup | undefined {
   if (!value || typeof value !== "object") return;
-  const {ids, bowlingOrder, captain, keeper, name, draft} = value as Partial<Lineup>;
+  const {ids, bowlingOrder, bowlingPlan, formation, captain, keeper, name, draft} = value as Partial<Lineup>;
   if (!Array.isArray(ids) || ids.length !== battingPositions.length || !ids.every(isPlayerId)
     || !isPlayerId(captain) || !isPlayerId(keeper) || typeof name !== "string" || name.length > 32) return;
+  if (formation !== undefined && !isFormation(formation)) return;
+  if (bowlingPlan !== undefined && !isBowlingPlan(bowlingPlan)) return;
   if (bowlingOrder !== undefined && (!Array.isArray(bowlingOrder)
     || bowlingOrder.length > battingPositions.length || !bowlingOrder.every(isPlayerId))) return;
 
@@ -68,5 +78,5 @@ function parseLineup(value: unknown): Lineup | undefined {
         && pick.draw < battingPositions.length + rerollLimit && isPlayerId(pick.id))) return;
     roll = {seed: draft.seed, picks: draft.picks.map(({draw, id}) => ({draw, id}))};
   }
-  return {ids, bowlingOrder, name: name.trim(), captain, keeper, draft: roll};
+  return {ids, bowlingOrder, ...(formation && {formation}), ...(bowlingPlan && {bowlingPlan}), name: name.trim(), captain, keeper, draft: roll};
 }

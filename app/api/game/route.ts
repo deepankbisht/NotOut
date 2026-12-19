@@ -5,14 +5,15 @@ import {getChallenge, validateLineup} from "../../../lib/draft";
 import {gameOrigin, publicOrigin} from "../../../lib/game-origin";
 import {readGameSubmission} from "../../../lib/game-submission";
 import {store, reserve} from "../../../lib/game-store";
-import {QueueFull, runTournament, withCapacity} from "../../../lib/workers";
+import {dailySubmission, QueueFull, runTournament, withCapacity} from "../../../lib/workers";
 
 export const runtime = "nodejs";
 const localCookie = "cricket_browser";
 const secureCookie = "__Host-cricket_browser";
 
 function requestOrigin(request: NextRequest) {
-  return gameOrigin(request.headers, request.nextUrl.protocol, publicOrigin(process.env.CRICKET_ORIGIN));
+  return gameOrigin(request.headers, request.nextUrl.protocol, publicOrigin(process.env.CRICKET_ORIGIN),
+    process.env.CRICKET_WIFI_ORIGIN);
 }
 
 async function browserFor(request: NextRequest, origin: URL) {
@@ -78,7 +79,7 @@ export async function POST(request: NextRequest) {
     if (!origin) return respond({error: "Open the game on this site."}, 403);
     const submission = await readGameSubmission(request);
     if ("status" in submission) return respond({error: submission.error}, submission.status);
-    const {mode, day, lineup} = submission;
+    const {mode, day, lineup, rival} = submission;
     const challenge = getChallenge();
     if (mode === "daily" && day !== challenge.day) {
       return respond({error: "A new daily draft is open.", challenge}, 409);
@@ -90,19 +91,25 @@ export async function POST(request: NextRequest) {
       return respond({error: "Enable cookies and reopen Daily Draft before locking your XI.", sessionRequired: true},
         409, browser);
     }
-    return await withCapacity(async () => {
+    const simulate = async () => {
       const existing = mode === "daily" && await store.findRun(challenge.day, browser.id);
-      if (existing) return respond({}, 200, browser, existing);
+      if (existing) return {json: existing};
       const wait = await reserve(browser.id);
-      if (wait) {
-        const limited = respond({error: `Please wait ${wait}s before starting another tournament.`}, 429, browser);
-        limited.headers.set("Retry-After", String(wait));
-        return limited;
-      }
-      const result = await runTournament({lineup, seed: mode === "daily" ? challenge.day : randomUUID()});
+      if (wait) return {wait};
+      const result = await runTournament({lineup, rival, seed: mode === "daily" ? challenge.day : randomUUID(),
+        compact: mode === "daily" && Boolean(process.env.CRICKET_DATABASE_URL) && process.env.CRICKET_COMPACT_RUNS === "1"});
       const json = mode === "daily" ? await store.saveRun(challenge.day, browser.id, result) : result.json;
-      return respond({}, 200, browser, json);
-    });
+      return {json};
+    };
+    const outcome = mode === "daily" ? await dailySubmission(challenge.day, browser.id, simulate)
+      : await withCapacity(simulate);
+    if (outcome.wait !== undefined) {
+      const limited = respond({error: `Please wait ${outcome.wait}s before starting another tournament.`}, 429, browser);
+      limited.headers.set("Retry-After", String(outcome.wait));
+      return limited;
+    }
+    // Each HTTP caller needs its own response stream and cookie headers.
+    return respond({}, 200, browser, outcome.json);
   } catch (error) {
     if (error instanceof QueueFull) {
       const busy = respond({error: "All simulators are busy. Try again shortly."}, 503);
