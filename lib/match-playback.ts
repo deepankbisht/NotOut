@@ -1,10 +1,11 @@
-import type {Delivery, Innings, Match} from "./simulation";
+import type {Delivery, Innings, Match, SuperOver} from "./simulation";
 
 type Side = "ours" | "theirs";
 type Score = {runs: number; wickets: number | null; balls: number};
-type Step = {score: Score; event: string; pace: "start" | "ball" | "highlight" | "over"};
+type Step = {score: Score; event: string; recent?: Delivery[]; pace: "start" | "ball" | "highlight" | "over"};
 type Frame = Step & {
   batting: Side;
+  bowler?: string;
   scores: Record<Side, Score | undefined>;
   phase: string;
   target?: number;
@@ -19,6 +20,8 @@ const events: Partial<Record<Delivery, string>> = {
 };
 
 export const formatOvers = (balls: number) => `${Math.floor(balls / 6)}.${balls % 6}`;
+
+export const runRate = (runs: number, balls: number) => balls > 0 ? (runs * 6 / balls).toFixed(2) : "—";
 
 export function nextOverStep(frames: Frame[], step: number) {
   const current = frames[step];
@@ -44,7 +47,7 @@ function scoreSteps(innings: Innings, start: string): Step[] {
   let wickets = 0;
   let balls = 0;
   if (innings.deliveries?.length) {
-    for (const delivery of innings.deliveries) {
+    for (const [index, delivery] of innings.deliveries.entries()) {
       const wide = delivery === "wide";
       balls += Number(!wide);
       wickets += Number(delivery === "wicket");
@@ -53,6 +56,7 @@ function scoreSteps(innings: Innings, start: string): Step[] {
       const messages = wide ? undefined : highlights.get(ball);
       steps.push({
         score: {runs, wickets, balls},
+        recent: innings.deliveries.slice(Math.max(0, index - 5), index + 1),
         event: messages?.join(" · ") || events[delivery] || `${delivery} runs`,
         pace: messages || delivery === 4 ? "highlight" : "ball",
       });
@@ -82,10 +86,31 @@ function scoreSteps(innings: Innings, start: string): Step[] {
   return steps;
 }
 
+// Use the recorded over totals, including any wides in an unfinished over.
+// Older saves may only know the wicket count at the end of an innings.
+export function overScores(innings: Innings): Score[] {
+  let runs = 0;
+  let wickets = 0;
+  let ball = 0;
+  const fall = new Map<number, number>();
+  for (const delivery of innings.deliveries ?? []) {
+    const over = Math.floor(ball / 6);
+    if (delivery === "wicket") fall.set(over, (fall.get(over) ?? 0) + 1);
+    if (delivery !== "wide") ball++;
+  }
+  return innings.overs.map((total, index) => {
+    const last = index === innings.overs.length - 1;
+    runs += total;
+    wickets += fall.get(index) ?? 0;
+    return {runs, balls: last ? innings.balls : (index + 1) * 6,
+      wickets: last ? innings.wickets : innings.deliveries?.length ? wickets : null};
+  });
+}
+
 export function matchPlayback(match: Match): Frame[] {
   const frames: Frame[] = [];
 
-  function addInningsPair(innings: Record<Side, Innings>, first: Side, superOver?: number) {
+  function addInningsPair(innings: SuperOver, first: Side, superOver?: number) {
     const second = first === "ours" ? "theirs" : "ours";
     const {runs, wickets, balls} = innings[first];
     const firstScore = {runs, wickets, balls};
@@ -97,8 +122,12 @@ export function matchPlayback(match: Match): Frame[] {
       const steps = scoreSteps(innings[batting], chasing ? "The chase begins" : superOver ? "Super Over begins" : "Play begins");
       steps.forEach(({score, ...step}, stepIndex) => {
         const scores = {ours: undefined, theirs: undefined, [batting]: score};
+        const ballsBefore = steps[stepIndex - 1]?.score.balls ?? 0;
+        const bowlerIndex = innings[batting].overBowlers?.[Math.floor(ballsBefore / 6)];
+        const fielders = batting === "ours" ? innings.opponentStats : innings.stats;
         frames.push({
           ...step, score, phase, batting,
+          bowler: bowlerIndex === undefined ? undefined : fielders?.[bowlerIndex]?.name,
           scores: chasing ? {...scores, [first]: firstScore} : scores,
           target: chasing ? runs + 1 : undefined,
           ballsLeft: Math.max(0, limit - score.balls),
@@ -109,6 +138,6 @@ export function matchPlayback(match: Match): Frame[] {
   }
 
   addInningsPair(match, match.battingFirst ?? "ours");
-  match.superOvers?.forEach((round, index) => addInningsPair(round, "ours", index + 1));
+  match.superOvers?.forEach((round, index) => addInningsPair(round, round.battingFirst ?? "ours", index + 1));
   return frames;
 }

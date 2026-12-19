@@ -1,18 +1,18 @@
+import {bowlingPlans, type BowlingPlan} from "./bowling-plan";
 import profiles from "../data/ipl.json";
 import {canBowl, defaultBowlingOrder, playersById, randomFor, type Lineup} from "./draft";
 import {drawOpponents, historicalBaselines, type FixturePlayer} from "./opponents";
 import {lineupRating, playerRatings, roundTeamRating, teamMatchRating, type Rating} from "./ratings";
 import {eliteOpponentStrength, leagueVersion, qualifyingWins} from "./rules";
 
-type Stage = "League stage" | "Semifinal" | "Runner-up" | "Champion" | "Eliminator" | "Qualifier 2";
+type Stage = "Head-to-head" | "League stage" | "Semifinal" | "Runner-up" | "Champion" | "Eliminator" | "Qualifier 2";
 
-type Team = {id: string; label: string; players: FixturePlayer[]; keeper: string; bowlingOrder?: FixturePlayer[]; strength?: number};
+type Team = {id: string; label: string; players: FixturePlayer[]; keeper: string; bowlingOrder?: FixturePlayer[]; bowlingPlan?: BowlingPlan; strength?: number};
 type Random = () => number;
 type LeagueEntry = {
   team: Team; played: number; wins: number;
   forRuns: number; forBalls: number; againstRuns: number; againstBalls: number;
 };
-const bowlingRotation = [0, 1, 0, 1, 2, 3, 4, 2, 3, 4, 2, 3, 4, 2, 3, 4, 0, 1, 0, 1];
 const outcomeTilt = [-1, .15, .65, .8, 1.15, 1.35, 1.6, -2.3];
 
 export interface Performance {
@@ -46,9 +46,13 @@ export interface Innings {
   balls: number;
   overs: number[];
   deliveries?: Delivery[];
+  // Indices into the fielding team's scorecard, including incomplete overs.
+  overBowlers?: number[];
   highlights?: {ball: string; text: string; kind: "wicket" | "six" | "milestone"}[];
 }
 export interface SuperOver {
+  // Older saved rounds always opened with the drafted XI.
+  battingFirst?: "ours" | "theirs";
   ours: Innings;
   theirs: Innings;
   stats?: Performance[];
@@ -76,6 +80,7 @@ export type SeasonPlayerRating = {id: string; name: string; gamesRated: number; 
 export interface RunResult {
   name: string;
   lineup: Lineup;
+  rival?: Lineup;
   stage: Stage;
   matches: Match[];
   wins: number;
@@ -125,15 +130,24 @@ function distribution(player: FixturePlayer, discipline: "batting" | "bowling", 
 function drawOutcome(batter: FixturePlayer, bowler: FixturePlayer, phase: number, random: Random, advantage: number) {
   const batting = distribution(batter, "batting", phase);
   const bowling = distribution(bowler, "bowling", phase);
-  const odds = batting.map((value, index) => (value * .53 + bowling[index] * .47)
-    * (1 + outcomeTilt[index] * advantage));
-  let chance = random() * sum(odds);
+  // The league blend already sums to one. Only the playoff adjustment
+  // needs renormalising. Sample directly without allocating odds per ball.
+  let weight = 1;
+  if (advantage) {
+    weight = 0;
+    for (let i = 0; i < 8; i++) {
+      weight += (batting[i] * .53 + bowling[i] * .47) * (1 + outcomeTilt[i] * advantage);
+    }
+  }
+  let chance = random() * weight;
   for (let outcome = 0; outcome < 7; outcome++) {
-    chance -= odds[outcome];
+    chance -= (batting[outcome] * .53 + bowling[outcome] * .47) * (1 + outcomeTilt[outcome] * advantage);
     if (chance < 0) return outcome;
   }
   return 7;
 }
+
+const ballLabels = Array.from({length: 120}, (_, i) => `${Math.floor(i / 6)}.${i % 6 + 1}`);
 
 function selectFielder(fielders: FixturePlayer[], random: Random) {
   const weight = (fielder: FixturePlayer) => 0.2 + fielder.catches / fielder.matches;
@@ -146,11 +160,15 @@ function selectFielder(fielders: FixturePlayer[], random: Random) {
 
 function innings(
   batting: Team, bowling: Team, battingStats: Map<string, RecordedPerformance>, bowlingStats: Map<string, RecordedPerformance>,
-  random: Random, advantage: number, target = Infinity, length = 120,
+  random: Random, advantage: number, target = Infinity, tieBreak?: {dismissed: Set<string>; attempt: number},
 ): Innings {
+  const bowlingRotation = bowlingPlans[bowling.bowlingPlan ?? "balanced"].rotation;
   const order = bowling.bowlingOrder ?? defaultBowlingOrder(bowling.players.filter((player) => player.bowls));
-  const superOver = length === 6;
-  const wicketLimit = superOver ? 2 : 10;
+  const batters = tieBreak ? batting.players.filter((p) => !tieBreak.dismissed.has(p.id)) : batting.players;
+  const length = tieBreak ? 6 : 120;
+  const wicketLimit = tieBreak ? 2 : 10;
+  const battingRows = batters.map((player) => battingStats.get(player.id)!);
+  const bowlingRows = order.map((player) => bowlingStats.get(player.id)!);
   let striker = 0;
   let nonStriker = 1;
   let nextBatter = 2;
@@ -158,20 +176,22 @@ function innings(
   let wickets = 0;
   let balls = 0;
   const overs: number[] = [];
+  const overBowlers: number[] = [];
   const deliveries: Delivery[] = [];
   const highlights: NonNullable<Innings["highlights"]> = [];
   while (balls < length && wickets < wicketLimit && runs < target) {
     const over = Math.floor(balls / 6);
     const phase = over < 6 ? 0 : over < 16 ? 1 : 2;
-    const batter = batting.players[striker];
-    // The opening pair bowl the first four overs and the last four overs.
-    const bowler = order[bowlingRotation[over]];
-    const bat = battingStats.get(batter.id)!;
-    const bowl = bowlingStats.get(bowler.id)!;
+    const batter = batters[striker];
+    const bowlingIndex = tieBreak ? tieBreak.attempt % 2 : bowlingRotation[over];
+    const bowler = order[bowlingIndex];
+    const bat = battingRows[striker];
+    const bowl = bowlingRows[bowlingIndex];
     bat.batted = true;
     bowl.firstBowlingOver ??= over;
-    battingStats.get(batting.players[nonStriker].id)!.batted = true;
+    battingRows[nonStriker].batted = true;
     overs[over] ??= 0;
+    overBowlers[over] ??= bowling.players.indexOf(bowler);
 
     if (random() < (bowler.wides + 1.5) / (bowler.delivered + 36)) {
       runs++;
@@ -187,11 +207,12 @@ function innings(
     balls++;
     bat.faced++;
     bowl.balls++;
-    const ball = `${over}.${(balls - 1) % 6 + 1}`;
+    const ball = ballLabels[balls - 1];
     if (outcome === 7) {
       wickets++;
       bowl.dots++;
       bat.out = true;
+      tieBreak?.dismissed.add(batter.id);
       striker = nextBatter++;
       const dismissal = random();
       if (dismissal < 0.035) {
@@ -222,8 +243,10 @@ function innings(
       bat.fours += Number(outcome === 4);
       bat.sixes += Number(outcome === 6);
       if (outcome === 6) highlights.push({ball, text: `${batter.name} hits a six`, kind: "six"});
-      const milestone = [50, 100].find((score) => bat.runs >= score && bat.runs - outcome < score);
-      if (milestone) highlights.push({ball, text: `${batter.name} reaches ${milestone}`, kind: "milestone"});
+      const milestone = bat.runs >= 100 ? 100 : 50;
+      if (bat.runs >= milestone && bat.runs - outcome < milestone) {
+        highlights.push({ball, text: `${batter.name} reaches ${milestone}`, kind: "milestone"});
+      }
       bowl.conceded += outcome;
       if (outcome === 0) bowl.dots++;
       if (outcome % 2) [striker, nonStriker] = [nonStriker, striker];
@@ -233,12 +256,12 @@ function innings(
       [striker, nonStriker] = [nonStriker, striker];
     }
   }
-  return {runs, wickets, balls, overs, deliveries, highlights};
+  return {runs, wickets, balls, overs, overBowlers, deliveries, highlights};
 }
 
 function play(first: Team, second: Team, key: string, stage: string) {
   const random = randomFor(leagueVersion + key);
-  const knockout = stage !== "League stage";
+  const knockout = stage === "Semifinal" || stage === "Final";
   const playoffEdge = (team: Team) => {
     const strength = team.strength ?? 0;
     return knockout && strength >= eliteOpponentStrength
@@ -263,19 +286,27 @@ function play(first: Team, second: Team, key: string, stage: string) {
   let margin: string;
   if (opening.runs === chase.runs) {
     winner = null;
-    margin = "Scores level";
-    if (knockout) {
-      for (let attempt = 0; attempt < 3 && !winner; attempt++) {
-        const stats = newScorecard(first);
-        const opponentStats = newScorecard(second);
-        const one = innings(first, second, stats, opponentStats, random, firstEdge, Infinity, 6);
-        const two = innings(second, first, opponentStats, stats, random, -firstEdge, one.runs + 1, 6);
-        superOvers.push({ours: one, theirs: two, stats: [...stats.values()], opponentStats: [...opponentStats.values()]});
-        if (one.runs !== two.runs) winner = one.runs > two.runs ? first.id : second.id;
-      }
-      margin = winner ? "Super Over" : "Higher league seed";
-      winner ??= first.id;
+    // IPL Appendix F. Keep dismissal lists separate, as the same historical
+    // player can appear on both sides. Never change the regulation figures.
+    const dismissedA = new Set<string>();
+    const dismissedB = new Set<string>();
+    for (let attempt = 0; attempt < 3 && !winner; attempt++) {
+      const opens = attempt % 2 === 0 ? !firstBats : firstBats;
+      const stats = newScorecard(first);
+      const opponentStats = newScorecard(second);
+      const batA = (target?: number) => innings(first, second, stats, opponentStats, random, firstEdge, target,
+        {dismissed: dismissedA, attempt});
+      const batB = (target?: number) => innings(second, first, opponentStats, stats, random, -firstEdge, target,
+        {dismissed: dismissedB, attempt});
+      const one = opens ? batA() : batB();
+      const two = opens ? batB(one.runs + 1) : batA(one.runs + 1);
+      const ours = opens ? one : two;
+      const theirs = opens ? two : one;
+      superOvers.push({battingFirst: opens ? "ours" : "theirs", ours, theirs,
+        stats: [...stats.values()], opponentStats: [...opponentStats.values()]});
+      if (ours.runs !== theirs.runs) winner = ours.runs > theirs.runs ? first.id : second.id;
     }
+    margin = winner ? "Super Over" : knockout ? "Higher league seed" : "Scores level";
   } else if (opening.runs > chase.runs) {
     const runs = opening.runs - chase.runs;
     winner = batting.id;
@@ -316,16 +347,41 @@ export function scoreTournament(lineup: Lineup, matches: Match[]) {
 type OpponentTable = Map<string, LeagueEntry>;
 let dailyOpponents: {seed: string; rows: OpponentTable} | undefined;
 
-export function simulateTournament(lineup: Lineup, seed: string, reuseDaily = false): RatedRun {
-  const ourId = "drafted-xi";
+function draftedTeam(lineup: Lineup, id: string) {
   const players = lineup.ids.map((id) => simulationPlayers.get(id)!);
   const bowlingOrder = lineup.bowlingOrder
     ? lineup.bowlingOrder.map((id) => players.find((player) => player.id === id)!)
     : defaultBowlingOrder(players.filter((player) => player.bowls));
-  const ours: Team = {
-    id: ourId, label: lineup.name, keeper: lineup.keeper,
-    players, bowlingOrder,
+  const team = {id, label: lineup.name, keeper: lineup.keeper, players, bowlingOrder, bowlingPlan: lineup.bowlingPlan};
+  return {team, lineup: {...lineup, bowlingOrder: bowlingOrder.map((player) => player.id)}};
+}
+
+function recordedMatch(game: ReturnType<typeof play>, ourId: string, second: Team, stage: string): Match {
+  return {
+    stage, opponent: second.label, opponentStrength: second.strength, ours: game.a, theirs: game.b,
+    result: game.winner === ourId ? "Won" : game.winner ? "Lost" : "Tied",
+    superOvers: game.superOvers.length ? game.superOvers : undefined,
+    margin: game.margin, battingFirst: game.firstBats ? "ours" : "theirs",
+    stats: [...game.stats.values()], opponentStats: [...game.opponentStats.values()], opponentKeeper: second.keeper,
   };
+}
+
+export function simulateDuel(lineup: Lineup, rival: Lineup, seed: string): RatedRun {
+  const ours = draftedTeam(lineup, "drafted-xi");
+  const name = lineup.name === rival.name ? rival.name + " (away)" : rival.name;
+  const theirs = draftedTeam({...rival, name}, "challenger-xi");
+  const stage = "Head-to-head";
+  const game = play(ours.team, theirs.team, "/friendly/" + seed, stage);
+  const match = recordedMatch(game, ours.team.id, theirs.team, stage);
+  return {
+    name: lineup.name, lineup: ours.lineup, rival: theirs.lineup, stage, leagueWins: 0,
+    ...scoreTournament(lineup, [match]), wins: Number(match.result === "Won"), standings: [],
+  };
+}
+
+export function simulateTournament(lineup: Lineup, seed: string, reuseDaily = false): RatedRun {
+  const ourId = "drafted-xi";
+  const {team: ours, lineup: submitted} = draftedTeam(lineup, ourId);
   const teams: Team[] = [ours, ...drawOpponents(seed)];
   const table = new Map<string, LeagueEntry>(teams.map((team) => [team.id, {
     team, played: 0, wins: 0, forRuns: 0, forBalls: 0, againstRuns: 0, againstBalls: 0,
@@ -339,15 +395,7 @@ export function simulateTournament(lineup: Lineup, seed: string, reuseDaily = fa
     const game = play(first, second, `/${seed}/${stage}/${first.id}/${second.id}`, stage);
     // If all Super Overs tie, use the higher league seed even when our XI bats first in the scorecard.
     if (game.margin === "Higher league seed") game.winner = a.id;
-    if (oursPlays) {
-      const result = game.winner === ourId ? "Won" : game.winner ? "Lost" : "Tied";
-      matches.push({
-        stage, opponent: second.label, opponentStrength: second.strength, ours: game.a, theirs: game.b, result,
-        superOvers: game.superOvers.length ? game.superOvers : undefined,
-        margin: game.margin, battingFirst: game.firstBats ? "ours" : "theirs",
-        stats: [...game.stats.values()], opponentStats: [...game.opponentStats.values()], opponentKeeper: second.keeper,
-      });
-    }
+    if (oursPlays) matches.push(recordedMatch(game, ourId, second, stage));
     if (league) {
       const aStats = table.get(first.id)!;
       const bStats = table.get(second.id)!;
@@ -394,7 +442,7 @@ export function simulateTournament(lineup: Lineup, seed: string, reuseDaily = fa
     }
   }
   return {
-    name: lineup.name, lineup: {...lineup, bowlingOrder: bowlingOrder.map((player) => player.id)}, stage, leagueWins,
+    name: lineup.name, lineup: submitted, stage, leagueWins,
     ...scoreTournament(lineup, matches),
     wins: matches.filter((match) => match.result === "Won").length,
     standings: standings.map((entry) => ({
