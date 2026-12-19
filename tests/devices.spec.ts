@@ -10,6 +10,8 @@ async function checkTables(page: Page, selector: string) {
 }
 
 test("phone and laptop users can set an XI and read all four innings tables", async ({page, isMobile}) => {
+  // Plain HTTP on other devices usually has no clipboard API.
+  await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", {value: undefined}));
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (entry) => {
@@ -44,7 +46,30 @@ test("phone and laptop users can set an XI and read all four innings tables", as
     }
   }
   await page.getByRole("button", {name: "Show all results"}).click();
+  await page.getByText("Tournament stats", {exact: true}).click();
+  await checkTables(page, ".tournament-stats table");
+  await page.getByText("Compare runs by over").click();
+  await expect(page.getByRole("slider", {name: "Compare at over"})).toBeVisible();
+  if (isMobile) {
+    await page.setViewportSize({width: 320, height: 740});
+    await checkTables(page, ".tournament-stats table");
+    await page.getByRole("button", {name: "Bowling", exact: true}).click();
+    await checkTables(page, ".tournament-stats table");
+    await page.getByRole("button", {name: "Fielding", exact: true}).click();
+    await checkTables(page, ".tournament-stats table");
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
   await expect(page.getByRole("button", {name: "Download team card"})).toBeVisible();
+  await page.getByRole("button", {name: "Team card", exact: true}).click();
+  await page.getByRole("button", {name: "Copy XI link"}).click();
+  const link = page.getByLabel("Playing XI link", {exact: true});
+  await expect(link).toBeVisible();
+  const shared = new URL(await link.inputValue());
+  expect(shared.origin).toBe(new URL(page.url()).origin);
+  expect(shared.pathname).toBe("/free");
+  await page.getByRole("button", {name: "Copy result", exact: true}).click();
+  await expect(page.getByLabel("Tournament result", {exact: true})).toHaveValue(/Super Kings United 2026/);
+  await expect(link).toHaveCount(0);
   await page.getByRole("button", {name: "Replay", exact: true}).click();
   await expect(live).toBeVisible();
   expect(errors).toEqual([]);
@@ -62,4 +87,81 @@ test("scorecard and roster columns stay inside narrow screens", async ({page}) =
   const pick = page.getByRole("button", {name: "Select Rohit Sharma"});
   const box = await pick.boundingBox();
   expect(box!.height).toBeGreaterThanOrEqual(40);
+});
+
+test("a friend can scout a shared XI, counter its bowling plan and play one T20", async ({page}) => {
+  await page.goto("/free?invite=1");
+  await page.getByRole("button", {name: "Quick fill"}).click();
+  await page.getByRole("button", {name: /^Appoint .+ captain$/}).first().click();
+  await page.getByRole("button", {name: "Bowling order", exact: true}).click();
+  await page.getByRole("button", {name: "Powerplay", exact: true}).click();
+  await expect(page.getByText("Overs 1, 3, 5, 19", {exact: true})).toBeVisible();
+  await page.getByLabel("Team name").fill("Private team");
+  await page.getByRole("button", {name: "Challenge a friend"}).click();
+  const url = await page.getByLabel("Challenge link", {exact: true}).inputValue();
+  expect(url).not.toContain("Private");
+  expect(url).toContain("powerplay");
+  await page.goto(url);
+  await page.getByText("Scout the XI").click();
+  await expect(page.getByRole("region", {name: "Challenge opponent"}).getByRole("listitem")).toHaveCount(11);
+  await page.getByRole("button", {name: "Quick fill"}).click();
+  await page.getByRole("button", {name: /^Appoint .+ captain$/}).last().click();
+  await page.getByRole("button", {name: "Bowling order", exact: true}).click();
+  await page.getByRole("button", {name: "Death overs", exact: true}).click();
+  await page.getByRole("button", {name: "Play head-to-head"}).click();
+  const live = page.getByRole("region", {name: "Match in progress"});
+  await expect(live.getByText("Bowling", {exact: false})).toBeVisible();
+  await page.getByRole("button", {name: "Ultra fast"}).click();
+  const current = page.getByRole("region", {name: "Current match scorecard"});
+  await expect(current.getByRole("table", {name: / · (Batting|Bowling)$/})).toHaveCount(4);
+  await expect(page.getByText("League standings")).toHaveCount(0);
+  await expect(page.getByText(/Death overs vs Challenger XI · Powerplay/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+  await page.getByRole("link", {name: "Set up rematch"}).click();
+  await expect(page.getByRole("button", {name: "Play head-to-head"})).toBeEnabled();
+  await page.getByRole("button", {name: "Leave challenge"}).click();
+  await expect(page.getByRole("button", {name: "Play tournament"})).toBeEnabled();
+});
+
+test("formation counts can be edited on phones and Quick fill respects a zero-bowler target", async ({page}) => {
+  await page.goto("/free");
+  const button = (name: string) => page.getByRole("button", {name, exact: true});
+  await button("Set formation").click();
+  const dialog = page.getByRole("dialog", {name: "Set your formation"});
+  await expect(dialog).toBeVisible();
+  await expect(button("Decrease wicketkeepers")).toBeDisabled();
+  await button("Bat deep").click();
+  await button("Decrease bowlers").click();
+  await button("Decrease all-rounders").click();
+  await button("Increase batters").click();
+  await button("Increase wicketkeepers").click();
+  await expect(button("Apply formation")).toBeDisabled();
+  await expect(dialog).toContainText("Reserve slots 8–11");
+  await button("All-round").click();
+  await button("Decrease bowlers").click();
+  await expect(button("Apply formation")).toBeDisabled();
+  await expect(dialog).toContainText("Add 1 place");
+  await button("Decrease bowlers").click();
+  await button("Decrease bowlers").click();
+  await button("Increase all-rounders").click();
+  await button("Increase all-rounders").click();
+  await button("Increase wicketkeepers").click();
+  await expect(button("Apply formation")).toBeEnabled();
+  expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await button("Apply formation").click();
+  await expect(page.getByRole("group", {name: "Formation progress"})).toContainText("BOWL 0/0");
+  await expect(button("Select Jasprit Bumrah")).toBeDisabled();
+  await page.getByRole("searchbox").fill("Bumrah 2020");
+  await expect(page.getByRole("button", {name: /Jasprit Bumrah · MI 2020/})).toBeDisabled();
+  await button("Quick fill").click();
+  const strength = page.getByRole("group", {name: "XI strength"});
+  for (const value of ["BAT · 3/3", "WK · 2/2", "AR · 6/6", "BOWL · 0/0"]) await expect(strength).toContainText(value);
+  await page.getByRole("button", {name: /^Appoint .+ captain$/}).first().click();
+  await expect(button("Play tournament")).toBeEnabled();
+  await page.getByRole("button", {name: /^Remove /}).first().click();
+  await button("Edit formation").click();
+  await button("Use flexible XI").click();
+  await expect(button("Set formation")).toBeVisible();
+  await expect(page.getByRole("list", {name: "Batting order"}).getByRole("button", {name: /^Remove /})).toHaveCount(10);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
