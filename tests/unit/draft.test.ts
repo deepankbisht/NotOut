@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import source from "../../data/ipl.json";
-import {getChallenge, playersById, type Role, validateLineup} from "../../lib/draft";
+import {canCompleteDraft, completeDraft, getChallenge, playersById, squads, type Role, validateLineup} from "../../lib/draft";
 import {playerRatings, seasonRating} from "../../lib/ratings";
 import {dailyLineup, practiceLineup} from "../lineups";
 
@@ -32,6 +32,22 @@ test("a daily squad pick must belong to its recorded draw", () => {
   const outOfOrder = [picks[1], picks[0], ...picks.slice(2)];
   const modified = {...lineup, draft: {seed: day, picks: outOfOrder}};
   assert.match(validateLineup(modified, "daily", day) ?? "", /rolled squad/);
+});
+
+test("Free Draft availability agrees with constructing an XI, including tight keeper and bowling slots", () => {
+  const xi = practiceLineup().ids.map((id) => playersById.get(id)!);
+  const options = [...playersById.values()].filter((p) => p.matches && !p.overseas && p.role !== "WK");
+  for (let i = 0; i < xi.length; i++) {
+    for (const holes of [[i], [i, 4], [i, 4, 8], [i, 9, 10]]) {
+      const slots = xi.map((p, j) => holes.includes(j) ? undefined : p);
+      assert.equal(canCompleteDraft(slots), Boolean(completeDraft(slots)));
+      if (!slots[4]) {
+        slots[4] = options.find((p) => p.battingPositions.includes(5) && !xi.some((q) => q.person === p.person));
+        assert.equal(canCompleteDraft(slots), Boolean(completeDraft(slots)));
+      }
+    }
+  }
+  assert.equal(squads.length, 166);
 });
 
 test("a 95+ rating requires both sufficient appearances and a qualifying score", () => {
