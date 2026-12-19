@@ -2,7 +2,19 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {practiceLineup} from "../lineups";
 import {simulateTournament} from "../../lib/simulation";
-import {runTournament, closeWorkers, admission, QueueFull} from "../../lib/workers";
+import {runTournament, closeWorkers, admission, QueueFull, dailySubmission} from "../../lib/workers";
+
+test("only identical day and browser share pending work, and rejected jobs can be retried", async () => {
+  let started = 0;
+  const submit = async () => ({json: String(++started)});
+  const results = await Promise.all([
+    dailySubmission("2026-01-01", "a", submit), dailySubmission("2026-01-01", "a", submit),
+    dailySubmission("2026-01-01", "b", submit), dailySubmission("2026-01-02", "a", submit),
+  ]);
+  assert.deepEqual(results.map((r) => r.json), ["1", "1", "2", "3"]);
+  await assert.rejects(dailySubmission("2026-01-01", "a", async () => { throw new QueueFull(); }), QueueFull);
+  assert.equal((await dailySubmission("2026-01-01", "a", submit)).json, "4");
+});
 
 test("admission bounds the queue, preserves FIFO order and recovers after errors", async () => {
   const enter = admission(1, 2);

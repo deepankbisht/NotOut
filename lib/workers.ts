@@ -29,6 +29,20 @@ export function admission(capacity: number, backlog: number) {
 
 export const withCapacity = admission(24, setting(process.env.CRICKET_QUEUE_LIMIT, 512, 20_000));
 
+type Submission = {json: string; wait?: never} | {wait: number; json?: never};
+const pendingDaily = new Map<string, Promise<Submission>>();
+
+// Same-day retries on this replica share one queue slot and one quota debit.
+// The database still decides the winner of races between replicas.
+export function dailySubmission(day: string, browser: string, work: () => Promise<Submission>) {
+  const key = day + ":" + browser;
+  const existing = pendingDaily.get(key);
+  if (existing) return existing;
+  const task = withCapacity(work).finally(() => pendingDaily.delete(key));
+  pendingDaily.set(key, task);
+  return task;
+}
+
 function setting(value: string | undefined, fallback: number, upper: number) {
   if (!value) return fallback;
   const n = Number(value);
