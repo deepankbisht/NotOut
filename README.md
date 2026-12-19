@@ -32,15 +32,27 @@ To run one application suite, use `npm run test:app -- --project=integration` or
 ## Draft rules
 
 - Draft from all 166 franchise-season squads across the 2008–2026 IPL seasons.
+- Each draft starts with a flexible role mix. Set formation chooses exact counts for BAT, WK, AR and BOWL. The picker protects existing picks and checks all remaining positions, bowlers and rolls. Search, suggestions, Quick fill and season challenges respect the chosen mix. The API verifies submitted counts. The rules for old XIs and flexible drafts are unchanged.
 - Pick 11 distinct cricketers with one designated wicketkeeper, at least five bowling options, and up to four overseas players. Bowlers, all-rounders, and batters count as bowling options when they delivered at least 12 legal balls in the selected IPL season. Arrange the batting order and name a captain, whose rating carries 1.5× weight in the team rating.
-- Fill the top order (1–3), middle order (4–7), and lower order (8–11). Pick a player and select a highlighted slot on the pitch or in the batting order. Each player can only bat at a position they occupied in a regular innings for that franchise and season. Drag or select two slots to move or swap players.
-- Set the bowling order separately. The first five eligible players form the match rotation, with the first two opening and returning late.
+- Fill the top order (1–3), middle order (4–7), and lower order (8–11). Pick a player and select a highlighted slot on the pitch or in the batting order. Nos. 1–7 require an actual regular-innings appearance at that position for the franchise and season. Nos. 8–11 accept any bowler or all-rounder with a match appearance, even without a batting innings. These four slots are independent of the five bowling options required across the XI. Drag or select two slots to move or swap players.
+- Set the bowling order separately. The first five eligible players form the rotation. Balanced, Powerplay and Death overs change the opening pair's share of overs before and after the middle phase. Each bowler has four scheduled overs. The live score identifies the active bowler.
+- The [public game review](reports/competitor-review.md) records the design choices and routes checked. Each archive year has a Season XI suggested by Quick fill using only that year's squads. Select Face the XI and choose another season or build your own side.
+- Choose Challenge a friend in Free Draft or on an unranked result to share a lineup for a single unranked T20. The recipient builds a separate XI. Face this XI on a revealed ranking uses the same flow. An invitation is an editable lineup snapshot. There is no authenticated sender, live room or public result. Both teams are validated server-side and friendlies cannot use Daily entries.
 - In Solo and Daily Draft, roll a franchise-season roster and take exactly one player. You have three re-rolls and can undo your latest pick. Solo also has a Blind draft that hides ratings and statistics. Free Draft supports search across all squads and seasons, Quick fill and shared XIs. Refreshing clears unfinished picks.
 - The Daily Draft uses the same roll sequence for everyone and allows one ranked run per browser session identifier. Completed runs immediately enter both Daily and All-time. At midnight IST the Daily board resets and the previous day's XIs become public.
 - League opponents come from 166 team-seasons across 2008–2026. Everyone in the same Daily Draft gets the same schedule. Solo and Free Draft draw a fresh schedule each run. Three elite opponents are reserved in each league draw so both knockout opponents meet the 90/100 minimum.
+- Tied league and knockout games go to a Super Over. The chase team opens, the sides alternate on repeats, dismissed batters cannot return and the first two bowlers alternate. The game caps the tie-break at three rounds. A remaining league tie counts as no win for either side. A knockout goes to the higher league seed. See Appendix F and section 16.12 of the [IPL playing conditions](https://documents.iplt20.com/bcci/documents/1742707993986_Match_Playing_Conditions.pdf#page=116). The three-round cap and eight-win playoff threshold are simulator rules.
 - Each player has one role-specific rating for their IPL season, calculated from season performance (80%) and season impact (20%). Batters use batting, bowlers use bowling, all-rounders use both equally, and wicketkeepers use batting and keeping. A rating of 95 or higher requires both an earned score of at least 95 and at least 12 match appearances in that IPL season. The archive, draft, and results use the same ratings. The team rating out of 100 combines the captain-weighted XI rating (75%) with simulated match outcomes and run-rate margins (25%).
 - Daily and All-time rankings sort by total wins, then team rating, then league net run rate to three decimal places. Equal results share a rank. Both boards include the browser's best position even outside the first 100 entries. The results screen shows the current run's positions. League standings sort by wins, then net run rate. The Previous format tab retains entries from the original five-match league.
 - Results include a browser-generated PNG. Copy XI link creates an unranked Free Draft preview with the original batting order, captain, keeper and bowling rotation. The recipient explicitly loads the team. No name, session or ranked score is included in the link.
+
+## Draft suggestions and scorecards
+
+- Select an open batting number in Free Draft to search that slot across all seasons or see six suggestions. Each suggestion uses a different cricketer’s highest eligible season. The fast eligibility check verifies the pool has at least 11 distinct domestic bowling options at each position and reserves a legal keeper slot. Smaller pools fall back to the full search. Solo and Daily always check the remaining rolls.
+- The live panel shows the last six deliveries, including wides, and calculates current and required rates using legal balls. The comparison chart pairs each line with [text scores](https://www.w3.org/WAI/tutorials/images/complex/) for the selected over. Move the slider with touch or arrow keys. A short innings ends at its actual ball count.
+- Use Match by match to inspect or download the current scorecard as plain text. It includes both teams and any Super Overs. Earlier matches keep their result only. Older saves may lack opponent figures or delivery details.
+- Open Tournament stats to see the drafted XI’s regulation batting, bowling and fielding across completed league and playoff games. Batting averages use dismissals, an asterisk means not out, and best bowling sorts by wickets then fewest runs conceded. Super Overs do not contribute to these totals or NRR. Historical ratings remain the same.
+- My teams only filters the entries on the current board, including the personal best appended outside the top 100. The filter and search clear when the draw changes.
 
 ## Local PostgreSQL and Redis
 
@@ -49,19 +61,30 @@ Build with `npm run build`. Put `initdb`, `pg_ctl` and `redis-server` on PATH. Y
 | Command | Purpose |
 | --- | --- |
 | `npm run start:local` | Run a local production preview on 127.0.0.1:3000 with a persistent private PostgreSQL cluster under `.local/stack` and a temporary Redis server |
+| `npm run start:wifi` | Run the same preview on localhost and share it with devices on the Wi-Fi subnet |
 | `npm run test:scale` | Test migration, duplicate submissions, shared quotas and cache privacy across instances, then run the HTTP and 128-user suites |
 | `npm run test:load -- 1000` | Run the smaller simultaneous submission test |
 | `npm run test:load -- 10000` | Run the full local burst. Allow enough RAM, CPU, disk and open files for 10,000 connections |
 
-The local launcher binds both services to loopback with generated passwords. The preview imports the existing version 5 SQLite database on first startup. Stop other writers during that initial import. Keep using `start:local` for the PostgreSQL preview. Plain `npm start` without service configuration still uses the independent SQLite development database. Ctrl+C stops the local services.
+For Wi-Fi play, stop any existing preview and run `npm run start:wifi`. Choose **Share Wi-Fi link** beside Play on the homepage or use the numeric HTTP link printed by the launcher. Players can open that address on the same trusted network. Challenges and XI links use that address even when created on localhost. If automatic copying is unavailable, select the displayed text. All gameplay stays on your local network.
+
+The launcher detects the macOS Wi-Fi interface and also prints the Mac’s Bonjour name when available. Some browsers cannot resolve `.local` names. Keep using the same link for a Daily run because each hostname has its own browser session. A browser must already be allowed to reach the local network over HTTP. The game cannot grant browser or device permissions.
+
+On other systems set `CRICKET_WIFI_INTERFACE` to the Wi-Fi interface name (for example, `wlan0`). Wi-Fi sharing is restricted to the selected private IPv4 subnet and, for Bonjour, link-local IPv6 on that adapter. Keep the host awake. Restart the preview if the Wi-Fi address changes. Guest networks with device isolation can block connections between devices.
+
+If a device times out, run `CRICKET_WIFI_FALLBACK=1 CRICKET_WIFI_DEBUG=1 npm run start:wifi` to also serve the game on the numeric Wi-Fi address at port 8080. The terminal reports incoming connections and subnet rejections without logging the device address or requests. Open `/api/health` on the affected device to check if it can reach the game.
+
+The local launcher binds PostgreSQL and Redis to loopback with generated passwords. The preview imports the existing version 5 SQLite database on first startup. Stop other writers during that initial import. Plain `npm start` without service configuration still uses the independent SQLite development database. Ctrl+C stops the local services and Wi-Fi sharing.
 
 The tests start isolated databases, two standalone Node instances and a load generator on the same machine. They accept no remote target URL. Each simulated player signs in and opens a connection before a common submission barrier. The workload rotates captains across 64 legal XIs. The harness checks the player name, captain, innings and number of matches. It then reads every result through the other replica at a concurrency of 96 and compares SHA-256 digests, PostgreSQL totals, both top 100 boards and a personal ranking outside the top 100.
 
 Reports under `reports/load-*.json` show latency in milliseconds. Peak outstanding counts sent requests still awaiting a complete response at the client. The generator waits up to 90 seconds to distinguish slow responses from failures and counts responses beyond the browser's 30-second submission deadline separately. This is a local API workload with no TLS, page rendering, CDN or mobile network. Measure those costs and sustained traffic on staging before choosing production capacity.
 
+See the [Daily Draft performance report](reports/daily-draft-performance.md) for timings and browser deadline misses across repeated 10,000-player bursts.
+
 ## Deployment
 
-Next.js runs tournament simulations in a bounded Node.js worker pool. A worker reuses the opponent-only fixtures for one Daily Draft seed, then simulates each user fixture and playoffs separately. The web process limits concurrent read, simulate and commit work. PostgreSQL groups up to eight writes over five milliseconds. Conflicting submissions return the first committed result.
+Next.js runs tournament simulations in a bounded Node.js worker pool. A worker reuses the opponent-only fixtures for one Daily Draft seed, then simulates each user fixture and playoffs separately. The web process limits concurrent read, simulate and commit work. Overlapping Daily requests for one browser and challenge on the same replica share one pending job. Each caller receives its own HTTP response. PostgreSQL groups up to eight writes over five milliseconds. Conflicting submissions across replicas return the first committed result.
 
 ### Shared services
 
@@ -76,7 +99,13 @@ HOSTNAME=127.0.0.1 PORT=3000 CRICKET_ORIGIN=https://cricket.example \
 
 Each Node process can open 12 PostgreSQL connections per pool. Size the pool budget across all replicas, including health probes. Daily and all-time indexes support ordered top 100 and individual ranks. Redis caches shared rows for up to ten seconds. Committed changes advance the cache generation. Ownership and personal ranks are applied after reading the common rows. Redis also enforces the shared minute budget and the 20-per-browser limit atomically. If Redis is down, new simulations fail closed and board reads fall back to PostgreSQL. Use a dedicated, monitored Redis instance with no eviction.
 
-The default queue limit is 512, the default shared quota is 1,000 simulations per minute, and workers default to at most four per instance. The example limits support burst testing. Large queues increase wait times. Tune them against your latency target and monitor 429, 503 and database latency. The browser checks for an already saved Daily result after an interrupted response without automatically posting the team again.
+The default queue limit is 512, the default shared quota is 1,000 simulations per minute, and workers default to at most four per instance. The example limits support burst testing. Large queues increase wait times. Tune them against your latency target and monitor 429, 503 and database latency. After a connection interruption or the 30-second submission deadline, the browser can check for an already saved Daily result for up to 16 more seconds. It retries reads only and stops when the challenge changes.
+
+### Optional compact PostgreSQL writes
+
+Set `CRICKET_COMPACT_RUNS=1` to compress new Daily scorecards in the simulation worker before sending them to PostgreSQL. The result column accepts plain JSON or gzip data encoded as base64 with a `gzip1:` prefix. The API and SQLite still use JSON. Runs larger than 1 MiB stay plain. The database schema, existing rows and public XI fields are unchanged. The server uses [asynchronous decompression with a size limit](https://nodejs.org/api/zlib.html#zlibgunzipbuffer-options-callback) when reading packed rows.
+
+Deploy the new reader on **every replica** before enabling compact writes. Unset the flag to stop writing packed rows. Old binaries cannot read packed rows, so keep a compatible reader for rollback. The local preview and normal deployments default to plain writes. Disposable scale and load tests default to compact writes. Set `CRICKET_COMPACT_RUNS=0` for comparison.
 
 ### Single-instance development
 
@@ -84,7 +113,7 @@ With no service URLs, SQLite defaults to `.local/100xcricket.sqlite`. Set `CRICK
 
 ### Public host checks
 
-- Replace the example origin with your public HTTPS origin, including a nonstandard port if needed, without a path or trailing slash. Run the application behind an HTTPS reverse proxy. Preserve the public Host, overwrite forwarded headers, redirect HTTP to HTTPS and keep the internal port private. The game API permits plain HTTP only for localhost, loopback and private IPv4 previews. Use a trusted network for those previews.
+- Replace the example origin with your public HTTPS origin, including a nonstandard port if needed, without a path or trailing slash. Run the application behind an HTTPS reverse proxy. Preserve the public Host, overwrite forwarded headers, redirect HTTP to HTTPS and keep the internal port private. The game API permits plain HTTP for localhost, loopback and private IPv4 previews. Wi-Fi mode also accepts the exact Bonjour name and port printed by the launcher. Use a trusted network for those previews.
 - Run as a dedicated service user. Keep database backups private and test restoration before upgrades. The database holds the session signing key, so restrict backups to the service operator too.
 - The game exchanges a previously saved browser's old cookie for a signed cookie once. Session cookies expire after one year. HTTPS uses a Secure, HTTP-only, host-only cookie with SameSite=Lax. Keep cookies out of proxy logs. The leaderboard stores hashed browser identifiers. See [OWASP session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
 - Set the readiness probe to `GET /api/health`. It checks the configured origin, leaderboard schema and signing key and returns 200 or 503 without creating a session. Check `GET /api/game?rankings=daily&preview=1` through the public host after rollout and confirm the challenge date and leaderboard.
