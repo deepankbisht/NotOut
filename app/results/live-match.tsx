@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useState, type ReactNode} from "react";
-import {formatOvers, matchPlayback, nextOverStep} from "../../lib/match-playback";
+import {formatOvers, matchPlayback, nextOverStep, runRate} from "../../lib/match-playback";
 import type {Match} from "../../lib/simulation";
 
 export function LiveMatch({match, stage, team, tempo, ultraFast, strength, onComplete}: {
@@ -50,6 +50,17 @@ export function LiveMatch({match, stage, team, tempo, ultraFast, strength, onCom
           <span className="live-overs">{score ? `${formatOvers(score.balls)} ov${batting ? " · Batting" : ""}` : "Yet to bat"}</span>
         </div>;
       })}
+    </div>
+    <div className="live-context">
+      {frame.bowler && <span>Bowling <b>{frame.bowler}</b></span>}
+      <span>Run rate <b>{runRate(frame.score.runs, frame.score.balls)}</b></span>
+      {needed !== undefined && needed > 0 && !frame.complete && <span>Required <b>{runRate(needed, frame.ballsLeft)}</b></span>}
+      {frame.recent && <ol aria-label="Last six deliveries">
+        {frame.recent.map((ball, index) => <li key={index} data-ball={ball}
+          aria-label={ball === "wide" ? "Wide" : ball === "wicket" ? "Wicket" : ball === 0 ? "Dot ball" : `${ball} runs`}>
+          {ball === "wide" ? "Wd" : ball === "wicket" ? "W" : ball === 0 ? "•" : ball}
+        </li>)}
+      </ol>}
     </div>
     <div className="live-match-update">
       <span>{frame.phase}</span>

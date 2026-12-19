@@ -1,8 +1,12 @@
-import {ChevronDown, CircleDot} from "lucide-react";
+import {useState} from "react";
+import {ChevronDown, CircleDot, Download} from "lucide-react";
+import {matchMargin, matchReport} from "../../lib/match-report";
 import {roleNames} from "../../lib/draft";
 import {formatOvers as overs} from "../../lib/match-playback";
 import {seasonRatingDetails} from "../../lib/ratings";
 import {teamScale} from "../../lib/rules";
+import {hasBatted, hasBowled} from "../../lib/tournament-stats";
+import {RunComparison} from "./run-comparison";
 import type {Innings, Match, Performance, RunResult, SuperOver} from "../../lib/simulation";
 
 type ScorecardTeam = {
@@ -16,13 +20,26 @@ type ScorecardTeam = {
 export function Scorecard({result, match}: {result: RunResult; match: Match}) {
   const ours = {name: result.name, score: match.ours, players: match.stats,
     captain: result.lineup.captain, keeper: result.lineup.keeper};
-  const theirs = {name: match.opponent, score: match.theirs, players: match.opponentStats ?? [], keeper: match.opponentKeeper};
+  const theirs = {name: match.opponent, score: match.theirs, players: match.opponentStats ?? [], keeper: match.opponentKeeper, captain: result.rival?.captain};
   const innings = match.battingFirst === "theirs" ? [theirs, ours] : [ours, theirs];
   const hasFullFigures = theirs.players.length > 0;
-  const margin = match.result === "Tied" ? "Match tied"
-    : match.margin === "Super Over" ? `${match.result} in the Super Over`
-      : match.margin === "Higher league seed" ? `${match.result} on league seeding` : `${match.result} by ${match.margin}`;
+  const margin = matchMargin(match);
   const rating = match.teamRating !== undefined ? `${match.teamRating.toFixed(1)}/${teamScale}` : undefined;
+  const [failed, setFailed] = useState(false);
+
+  function download() {
+    try {
+      const file = new Blob([matchReport(result, match)], {type: "text/plain;charset=utf-8"});
+      const link = document.createElement("a");
+      link.download = `100xcricket-match-${result.matches.indexOf(match) + 1}.txt`;
+      link.href = URL.createObjectURL(file);
+      setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
+      link.click();
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }
 
   return <div className="match-scorecard-body">
     <div className="score-strip">
@@ -34,6 +51,12 @@ export function Scorecard({result, match}: {result: RunResult; match: Match}) {
       {match.superOvers.map((round, index) => <SuperOverScore key={index} round={round}
         number={index + 1} ours={ours} theirs={theirs} />)}
     </ul>}
+    <div className="score-options">
+      <button className="quiet" onClick={download}><Download size={16} /> Download scorecard</button>
+      {!!ours.score.overs?.length && !!theirs.score.overs?.length &&
+        <RunComparison team={result.name} match={match} />}
+    </div>
+    {failed && <p role="alert">This browser couldn’t download the scorecard.</p>}
     {hasFullFigures ? <>
       <InningsTables batting={innings[0]} bowling={innings[1]} />
       <InningsTables batting={innings[1]} bowling={innings[0]} />
@@ -57,7 +80,7 @@ function InningsTables({batting, bowling, superOver = false}: {
 }) {
   const dismissal = (p: Performance) => !hasBatted(p) ? "Did not bat" : p.out ? p.dismissal ?? "Out" : "Not out";
   const batters = superOver ? batting.players.filter(hasBatted) : batting.players;
-  const bowlers = bowling.players.filter((player) => player.balls || player.conceded)
+  const bowlers = bowling.players.filter(hasBowled)
     .sort((a, b) => (a.firstBowlingOver ?? 20) - (b.firstBowlingOver ?? 20));
   const wides = batting.score.deliveries?.filter((delivery) => delivery === "wide").length;
   return <div className="match-innings-tables">
@@ -100,10 +123,6 @@ function InningsTables({batting, bowling, superOver = false}: {
   </div>;
 }
 
-function hasBatted(player: Performance) {
-  return Boolean(player.batted || player.faced || player.out);
-}
-
 function PlayerName({player, team}: {player: Performance; team: Pick<ScorecardTeam, "captain" | "keeper">}) {
   return <>{player.name}
     {player.id === team.captain && <span className="captain-tag" title="Captain">C</span>}
@@ -117,8 +136,9 @@ function SuperOverScore({round, number, ours, theirs}: {
   const summary = <><span>Super Over {number}</span><strong>
     {round.ours.runs}/{round.ours.wickets} vs {round.theirs.runs}/{round.theirs.wickets}</strong></>;
   if (!round.stats || !round.opponentStats) return <li>{summary}</li>;
-  const first = {...ours, score: round.ours, players: round.stats};
-  const second = {...theirs, score: round.theirs, players: round.opponentStats};
+  const a = {...ours, score: round.ours, players: round.stats};
+  const b = {...theirs, score: round.theirs, players: round.opponentStats};
+  const [first, second] = round.battingFirst === "theirs" ? [b, a] : [a, b];
   return <li><details>
     <summary>{summary}<ChevronDown size={15} /></summary>
     <InningsTables batting={first} bowling={second} superOver />

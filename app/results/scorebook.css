@@ -1,0 +1,86 @@
+.live-context {
+  border-bottom: 1px solid #456357;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 0;
+  gap: 6px 16px;
+  color: #d8e8dc;
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+}
+.live-context b { color: white; margin-left: 2px; }
+.live-context ol { display: flex; gap: 5px; list-style: none; padding: 0; margin: 0 0 0 auto; }
+.live-context li {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  background: #304b3f;
+  border-radius: 50%;
+  color: white;
+  font-weight: 800;
+  font-size: .77rem;
+}
+.live-context li[data-ball="4"] { color: var(--header); background: #bce9d1; }
+.live-context li[data-ball="6"] { color: var(--header); background: #f2ce80; }
+.live-context li[data-ball="wicket"] { background: #ad3b30; }
+.finish-card .rating-label { margin-top: 12px; font-size: .78rem; font-weight: 700; }
+.finish-card .result-role-leaders { margin-top: 3px; }
+.tournament-stats { margin: 10px 0; }
+.tournament-stats summary, .stats-heading, .run-comparison summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 10px 12px;
+  font-size: .85rem;
+}
+.tournament-stats summary, .run-comparison summary { cursor: pointer; min-height: 44px; }
+.tournament-stats summary > strong { font: 700 1.35rem var(--heading); }
+.tournament-stats summary svg, .run-comparison summary svg:last-child { margin-left: auto; }
+.tournament-stats[open] summary svg, .run-comparison[open] summary svg:last-child { transform: rotate(180deg); }
+.tournament-stats span { color: var(--muted); font-size: .8rem; }
+.tournament-stats b { color: var(--accent-dark); margin-left: 4px; }
+.stats-heading { border-top: 1px solid var(--line-soft); justify-content: space-between; }
+.score-options { display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--line); }
+.score-options .quiet { margin-left: auto; min-height: 44px; font-size: .85rem; }
+.run-comparison { order: -1; flex: 1 1 220px; min-width: 0; }
+.run-comparison[open] { flex-basis: 100%; }
+.run-comparison summary { gap: 8px; font-weight: 750; color: var(--accent-dark); padding-inline: 5px; }
+.run-comparison figure { padding: 0 10px 6px; font-variant-numeric: tabular-nums; font-size: .84rem; }
+.run-comparison figcaption { display: flex; flex-wrap: wrap; gap: 5px 20px; font-weight: 700; }
+.run-comparison figcaption span { text-wrap: balance; }
+.run-comparison figcaption span::before {
+  content: "";
+  display: inline-block;
+  width: 21px;
+  border-top: 3px solid var(--accent);
+  vertical-align: middle;
+  margin-right: 5px;
+}
+.run-comparison figcaption span + span::before { border-top: 3px dashed #9d4d16; }
+.run-plot { display: flex; align-items: stretch; height: clamp(126px, 21vw, 216px); margin: 18px 6px 8px 0; gap: 10px; }
+.run-plot > div { display: flex; flex-direction: column; justify-content: space-between; color: var(--muted); text-align: right; font-size: .76rem; margin-block: -8px; }
+.run-plot svg { overflow: visible; flex: 1; min-width: 0; }
+.run-comparison label { display: grid; grid-template-columns: 12ch minmax(0, 1fr); gap: 10px; align-items: center; font-weight: 700; }
+.run-comparison input { height: 40px; margin: 0; cursor: pointer; accent-color: var(--accent); min-width: 0; }
+@media (max-width: 760px) {
+  .tournament-stats summary { display: grid; grid-template-columns: 1fr auto; gap: 3px; }
+  .tournament-stats summary span { grid-column: 1 / -1; }
+  .tournament-stats summary svg { grid-row: 1; grid-column: 2; }
+  .tournament-stats .performance-table { min-width: 0; }
+  .tournament-stats .performance-table :is(th, td) { padding: 9px 4px; font-size: .78rem; }
+  .tournament-stats .performance-table td { white-space: nowrap; }
+  .tournament-stats .performance-table th:first-child { min-width: 62px; }
+  .stats-heading { padding: 9px; }
+  .stats-heading .segments { width: 100%; }
+  .stats-heading .segments button { flex: 1; padding-inline: 4px; }
+}
+@media (max-width: 440px) {
+  .live-context { min-height: 67px; }
+  .live-context ol { margin: 0; width: 100%; }
+  .run-comparison figure { padding-inline: 3px; font-size: .78rem; }
+  .tournament-stats .performance-table :is(th, td) { padding-inline: 3px; font-size: .74rem; }
+}
