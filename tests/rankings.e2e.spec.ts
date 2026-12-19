@@ -2,6 +2,29 @@ import {expect, test} from "@playwright/test";
 import {practiceLineup} from "./lineups";
 import {playersById} from "../lib/draft";
 
+test("a personal result outside the top 100 is easy to find and filters reset on the next draw", async ({page}) => {
+  let day = "2026-10-12";
+  await page.route("**/api/game?rankings=daily", (route) => {
+    const entry = {day, wins: 7, teamRating: 80, leagueWins: 7, nrr: 0.1, stage: "League stage"};
+    const rows = day === "2026-10-12" ? [
+      {...entry, rank: 1, name: "First team"}, {...entry, rank: 134, name: "My late XI", mine: true},
+    ] : [{...entry, rank: 1, name: "New day"}];
+    return route.fulfill({json: {challenge: {day, closesAt: 86_400_000, serverTime: 1},
+      rankings: rows, total: rows.length === 1 ? 1 : 134}});
+  });
+  await page.goto("/rankings");
+  const mine = page.getByRole("button", {name: "My teams only"});
+  await mine.click();
+  await expect(page.getByRole("row", {name: /My late XI/})).toContainText("#134");
+  await expect(page.getByText("First team")).toHaveCount(0);
+  await page.getByRole("searchbox", {name: "Find a team"}).fill("late");
+  day = "2026-10-13";
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByText("New day", {exact: false})).toBeVisible();
+  await expect(mine).toHaveCount(0);
+  await expect(page.getByRole("searchbox", {name: "Find a team"})).toHaveValue("");
+});
+
 test("rankings recover after an outage and a closed XI can be tried in Free Draft", async ({page}) => {
   const team = practiceLineup();
   let attempts = 0;
@@ -26,6 +49,7 @@ test("rankings recover after an outage and a closed XI can be tried in Free Draf
   await filter.fill("champ");
   await page.getByRole("button", {name: "View lineup for Champions"}).click();
   await expect(page.getByRole("list", {name: "Champions playing XI"}).getByRole("listitem")).toHaveCount(11);
+  await expect(page.getByRole("link", {name: "Face this XI"})).toHaveAttribute("href", /^\/free\?challenge=/);
   await page.getByRole("link", {name: "Try this XI"}).click();
   await expect(page.getByRole("button", {name: "Play tournament"})).toBeDisabled();
   await page.getByRole("button", {name: "Use this XI"}).click();

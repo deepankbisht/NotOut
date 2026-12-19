@@ -5,7 +5,7 @@ import {Fragment, useEffect, useState} from "react";
 import {ArrowRight, ChevronDown, Clock3, RefreshCw, Search, Trophy} from "lucide-react";
 import type {Challenge} from "../../lib/draft";
 import type {Board, Position, Ranking, RankingView} from "../../lib/leaderboard";
-import {freeDraftLink} from "../../lib/lineup-link";
+import {challengeLink, freeDraftLink} from "../../lib/lineup-link";
 import {Countdown} from "../countdown";
 import {gameRequest} from "../game-request";
 
@@ -115,15 +115,20 @@ export function Rankings({initialTab = "daily", compact = false}: {initialTab?: 
 
 function BoardRows({tab, compact}: {tab: RankingView; compact: boolean}) {
   const {feed, recovery} = useRankings(tab + (compact ? "&preview=1" : ""), selectBoard);
-  const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<string>();
   if (!feed) return recovery || <p className="inline-empty" role="status">Loading rankings…</p>;
+  return <>{recovery}<Standings key={feed.day} feed={feed} tab={tab} compact={compact} /></>;
+}
+
+function Standings({feed, tab, compact}: {feed: Feed; tab: RankingView; compact: boolean}) {
+  const [query, setQuery] = useState("");
+  const [personal, setPersonal] = useState(false);
+  const [open, setOpen] = useState<string>();
   const {total, rankings, deadline, day} = feed;
   const previous = tab === "previous";
   const mine = rankings.find((row) => row.mine);
-  const rows = rankings.filter((row) => row.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const rows = rankings.filter((row) => (!personal || !mine || row.mine) &&
+    row.name.toLowerCase().includes(query.trim().toLowerCase()));
   return <>
-    {recovery}
     {!compact && <div className="board-facts">
       <div><b>{total.toLocaleString("en-IN")}</b> {total === 1 ? "team" : "teams"} · {tab === "daily" ? formatDay(day) : periods[tab]}</div>
       {tab === "daily" && <div className="deadline"><Clock3 size={15} /> Resets in <Countdown until={deadline} /></div>}
@@ -136,8 +141,14 @@ function BoardRows({tab, compact}: {tab: RankingView; compact: boolean}) {
       {compact && <Link className="quiet" href="/daily">Daily Draft <ArrowRight size={15} /></Link>}
     </div> : <>
       {!compact && <div className="board-tools">
-        <label className="search-field"><Search size={16} /><input type="search" placeholder="Find a team" aria-label="Find a team"
-          value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+        <div className="board-filters">
+          <label className="search-field"><Search size={16} /><input type="search" placeholder="Find a team" aria-label="Find a team"
+            value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+          {mine && <button className="outline" aria-pressed={personal} onClick={() => {
+            setPersonal(!personal);
+            setQuery("");
+          }}>My teams only</button>}
+        </div>
         <small>{tab === "daily" ? "Lineups unlock at midnight IST" :
           tab === "all" ? "Open a past team to inspect its XI" : "Original five-match format"}</small>
       </div>}
@@ -186,8 +197,12 @@ function TryTeam({players}: {players: NonNullable<Ranking["lineup"]>}) {
   const keeper = players.find((p) => p.keeper)?.id;
   if (!captain || !keeper || players.length !== 11 || !players.every((p) => p.id)) return null;
   const bowlingOrder = players.filter((p) => p.bowlingSlot).sort((a, b) => a.bowlingSlot - b.bowlingSlot).map((p) => p.id);
-  const link = freeDraftLink({ids: players.map((p) => p.id), captain, keeper, bowlingOrder});
-  return <Link className="quiet" href={link} prefetch={false}>Try this XI <ArrowRight size={15} /></Link>;
+  const bowlingPlan = players.find((p) => p.captain)?.bowlingPlan;
+  const xi = {ids: players.map((p) => p.id), captain, keeper, bowlingOrder, bowlingPlan};
+  return <div className="rival-links">
+    <Link className="quiet" href={challengeLink(xi)} prefetch={false}>Face this XI <ArrowRight size={15} /></Link>
+    <Link className="quiet" href={freeDraftLink(xi)} prefetch={false}>Try this XI <ArrowRight size={15} /></Link>
+  </div>;
 }
 
 function formatRate(rate?: number) {
