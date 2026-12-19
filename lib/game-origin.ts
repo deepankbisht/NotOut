@@ -18,14 +18,15 @@ function localHost(hostname: string) {
     || (first === 172 && second >= 16 && second <= 31);
 }
 
-export function gameOrigin(headers: Headers, protocol: string, configured: URL | undefined) {
+export function gameOrigin(headers: Headers, protocol: string, configured: URL | undefined, wifiOrigin?: string) {
   const site = headers.get("sec-fetch-site");
   if (site && site !== "same-origin" && site !== "none") return;
   const host = headers.get("host");
   if (!host || /[\s,/?#@\\]/.test(host)) return;
   const target = URL.parse((configured?.protocol ?? protocol) + "//" + host);
   if (!target || (configured && configured.origin !== target.origin)) return;
-  if (target.protocol !== "https:" && !localHost(target.hostname)) return;
+  const wifiName = target.hostname.endsWith(".local") && target.origin === wifiOrigin;
+  if (target.protocol !== "https:" && !localHost(target.hostname) && !wifiName) return;
   const source = headers.get("origin");
   if (source !== null && source !== target.origin) return;
   return target;

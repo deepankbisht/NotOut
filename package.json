@@ -31,6 +31,7 @@
     "test:app": "npm run build && playwright test",
     "db:migrate": "node --import tsx scripts/migrate.ts",
     "start:local": "node scripts/local-stack.mjs preview",
+    "start:wifi": "node scripts/local-stack.mjs wifi",
     "test:scale": "node scripts/local-stack.mjs test",
     "test:load": "node scripts/local-stack.mjs load"
   },

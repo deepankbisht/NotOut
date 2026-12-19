@@ -11,8 +11,8 @@ import {Client} from "pg";
 import {createClient} from "@redis/client";
 
 const [mode, size] = process.argv.slice(2);
-const preview = mode === "preview";
-if (!["preview", "test", "load"].includes(mode)) throw new Error("Choose preview, test or load");
+const preview = mode === "preview" || mode === "wifi";
+if (!preview && !["test", "load"].includes(mode)) throw new Error("Choose preview, wifi, test or load");
 if (mode === "load" && !["1000","10000"].includes(size)) throw new Error("Choose 1000 or 10000 users");
 const host = "127.0.0.1";
 const redisBinary = process.env.REDIS_SERVER || "redis-server";
@@ -83,13 +83,14 @@ try {
     CRICKET_DATABASE_URL: "postgresql://cricket_app:" + password + "@" + host + ":" + pgPort + "/cricket",
     CRICKET_REDIS_URL: cache, CRICKET_NAMESPACE: "local",
     CRICKET_ORIGIN: "", CRICKET_RUNS_PER_MINUTE: "12000", CRICKET_QUEUE_LIMIT: "10000",
+    CRICKET_COMPACT_RUNS: process.env.CRICKET_COMPACT_RUNS ?? (preview ? "0" : "1"),
     CRICKET_DISPOSABLE: preview ? "0" : "1"};
   const source = resolve(".local/100xcricket.sqlite");
   if (mode !== "test") {
     await run(["--import","tsx","scripts/migrate.ts", ...(preview && existsSync(source) ? ["--sqlite",source] : [])], env);
   }
   if (preview) {
-    await run(["scripts/start.mjs","--hostname",host,"--port","3000"], env);
+    await run(["scripts/start.mjs","--hostname",host,"--port","3000", ...(mode === "wifi" ? ["--wifi"] : [])], env);
   } else if (mode === "test") {
     await run(["--import","tsx","--test","tests/scale.test.ts"], env);
     await run(["node_modules/@playwright/test/cli.js","test","--project=integration","--project=load"], env);

@@ -4,6 +4,19 @@ import {test} from "node:test";
 import {issueSession, sessionLifetime, verifySession} from "../../lib/browser-session";
 import {gameOrigin, publicOrigin} from "../../lib/game-origin";
 
+test("a Wi-Fi preview permits its exact local name and port while preserving origin checks", () => {
+  const host = "cricket-laptop.local:3000";
+  const origin = "http://" + host;
+  const same = new Headers({host, origin});
+  assert.equal(gameOrigin(same, "http:", undefined), undefined);
+  assert.equal(gameOrigin(same, "http:", undefined, origin)?.origin, origin);
+  for (const other of ["other.local:3000", "cricket-laptop.local:3001", "cricket-laptop.local.example:3000"]) {
+    assert.equal(gameOrigin(new Headers({host: other}), "http:", undefined, origin), undefined);
+    assert.equal(gameOrigin(new Headers({host, origin: "http://" + other}), "http:", undefined, origin), undefined);
+  }
+  assert.equal(gameOrigin(same, "http:", publicOrigin("https://cricket.example"), origin), undefined);
+});
+
 test("production HTTP cookies stay on local previews and the configured host must match", () => {
   for (const host of ["localhost:3000", "127.0.0.1:3000", "[::1]:3000", "192.168.1.3:3000"]) {
     assert.equal(gameOrigin(new Headers({host}), "http:", undefined)?.host, host);
