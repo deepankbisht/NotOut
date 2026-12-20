@@ -1,6 +1,46 @@
 import {expect, test, type Page} from "@playwright/test";
 import {archiveMatchHref, archiveSeasons} from "../lib/ipl-history";
 
+test("archive filters find head-to-head playoffs and survive reopening the season", async ({page}) => {
+  await page.goto("/seasons/2008#matches");
+  const matches = page.locator("#matches");
+  const rows = matches.getByRole("listitem");
+  await expect(rows).toHaveCount(58);
+  await matches.getByLabel("Match stage").selectOption("playoffs");
+  await expect(rows).toHaveCount(3);
+  await matches.getByLabel("Filter by team").selectOption("rr-2008");
+  await expect(rows).toHaveCount(2);
+  await matches.getByLabel("Filter by opponent").selectOption("csk-2008");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Final");
+  await page.reload();
+  await expect(rows).toHaveCount(1);
+  await rows.getByRole("link").click();
+  await expect(page.getByRole("region", {name: "Match summary"})).toContainText("Rajasthan Royals");
+  await page.goBack();
+  await expect(rows).toHaveCount(1);
+  await matches.getByLabel("Filter by opponent").selectOption("kxip-2008");
+  await expect(matches.getByText(/No matches/)).toBeVisible();
+  await matches.getByRole("button", {name: "Clear filters"}).click();
+  await expect(rows).toHaveCount(58);
+  await expect(page).toHaveURL(/\/seasons\/2008#matches$/);
+  await page.goto("/seasons/2026?team=bad&opponent=bad&stage=bad#matches");
+  await expect(rows).toHaveCount(74);
+  // The next filter can change before the router has transitioned to the previous URL.
+  await matches.locator("select").evaluateAll((selects) => {
+    for (const [i, value] of ["rcb-2026", "gt-2026", "playoffs"].entries()) {
+      (selects[i] as HTMLSelectElement).value = value;
+      selects[i].dispatchEvent(new Event("change", {bubbles: true}));
+    }
+  });
+  await expect(rows).toHaveCount(2);
+  await matches.getByRole("button", {name: "Clear filters"}).click();
+  await expect(rows).toHaveCount(74);
+  await matches.getByLabel("Match stage").selectOption("playoffs");
+  await expect(rows).toHaveCount(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
+});
+
 async function checkTables(page: Page, selector: string) {
   await page.evaluate(() => document.fonts.ready);
   const widths = await page.locator(selector).evaluateAll((tables) =>
