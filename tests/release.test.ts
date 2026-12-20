@@ -1,57 +1,13 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {spawn} from "node:child_process";
-import {once} from "node:events";
 import {cp, mkdtemp, readdir, rm} from "node:fs/promises";
 import {get} from "node:http";
-import {createServer} from "node:net";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {setTimeout as delay} from "node:timers/promises";
 import {dailyLineup} from "./lineups";
 import type {RatedRun} from "../lib/simulation";
 import {archiveMatchHref, archiveSeasons} from "../lib/ipl-history";
-
-async function runServer(root: string, database: string, visit: (url: string) => Promise<void>,
-  mode: "local" | "wifi" | "secure" = "local") {
-  const probe = createServer();
-  probe.listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const address = probe.address();
-  assert.ok(address && typeof address === "object");
-  const url = "http://127.0.0.1:" + address.port;
-  probe.close();
-  await once(probe, "close");
-  const server = spawn(process.execPath, ["server.js"], {
-    cwd: root,
-    env: {HOSTNAME: "127.0.0.1", PORT: String(address.port), CRICKET_DB_PATH: database,
-      ...(mode === "secure" && {CRICKET_ORIGIN: url.replace("http:", "https:")}),
-      ...(mode === "wifi" && {CRICKET_WIFI_ORIGIN: "http://cricket-laptop.local:3000",
-        CRICKET_WIFI_SHARE: "http://192.168.1.42:3000"}),
-      NEXT_TELEMETRY_DISABLED: "1", NODE_ENV: "production"},
-    stdio: ["ignore", "ignore", "inherit"],
-  });
-  const stopped = once(server, "exit");
-  try {
-    for (let i = 0; i < 100; i++) {
-      if (server.exitCode !== null) throw new Error("The standalone server exited before it was ready");
-      const health = await fetch(url + "/api/health", {signal: AbortSignal.timeout(3000)}).catch(() => null);
-      if (health) {
-        assert.equal(health.status, 200);
-        assert.deepEqual(await health.json(), {status: "ready"});
-        await visit(url);
-        return;
-      }
-      await delay(100);
-    }
-    throw new Error("Timed out starting the standalone server");
-  } finally {
-    server.kill("SIGTERM");
-    const timeout = setTimeout(() => server.kill("SIGKILL"), 5000);
-    await stopped;
-    clearTimeout(timeout);
-  }
-}
+import {runServer} from "./standalone";
 
 // Connect over loopback so this check works on CI without a local DNS responder.
 function gameStatus(url: string, host: string, origin = "http://" + host) {
