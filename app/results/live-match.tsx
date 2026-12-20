@@ -1,21 +1,28 @@
 import {useEffect, useMemo, useState, type ReactNode} from "react";
 import {formatOvers, matchPlayback, nextOverStep, runRate} from "../../lib/match-playback";
 import type {Match} from "../../lib/simulation";
+import type {Delivery} from "./run-storage";
 
-export function LiveMatch({match, stage, team, tempo, ultraFast, strength, onComplete}: {
+export function LiveMatch({match, stage, team, tempo, ultraFast, strength, initial, onProgress, onComplete}: {
   match: Match;
   stage: string;
   team: string;
   tempo: number;
   ultraFast: boolean;
   strength: ReactNode;
+  initial?: Delivery;
+  onProgress: (delivery: Delivery) => void;
   onComplete: () => void;
 }) {
-  const [step, setStep] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [step, setStep] = useState(initial?.step ?? 0);
+  const [paused, setPaused] = useState(initial?.paused ?? false);
   const frames = useMemo(() => matchPlayback(match), [match]);
   const frame = frames[step];
   const last = step === frames.length - 1;
+
+  useEffect(() => {
+    onProgress({step, paused});
+  }, [onProgress, step, paused]);
 
   useEffect(() => {
     if (paused) return;

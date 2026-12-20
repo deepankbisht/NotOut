@@ -5,6 +5,23 @@ import {matchReport} from "../../lib/match-report";
 import {simulateTournament} from "../../lib/simulation";
 import {tournamentFigures} from "../../lib/tournament-stats";
 import {practiceLineup} from "../lineups";
+import {clearRun, readRun, rememberPlayback, rememberRun} from "../../app/results/run-storage";
+
+test("replacing or clearing a tournament discards late playback updates", () => {
+  const result = simulateTournament(practiceLineup(), "resume");
+  const progress = {revealed: 3, automatic: true, speed: "Ultra fast" as const, live: {step: 22, paused: true}};
+  rememberRun(result, "practice");
+  rememberPlayback("practice", result, progress);
+  assert.deepEqual(readRun("practice")?.playback, progress);
+  assert.equal(readRun("daily"), undefined);
+  const next = {...result};
+  rememberRun(next, "practice");
+  rememberPlayback("practice", result, progress);
+  assert.equal(readRun("practice")?.playback, undefined);
+  clearRun("practice");
+  rememberPlayback("practice", next, progress);
+  assert.equal(readRun("practice"), undefined);
+});
 
 test("download covers the current XIs and both tie-break rounds, with old saves labelled", () => {
   const result = simulateTournament(practiceLineup(), "tie-check-99");

@@ -12,24 +12,22 @@ import {ChallengeButton} from "../challenge";
 import {useShareLink, wifiUnavailable} from "../share";
 import {challengeLink, freeDraftLink} from "../../lib/lineup-link";
 import {eliteOpponentStrength, leagueMatches, minimumBowlingOptions, qualifyingWins, teamScale} from "../../lib/rules";
-import type {Match, RunResult} from "../../lib/simulation";
+import type {Match} from "../../lib/simulation";
 import {clearDraft} from "../draft-session";
 import {MyRanks} from "../rankings/board";
 import {Pitch} from "../pitch";
 import {LiveMatch} from "./live-match";
-import {readRun} from "./run-storage";
+import {clearRun, playbackTempo, readRun, rememberPlayback, type Delivery, type PlaybackSpeed, type SavedRun} from "./run-storage";
 import {Scorecard} from "./scorecard";
 import {TournamentStats} from "./tournament-stats";
 
 const draftRoute: Record<Mode, string> = {solo: "/play", daily: "/daily", practice: "/free"};
-const playbackTempo = {Slow: 220, Normal: 110, Fast: 35, "Ultra fast": 17};
-type PlaybackSpeed = keyof typeof playbackTempo;
 const speedOptions = Object.keys(playbackTempo) as PlaybackSpeed[];
 const fixtureLabel = (match: Match, index: number) => match.stage === "League stage" ? `League match ${index + 1}` : match.stage;
 
 export function ResultsScreen({mode, summary}: {mode: Mode; summary: boolean}) {
   const router = useRouter();
-  const [run, setRun] = useState<RunResult>();
+  const [run, setRun] = useState<SavedRun>();
   const [returning, setReturning] = useState(false);
 
   useEffect(() => {
@@ -43,19 +41,21 @@ export function ResultsScreen({mode, summary}: {mode: Mode; summary: boolean}) {
   }, [mode, router]);
 
   return <main className="shell result-page">
-    {run ? <Tournament result={run} mode={mode} summary={summary} /> : <section className="panel completed">
+    {run ? <Tournament saved={run} mode={mode} summary={summary} /> : <section className="panel completed">
       <Trophy size={34} /><h1>{returning ? "Returning to the draft…" : "Loading scorecard…"}</h1>
       <Link className="primary" href={draftRoute[mode]}>Draft your XI</Link>
     </section>}
   </main>;
 }
 
-function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; summary: boolean}) {
+function Tournament({saved, mode, summary}: {saved: SavedRun; mode: Mode; summary: boolean}) {
   const router = useRouter();
-  const [revealed, setRevealed] = useState(summary ? result.matches.length : 0);
-  const [automatic, setAutomatic] = useState(false);
-  const [playing, setPlaying] = useState(!summary && result.matches.length > 0);
-  const [speed, setSpeed] = useState<PlaybackSpeed>("Normal");
+  const {result, playback} = saved;
+  const [initial, setInitial] = useState(playback);
+  const [revealed, setRevealed] = useState(playback?.revealed ?? (summary ? result.matches.length : 0));
+  const [automatic, setAutomatic] = useState(playback?.automatic ?? false);
+  const [playing, setPlaying] = useState(playback ? Boolean(playback.live) : !summary && result.matches.length > 0);
+  const [speed, setSpeed] = useState<PlaybackSpeed>(playback?.speed ?? "Normal");
   const shareLink = useShareLink();
   const [copyState, setCopyState] = useState<{message: string; link?: string; text?: string}>();
   const [downloadState, setDownloadState] = useState("");
@@ -100,6 +100,14 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
     return leader ? [{label: "Top performer", name: leader.name, value: `${leader.points.toFixed(1)} pts`}] : [];
   }, [result]);
 
+  const saveProgress = useCallback((delivery?: Delivery) => {
+    rememberPlayback(mode, result, {revealed, automatic, speed, live: delivery});
+  }, [mode, result, revealed, automatic, speed]);
+
+  useEffect(() => {
+    if (!live) saveProgress();
+  }, [live, saveProgress]);
+
   useEffect(() => {
     if (!automatic || finished || playing) return;
     const timer = setTimeout(() => setPlaying(true), ultraFast ? 75 : 350);
@@ -112,6 +120,7 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
   }, [revealed]);
 
   function replay() {
+    setInitial(undefined);
     setRevealed(0);
     setAutomatic(false);
     setPlaying(result.matches.length > 0);
@@ -123,6 +132,7 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
 
   function playAgain() {
     clearDraft(mode);
+    clearRun(mode);
     router.push(draftRoute[mode]);
   }
 
@@ -195,6 +205,7 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
         ? "Semifinal qualified" : shownLeague.length === leagueLength ? "League stage complete" : `${qualifyingWins} wins to qualify`}</span>
     </div>}
     {live && <LiveMatch key={revealed} match={live} stage={fixtureLabel(live, revealed)} team={result.name}
+      initial={initial?.revealed === revealed ? initial.live : undefined} onProgress={saveProgress}
       strength={<OpponentStrength match={live} />} tempo={playbackTempo[speed]} ultraFast={ultraFast} onComplete={finishMatch} />}
     {!finished && !playing && <section className="panel next-match">
       <span><Flag size={17} />{automatic ? "Next match starts shortly" : result.matches[revealed].opponent}</span>
