@@ -74,6 +74,15 @@
 .archive-leaders li b { float: right; padding-left: 5px; font-variant-numeric: tabular-nums; }
 .archive-leaders small { color: var(--muted); }
 .archive-record th:first-child { min-width: 155px; }
+.match-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 10px; }
+.match-filters select { flex: 0 1 auto; min-width: 0; max-width: 100%; min-height: 42px; padding: 6px 9px;
+  border: 1px solid var(--line); border-radius: 5px; color: var(--accent-dark); background: var(--surface); font-weight: 650; }
+.match-filters span { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: auto; }
+.match-filters .quiet { padding-inline: 6px; }
+@media (max-width: 700px) {
+  .match-filters select:not(:last-of-type) { flex-basis: 100%; }
+  .match-filters select:last-of-type { flex: 1 0 auto; }
+}
 .archive-matches { margin: 0; padding: 0; list-style: none; }
 .archive-matches li + li { border-top: 1px solid var(--line-soft); }
 .archive-match-row { display: grid; grid-template-columns: 100px minmax(120px, .9fr) minmax(160px, 1.7fr) 16px;

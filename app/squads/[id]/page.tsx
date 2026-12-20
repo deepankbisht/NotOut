@@ -64,9 +64,9 @@ export default async function SquadPage({params}: {params: Promise<{id: string}>
       </div>
     </section>
 
-    <section className="archive-section">
+    <section id="matches" className="archive-section">
       <div className="section-heading"><h2>Matches</h2></div>
-      <ArchiveMatches year={season.year} matches={matches} />
+      <ArchiveMatches year={season.year} matches={matches} squad={id} />
     </section>
   </main>;
 }
