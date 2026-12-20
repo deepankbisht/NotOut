@@ -39,13 +39,20 @@ async function port() {
 }
 async function run(args, env) {
   const child = spawn(process.execPath, args, {env, stdio: "inherit"});
-  const stop = () => child.kill("SIGTERM");
+  let stopping = false;
+  const stop = () => {
+    stopping = true;
+    child.kill("SIGTERM");
+  };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   const [code, signal] = await once(child, "exit");
   process.off("SIGINT", stop);
   process.off("SIGTERM", stop);
-  if (code !== 0 && !(preview && signal)) throw new Error("Local command failed");
+  // Next handles Ctrl+C and SIGTERM itself and returns the corresponding shell status.
+  if (stopping && args[0] === "scripts/start.mjs" &&
+    (signal === "SIGINT" || signal === "SIGTERM" || code === 130 || code === 143)) return;
+  if (code !== 0) throw new Error("Local command failed");
 }
 
 let postgresStarted = false;
