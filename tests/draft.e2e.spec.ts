@@ -51,6 +51,24 @@ test("a batting slot filters a mobile roster and only offers placement at that n
   await expect(page.getByRole("list", {name: "Batting order"}).getByRole("listitem").nth(1)).toContainText("Rohit Sharma");
 });
 
+test("Free Draft counts visible eligible picks and finds a player by franchise name", async ({page}) => {
+  await page.setViewportSize({width: 360, height: 780});
+  await page.goto("/free");
+  const position = page.getByRole("combobox", {name: "Filter by batting slot"});
+  await position.selectOption("11");
+  await page.getByRole("button", {name: "BAT", exact: true}).click();
+  await expect(page.getByText(/No eligible players match this filter at No. 11/)).toBeVisible();
+  await expect(page.locator(".eligibility-bar")).toContainText("0 available");
+  await page.getByRole("button", {name: "Clear filters"}).click();
+  const choices = page.getByRole("table").getByRole("button", {name: /^Select /, disabled: false});
+  await expect(position).toHaveValue("0");
+  await expect(page.locator(".eligibility-bar")).toContainText(`${await choices.count()} available`);
+  await page.getByRole("searchbox", {name: "Search all IPL players"}).fill("Rohit Mumbai Indians 2020");
+  await page.getByRole("button", {name: /Rohit Sharma · MI 2020/}).click();
+  await slot(page, "Rohit Sharma", 1).click();
+  await expect(page.getByRole("list", {name: "Batting order"}).getByRole("listitem").first()).toContainText("Rohit Sharma");
+});
+
 test("Free Draft keeps a chosen batting slot across searches and squad changes", async ({page}) => {
   await page.goto("/free");
   const position = page.getByRole("combobox", {name: "Filter by batting slot"});
@@ -98,7 +116,7 @@ test("the pitch offers exactly the legal batting positions and a placed player c
   await expect(order.getByRole("listitem").first()).toContainText("Quinton de Kock");
   await order.getByRole("button", {name: "Select Quinton de Kock to swap"}).click();
   await order.getByRole("button", {name: "Batting slot 3, empty"}).click();
-  await expect(page.getByRole("status")).toContainText("did not bat at No. 3");
+  await expect(page.getByRole("complementary").getByRole("status")).toContainText("did not bat at No. 3");
 });
 
 test("returning to Free Draft keeps the last squad and XI until refresh", async ({page}) => {
@@ -321,7 +339,7 @@ test("lower-order search and swaps accept a bowler with no innings while No. 7 s
   await expect(order.getByRole("listitem").nth(10)).toContainText("Jayant Yadav");
   await select("Jayant Yadav");
   await order.getByRole("button", {name: "Batting slot 7, empty"}).click();
-  await expect(page.getByRole("status")).toContainText("did not bat at No. 7");
+  await expect(page.getByRole("complementary").getByRole("status")).toContainText("did not bat at No. 7");
   await page.getByRole("button", {name: "Quick fill"}).click();
   await expect(order.getByRole("listitem").nth(10)).toContainText("Jayant Yadav");
 });

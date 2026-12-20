@@ -364,7 +364,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
     && (!battingSlot || available?.placements.get(player.id)?.includes(battingSlot))
     && (!eligibleOnly || isEligible(player))) ?? [];
   const canPick = squad?.players.some((player) => available?.issues.get(player.id) === null);
-  const visiblePick = roster.some((player) => available?.issues.get(player.id) === null);
+  const eligibleCount = roster.filter(isEligible).length;
   const finalRole = !lineup.keeper ? "a wicketkeeper" : bowlingOptions < minimumBowlingOptions ? "a bowling option" : "a player";
 
   return <main className="shell draft-page">
@@ -479,7 +479,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
             </select>}
             <label><input type="checkbox" checked={eligibleOnly} onChange={(event) => setEligibleOnly(event.target.checked)} />
               Eligible only</label>
-            <span>{squad.players.filter(isEligible).length} of {squad.players.length} available</span>
+            <span role="status">{eligibleCount} available</span>
           </div>
           <div className="roster-header">
             <div className="roster-tools">
@@ -509,7 +509,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
             {fieldMode ? canReroll ? "Re-roll for a squad that can complete your XI." : "Undo your last pick to leave room for a valid XI."
               : "Try another squad or replace an earlier pick to complete your XI."}
           </p>}
-          {!full && canPick && !visiblePick && !battingSlot && <p className="lineup-hint">Switch to All players to see eligible picks.</p>}
+          {!full && canPick && !eligibleCount && !battingSlot && <p className="lineup-hint">Switch to All players to see eligible picks.</p>}
           {roster.length ? <div className="table-scroll roster-scroll">
             <table className="draft-table" aria-label={`${squad.club} ${squad.year} player roster`}>
               <thead><tr>
@@ -542,7 +542,10 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
               })}
             </table>
           </div> : <p className="inline-empty">{battingSlot ? <>
-            No eligible players match this filter at No. {battingSlot}. <button className="quiet" onClick={() => filterBySlot(0)}>Clear filters</button>
+            No eligible players match this filter at No. {battingSlot}. <button className="quiet" onClick={() => {
+              setEligibleOnly(false);
+              filterBySlot(0);
+            }}>Clear filters</button>
           </> : eligibleOnly ? "No eligible players match this filter." : "No players match that role in this squad."}</p>}
         </>}
       </section>
