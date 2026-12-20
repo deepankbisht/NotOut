@@ -48,6 +48,9 @@ To run one application suite, use `npm run test:app -- --project=integration` or
 
 ## Draft suggestions and scorecards
 
+- In Free Draft, search by player, franchise name, team code or year. The available player count follows the current role and batting slot filters.
+- Return to the draft room in the same tab to resume the last match in each mode. Playback keeps the current delivery, speed, pause state and automatic mode in memory. Refreshing clears that progress. A submitted Daily scorecard remains available through Daily Draft until the reset.
+- In the archive, filter a season by team, opponent and stage. A squad page fixes the team. The URL keeps the chosen filters, so you can bookmark a matchup or return to it from a scorecard.
 - Select an open batting number in Free Draft to search that slot across all seasons or see six suggestions. Each suggestion uses a different cricketer’s highest eligible season. The fast eligibility check verifies the pool has at least 11 distinct domestic bowling options at each position and reserves a legal keeper slot. Smaller pools fall back to the full search. Solo and Daily always check the remaining rolls.
 - The live panel shows the last six deliveries, including wides, and calculates current and required rates using legal balls. The comparison chart pairs each line with [text scores](https://www.w3.org/WAI/tutorials/images/complex/) for the selected over. Move the slider with touch or arrow keys. A short innings ends at its actual ball count.
 - Use Match by match to inspect or download the current scorecard as plain text. It includes both teams and any Super Overs. Earlier matches keep their result only. Older saves may lack opponent figures or delivery details.
@@ -66,11 +69,11 @@ Build with `npm run build`. Put `initdb`, `pg_ctl` and `redis-server` on PATH. Y
 | `npm run test:load -- 1000` | Run the smaller simultaneous submission test |
 | `npm run test:load -- 10000` | Run the full local burst. Allow enough RAM, CPU, disk and open files for 10,000 connections |
 
-For Wi-Fi play, stop any existing preview and run `npm run start:wifi`. Choose **Share Wi-Fi link** beside Play on the homepage or use the numeric HTTP link printed by the launcher. Players can open that address on the same trusted network. Challenges and XI links use that address even when created on localhost. If automatic copying is unavailable, select the displayed text. All gameplay stays on your local network.
+For Wi-Fi play, stop any existing preview and run `npm run start:wifi`. Choose **Share Wi-Fi link** beside Play on the homepage. Scan the QR code or use the numeric HTTP link printed by the launcher. The browser generates the code locally and checks the address when the tab regains focus and every 30 seconds while the code is visible. Players can open that address on the same trusted network. Challenges and XI links use that address even when created on localhost. If automatic copying is unavailable, select the displayed text. All gameplay stays on your local network.
 
 The launcher detects the macOS Wi-Fi interface and also prints the Mac’s Bonjour name when available. Some browsers cannot resolve `.local` names. Keep using the same link for a Daily run because each hostname has its own browser session. A browser must already be allowed to reach the local network over HTTP. The game cannot grant browser or device permissions.
 
-On other systems set `CRICKET_WIFI_INTERFACE` to the Wi-Fi interface name (for example, `wlan0`). Wi-Fi sharing is restricted to the selected private IPv4 subnet and, for Bonjour, link-local IPv6 on that adapter. Keep the host awake. Restart the preview if the Wi-Fi address changes. Guest networks with device isolation can block connections between devices.
+On other systems set `CRICKET_WIFI_INTERFACE` to the Wi-Fi interface name (for example, `wlan0`). Wi-Fi sharing is restricted to the selected private IPv4 subnet and, for Bonjour, link-local IPv6 on that adapter. Keep the host awake. The preview checks for address changes every five seconds. If the address changes on the same subnet, use **Share Wi-Fi link** on localhost to send the new address. Old numeric links expire. Sharing pauses off that subnet. Restart the preview to share on a different trusted network. Guest networks with device isolation can block connections between devices.
 
 If a device times out, run `CRICKET_WIFI_FALLBACK=1 CRICKET_WIFI_DEBUG=1 npm run start:wifi` to also serve the game on the numeric Wi-Fi address at port 8080. The terminal reports incoming connections and subnet rejections without logging the device address or requests. Open `/api/health` on the affected device to check if it can reach the game.
 

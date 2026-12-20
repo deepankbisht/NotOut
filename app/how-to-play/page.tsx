@@ -12,7 +12,7 @@ export default function HowToPlayPage() {
       <section><h2>Roll and draft</h2><p>Each roll reveals one IPL franchise and season from 2008 to 2026. Pick one player from that roster, then roll again. You get three re-rolls. Choose Eligible only to see who can still fit your XI.</p>
         <p>In <Link href="/play">Solo</Link>, choose Classic for season stats or Blind draft to pick from memory. Ratings appear when you finish. In <Link href="/free">Free Draft</Link>, search by player name across seasons, browse any squad or use Quick fill to complete the open spots.</p>
         <p>In Free Draft, choose an empty slot and select Suggest players to see up to six eligible cricketers across all squads. Search and squad changes keep that slot selected until you fill it or clear the filter.</p>
-        <p>You can leave and return to a draft in this tab. Refreshing the page clears unfinished picks.</p></section>
+        <p>Search by franchise, team code or year to narrow your picks. Try “Rohit Mumbai 2020”. You can leave and return to a draft in this tab. Refreshing the page clears unfinished picks.</p></section>
       <section><h2>Set your XI</h2>
         <p>Choose Set formation to pick exact numbers of batters, wicketkeepers, all-rounders and bowlers. The counts must add up to 11. Edit formation keeps your current picks. Choose Use flexible XI to remove role targets.</p>
         <p>Quick fill, search and squad rolls respect your formation. When a squad has no eligible picks, re-roll or adjust the mix. The keeper counts as a separate role. You can draft more than one and select who keeps.</p>
@@ -27,6 +27,7 @@ export default function HowToPlayPage() {
       <section><h2>Play the tournament</h2><p>Play {leagueMatches} randomly drawn historical IPL opponents. Win at least {qualifyingWins} to reach the semifinal. Both knockout opponents have a historical strength of at least {eliteOpponentStrength}/{teamScale} and play with a tougher match setting.</p>
         <p>A tie goes to a Super Over. The chasing side bats first. In a repeat, the sides switch, dismissed batters stay out and the next opening bowler takes over. After three tied Super Overs, a league game stays tied and the higher seed advances in a knockout.</p>
         <p>Play one match at a time or choose Automatic and Ultra fast. Pause to inspect the last six deliveries and the required run rate. After a match, compare both teams over by over or download the scorecard before you start the next game. Earlier matches show the result.</p>
+        <p>If you leave a match, return to its draft room in the same tab and choose Resume tournament or Resume match. Refreshing clears playback progress. You can still open a locked Daily result from Daily Draft.</p>
         <p>Open Tournament stats at the finish to see how your XI batted, bowled and fielded across all matches. Super Overs are separate from these totals and league net run rate.</p>
         <p>Download a team card at the finish or open Team card and copy an XI link. Friends can try your lineup in Free Draft with a fresh schedule.</p></section>
       <section><h2>Rank your team</h2><p>In <Link href="/daily">Daily Draft</Link>, everyone gets the same draw and league opponents. You get one ranked run per browser each day. Choose a public team name before locking your XI.</p>
