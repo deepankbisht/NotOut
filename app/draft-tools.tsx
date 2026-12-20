@@ -1,6 +1,6 @@
 import {useMemo, useState} from "react";
 import {Search} from "lucide-react";
-import {canBowl, draftAvailability, freeSlotMatches, playersById, playsAt, roles, roleNames, type Formation, type Lineup, type Player} from "../lib/draft";
+import {canBowl, draftAvailability, freeSlotMatches, playersById, playsAt, roles, roleNames, squadsById, type Formation, type Lineup, type Player} from "../lib/draft";
 import {lineupRating, playerRatings} from "../lib/ratings";
 import {teamScale} from "../lib/rules";
 
@@ -27,7 +27,7 @@ export function Strength({players, lineup, blind}: {players: Player[]; lineup: L
 
 const normalize = (name: string) => name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
 const pool = [...playersById.values()].map((player) => ({
-  player, text: normalize(`${player.name} ${player.club} ${player.year}`),
+  player, text: normalize(`${player.name} ${player.club} ${player.year} ${squadsById.get(player.squad)?.club}`),
 })).sort(({player: a}, {player: b}) => (b.rating?.overall ?? -1) - (a.rating?.overall ?? -1) || b.year - a.year);
 
 export function PlayerSearch({slots, position, onChoose, formation}: {
