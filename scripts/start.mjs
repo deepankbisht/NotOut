@@ -18,7 +18,7 @@ let targets;
 if (wifi) {
   if (process.env.HOSTNAME !== "127.0.0.1") throw new Error("Wi-Fi sharing requires the local preview.");
   targets = wifi.wifiTargets();
-  process.env.CRICKET_WIFI_SHARE = "http://" + targets.network.address + ":" + process.env.PORT;
+  process.env.CRICKET_WIFI_SHARE = "";
   const origin = wifi.localWifiOrigin(Number(process.env.PORT));
   if (origin) process.env.CRICKET_WIFI_ORIGIN = origin;
 }

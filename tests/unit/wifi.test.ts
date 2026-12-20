@@ -1,6 +1,52 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {wifiNetwork, wifiLinkLocal} from "../../scripts/wifi.mjs";
+import {wifiNetwork, wifiLinkLocal, wifiBindings} from "../../scripts/wifi.mjs";
+
+test("a renewed Wi-Fi lease replaces both ports and suspends sharing outside the original subnet", async () => {
+  const adapter = (cidr: string) => ({en0: [{family: "IPv4", cidr}]});
+  const first = adapter("192.168.1.42/23");
+  const next = adapter("192.168.0.65/23");
+  const active = new Set<string>();
+  const env = {CRICKET_WIFI_FALLBACK: "1", CRICKET_WIFI_SHARE: ""};
+  let opens = 0;
+  const refresh = wifiBindings(3000, {name: "en0", network: wifiNetwork("en0", first)}, env,
+    async (target: {address: string}, port: number) => {
+      const key = target.address + ":" + port;
+      opens++;
+      active.add(key);
+      return () => { active.delete(key); };
+    });
+  await refresh(first);
+  await refresh(first);
+  assert.equal(opens, 2);
+  assert.equal(env.CRICKET_WIFI_SHARE, "http://192.168.1.42:3000");
+  await refresh(next);
+  assert.deepEqual([...active], ["192.168.0.65:3000", "192.168.0.65:8080"]);
+  assert.equal(env.CRICKET_WIFI_SHARE, "http://192.168.0.65:3000");
+  for (const other of [{}, adapter("192.168.2.10/23"), adapter("192.168.0.65/16"), adapter("203.0.113.1/24")]) {
+    await refresh(other);
+    assert.equal(active.size, 0);
+    assert.equal(env.CRICKET_WIFI_SHARE, "");
+  }
+  await refresh(next);
+  assert.equal(active.size, 2);
+});
+
+test("a failed bind cannot advertise a dead link and can be retried", async () => {
+  const source = {en0: [{family: "IPv4", cidr: "10.1.2.3/24"}]};
+  const env = {CRICKET_WIFI_SHARE: ""};
+  let fail = true;
+  const refresh = wifiBindings(3000, {name: "en0", network: wifiNetwork("en0", source)}, env,
+    async () => {
+      if (fail) throw new Error("busy");
+      return () => {};
+    });
+  await assert.rejects(refresh(source), /busy/);
+  assert.equal(env.CRICKET_WIFI_SHARE, "");
+  fail = false;
+  await refresh(source);
+  assert.equal(env.CRICKET_WIFI_SHARE, "http://10.1.2.3:3000");
+});
 
 test("Bonjour IPv6 connections are limited to the selected Wi-Fi link", () => {
   const interfaces = {
