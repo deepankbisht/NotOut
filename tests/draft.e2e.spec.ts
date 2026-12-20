@@ -222,6 +222,10 @@ test("Daily Draft confirms once, ranks the team and restores its scorecard after
   await page.getByRole("button", {name: "Edit XI"}).click();
   await play.click();
   await page.getByRole("button", {name: "Lock and play"}).click();
+  await page.getByRole("button", {name: "Skip to score"}).click();
+  await page.getByRole("link", {name: "Draft room"}).click();
+  await page.getByRole("link", {name: "Resume tournament"}).click();
+  await expect(page.getByRole("button", {name: "Play match 2", exact: true})).toBeVisible();
   await page.getByRole("button", {name: "Show all results"}).click();
   await expect(page.getByRole("link", {name: /Daily rank #/})).toBeVisible();
   await expect(page.getByRole("link", {name: /All-time rank #/})).toBeVisible();

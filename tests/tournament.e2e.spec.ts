@@ -112,6 +112,44 @@ test("the live match transitions to both scorecards and older matches keep only 
   await expect(previous.getByRole("listitem")).toHaveCount(1);
 });
 
+test("moving between pages keeps the current delivery, playback controls and completed scorecard", async ({page}) => {
+  let submissions = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/api/game")) submissions++;
+  });
+  await page.goto("/free");
+  await page.getByRole("button", {name: "Quick fill"}).click();
+  await page.getByRole("button", {name: /^Appoint .+ captain$/}).first().click();
+  await page.getByRole("button", {name: "Play tournament"}).click();
+  const live = page.getByRole("region", {name: "Match in progress"});
+  await live.getByRole("button", {name: "Skip to score"}).click();
+  await page.getByRole("button", {name: "Play match 2", exact: true}).click();
+  await page.getByRole("button", {name: "Slow", exact: true}).click();
+  await expect(live.getByRole("list", {name: "Last six deliveries"})).toBeVisible();
+  await live.getByRole("button", {name: "Pause"}).click();
+  const snapshot = await live.innerText();
+  await page.getByRole("link", {name: "How to play"}).click();
+  await expect(page.getByRole("heading", {name: "How to play"})).toBeVisible();
+  await page.goBack();
+  await expect(live).toContainText("League match 2");
+  await expect(live.getByRole("button", {name: "Resume", exact: true})).toBeVisible();
+  expect(await live.innerText()).toBe(snapshot);
+  await expect(page.getByRole("button", {name: "Slow", exact: true})).toHaveAttribute("aria-pressed", "true");
+  await live.getByRole("button", {name: "Skip to score"}).click();
+  await page.getByRole("link", {name: "Draft room"}).click();
+  await page.getByRole("link", {name: "Resume tournament"}).click();
+  await expect(page.getByRole("region", {name: "Current match scorecard"})).toContainText("League match 2");
+  await expect(page.getByRole("button", {name: "Play match 3", exact: true})).toBeVisible();
+  await page.getByRole("button", {name: "Show all results"}).click();
+  await page.getByRole("link", {name: "Draft room"}).click();
+  await page.getByRole("link", {name: "View last scorecard"}).click();
+  await expect(page.getByRole("button", {name: "Replay", exact: true})).toBeVisible();
+  expect(submissions).toBe(1);
+  await page.getByRole("button", {name: "Play again"}).click();
+  await expect(page.getByRole("button", {name: "Quick fill"})).toBeVisible();
+  await expect(page.getByRole("link", {name: "View last scorecard"})).toHaveCount(0);
+});
+
 test("the IPL archive exposes both endpoint seasons and opens an archived squad in Free Draft", async ({page}) => {
   await page.goto("/squads/dec-2008");
   await expect(page.getByRole("heading", {name: "Deccan Chargers", exact: true})).toBeVisible();

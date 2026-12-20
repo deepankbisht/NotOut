@@ -16,7 +16,7 @@ import type {RunResult} from "../lib/simulation";
 import {playerRatings, seasonRatingDetails} from "../lib/ratings";
 import {leagueMatches, minimumBowlingOptions, qualifyingWins} from "../lib/rules";
 import {readDraft, rememberDraft, type DraftState} from "./draft-session";
-import {rememberRun} from "./results/run-storage";
+import {clearRun, readRun, rememberRun, type SavedRun} from "./results/run-storage";
 import {PlayerOrder} from "./player-order";
 import {Countdown} from "./countdown";
 import {gameRequest, recoverDaily} from "./game-request";
@@ -57,6 +57,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   const [orderTab, setOrderTab] = useState<"batting" | "bowling">("batting");
   const [pending, setPending] = useState<string>();
   const [dailyResult, setDailyResult] = useState<RunResult | null>(null);
+  const [lastRun, setLastRun] = useState<SavedRun>();
   const [ready, setReady] = useState(mode !== "daily");
   const [dailyUnavailable, setDailyUnavailable] = useState(false);
   const [dailyRequest, setDailyRequest] = useState(0);
@@ -75,6 +76,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   const challenge = rival ? lineupCode(rival) : undefined;
 
   useEffect(() => {
+    setLastRun(readRun(mode));
     const saved = readDraft(mode, initialChallenge.day);
     if (linkedSquad) {
       const next = {...(saved ?? newDraft(mode, initialChallenge.day)), squadId: linkedSquad};
@@ -366,6 +368,12 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   const canPick = squad?.players.some((player) => available?.issues.get(player.id) === null);
   const eligibleCount = roster.filter(isEligible).length;
   const finalRole = !lineup.keeper ? "a wicketkeeper" : bowlingOptions < minimumBowlingOptions ? "a bowling option" : "a player";
+  const lastRival = lastRun?.result.rival;
+  const sameOpponent = lastRival ? Boolean(rival && lineupCode(lastRival) === challenge) : !rival;
+  const completed = lastRun?.playback?.revealed;
+  const finished = lastRun && completed === lastRun.result.matches.length;
+  const canReturn = lastRun && completed !== undefined && sameOpponent && !playing && !offer && !inviting &&
+    (mode !== "daily" || (locked && !finished && lastRun.result.lineup.draft?.seed === day));
 
   return <main className="shell draft-page">
     <div className="draft-masthead">
@@ -377,6 +385,11 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
         : <Link className="outline" href={fieldMode ? "/free" : "/play"}>{fieldMode ? "Free draft" : "Solo draft"}</Link>}
     </div>
 
+    {canReturn && <div className="resume-run panel">
+      <span><Trophy size={16} /> {lastRun.result.name} · {finished ? lastRun.result.stage
+        : rival ? "Head-to-head" : `${completed} ${completed === 1 ? "match" : "matches"} completed`}</span>
+      <Link className="quiet" href={`/results?mode=${mode}`}>{finished ? "View last scorecard" : rival ? "Resume match" : "Resume tournament"}</Link>
+    </div>}
     {rival && <RivalPreview rival={rival} leave={() => router.replace("/free")} />}
     {rival === null && <section className="panel shared-xi">
       <p role="alert">This challenge link is invalid. Ask for a fresh link or play a Free Draft.</p>
@@ -612,6 +625,8 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
         <div className="lineup-actions">
           {lastPick && <button className="quiet" onClick={() => removePlayer(lastPick.id, lastPick.draw)}><Undo2 size={15} /> Undo last pick</button>}
           {(picked.length > 0 || fieldMode && draft.revealed) && <button className="quiet" onClick={() => {
+            clearRun(mode);
+            setLastRun(undefined);
             save(newDraft(mode, day, draft.squadId));
             setEligibleOnly(false);
             setPending(undefined);

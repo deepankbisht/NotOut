@@ -120,6 +120,9 @@
 .draft-masthead { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 10px 16px;
   padding: 0 0 15px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
 .draft-masthead p:not(.eyebrow) { color: var(--muted); font-size: .91rem; margin-top: 4px; }
+.resume-run { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 12px;
+  padding: 7px 13px; margin-bottom: 12px; background: var(--accent-soft); color: var(--accent-dark); font-size: .9rem; }
+.resume-run span { display: flex; align-items: center; gap: 7px; min-width: 0; overflow-wrap: anywhere; }
 .draft-layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(305px, 1fr); align-items: start; gap: 15px; }
 .draft-panel, .lineup-panel { padding: 14px; scroll-margin: 12px; }
 .draft-panel h2 { scroll-margin-top: 14px; }
