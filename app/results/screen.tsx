@@ -9,7 +9,7 @@ import {seasonRatingDetails} from "../../lib/ratings";
 import {bowlingPlans, scheduledOvers} from "../../lib/bowling-plan";
 import {matchMargin} from "../../lib/match-report";
 import {ChallengeButton} from "../challenge";
-import {useShareLink} from "../share";
+import {useShareLink, wifiUnavailable} from "../share";
 import {challengeLink, freeDraftLink} from "../../lib/lineup-link";
 import {eliteOpponentStrength, leagueMatches, minimumBowlingOptions, qualifyingWins, teamScale} from "../../lib/rules";
 import type {Match, RunResult} from "../../lib/simulation";
@@ -138,7 +138,7 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
   }
 
   async function copyResult(linkOnly = false) {
-    const text = linkOnly ? shareLink(freeDraftLink(result.lineup)) : [
+    const text = linkOnly ? await shareLink(freeDraftLink(result.lineup)) : [
         `100xCricket · ${result.name}`, `${result.stage} · ${result.wins}/${result.matches.length} wins`,
         result.teamRating === undefined ? `${result.averagePoints?.toFixed(1) ?? "–"} avg pts` : `Team rating ${result.teamRating.toFixed(1)}/${teamScale}`,
         ...result.matches.flatMap((match) => [
@@ -151,6 +151,10 @@ function Tournament({result, mode, summary}: {result: RunResult; mode: Mode; sum
         }),
         ...(bowlingRotation.length ? ["Bowling rotation · " + bowlingPlans[bowlingPlan].label, ...bowlingRotation.map((player, index) => `${index + 1}. ${player.name}`)] : []),
       ].join("\n");
+    if (text === null) {
+      setCopyState({message: wifiUnavailable});
+      return;
+    }
     try {
       await navigator.clipboard.writeText(text);
       setCopyState({message: linkOnly ? "XI link copied. It opens an unranked Free Draft." : "Result copied"});

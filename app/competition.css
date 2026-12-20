@@ -162,6 +162,12 @@ button.pitch-filter[aria-pressed=false]:not(:hover, :focus-visible) { background
 .challenge-share textarea { resize: vertical; font-family: inherit; }
 .challenge-share input, .challenge-share textarea { display: block; width: 100%; border: 1px solid var(--line); padding: 8px;
   color: var(--accent-dark); border-radius: 4px; font-size: 1rem; }
+.wifi-invite { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 14px;
+  padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.wifi-invite > svg { border: 1px solid var(--line); border-radius: 6px; }
+.wifi-invite > div { flex: 1 1 236px; min-width: 0; }
+.wifi-invite strong { font-size: 1rem; }
+.wifi-invite .quiet { font-size: .82rem; }
 
 .archive-jumps { max-width: 100%; flex-wrap: wrap; }
 .season-xi { overflow: hidden; }
