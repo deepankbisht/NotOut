@@ -20,6 +20,15 @@ test("each published squad matches the season statistics used in the draft", () 
   }
 });
 
+test("switching between matches reuses a season file without mixing seasons", () => {
+  const [latest, previous] = archiveSeasons;
+  const first = getScorecard(latest.year, latest.matches[0]);
+  const other = getScorecard(previous.year, previous.matches[0]);
+  assert.notEqual(first, other);
+  assert.notEqual(first, getScorecard(latest.year, latest.matches[1]));
+  assert.equal(first, getScorecard(latest.year, latest.matches[0]));
+});
+
 test("every archived match has a scorecard with consistent innings totals", () => {
   assert.equal(archiveMatchCount, 1243);
   for (const season of archiveSeasons) {

@@ -141,8 +141,15 @@ export function getSeasonPlayers(team: ArchiveTeam) {
   return seasonPlayers![team.id];
 }
 
+// The 19 archive files are immutable for the lifetime of a build. Load each only on first use.
+const scorecardsByYear = new Map<number, Record<string, Scorecard>>();
+
 export function getScorecard(year: number, match: ArchiveMatch): Scorecard {
-  const file = join(process.cwd(), "data", "ipl-scorecards", `${year}.json`);
-  const scorecards: Record<string, Scorecard> = JSON.parse(readFileSync(file, "utf8"));
+  let scorecards = scorecardsByYear.get(year);
+  if (!scorecards) {
+    const file = join(process.cwd(), "data", "ipl-scorecards", `${year}.json`);
+    scorecards = JSON.parse(readFileSync(file, "utf8")) as Record<string, Scorecard>;
+    scorecardsByYear.set(year, scorecards);
+  }
   return scorecards[match.id];
 }
