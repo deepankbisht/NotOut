@@ -33,6 +33,7 @@ test("a detached release serves its own assets and restores a ranked run after r
   let day = "";
   await runServer(root, database, async (url) => {
     assert.equal(await gameStatus(url, "cricket-laptop.local:3000"), 403);
+    assert.equal((await fetch(url + "/api/wifi")).status, 404);
     const html = await (await fetch(url + "/")).text();
     assert.doesNotMatch(html, /Share Wi-Fi link/);
     const asset = html.match(/src="(\/_next\/static\/[^"]+\.js)"/)?.[1];
@@ -58,6 +59,10 @@ test("a detached release serves its own assets and restores a ranked run after r
 
   await runServer(root, database, async (url) => {
     const host = "cricket-laptop.local:3000";
+    const wifi = await fetch(url + "/api/wifi");
+    assert.equal(wifi.status, 200);
+    assert.match(wifi.headers.get("cache-control") ?? "", /no-store/);
+    assert.deepEqual(await wifi.json(), {origin: "http://192.168.1.42:3000"});
     const home = await (await fetch(url + "/")).text();
     assert.match(home, /Share Wi-Fi link/);
     assert.ok(home.includes("http://192.168.1.42:3000"));
