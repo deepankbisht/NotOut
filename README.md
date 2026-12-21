@@ -15,6 +15,8 @@ Open [localhost:3000](http://localhost:3000). Use `npm run check` for TypeScript
 
 ## Verify a change
 
+The [production readiness report](reports/production-readiness.md) records the checks performed, capacity measurements and remaining public launch requirements.
+
 ```sh
 npx playwright install chromium webkit firefox
 npm audit --audit-level=high
@@ -27,7 +29,9 @@ npm test
 
 To run one application suite, use `npm run test:app -- --project=integration` or substitute `e2e`, `android`, `iphone`, `laptop`, or `load`. The application suites start a production build on `127.0.0.1:3210` with a disposable SQLite database. Device tests use Chromium with Pixel touch settings, WebKit with iPhone touch settings and desktop Firefox. Check a real phone on staging as well, particularly file downloads, clipboard permissions and keyboard interactions.
 
-`npm run test:release` copies the standalone build to a separate directory, checks its assets and historical scorecards, submits a Daily Draft and verifies that it survives a server restart. It also checks cookie handling with a configured HTTPS origin over an internal HTTP connection. It requires an existing build and runs automatically as part of `npm test`.
+The Chromium suite includes automated axe accessibility checks on navigation, drafting, live play and results. Manually check focus order, zoom and screen readers before a public release.
+
+`npm run test:release` copies the standalone build to a separate directory, checks its assets and historical scorecards, submits a Daily Draft and verifies that it survives a server restart. It checks cookies and search metadata with a configured HTTPS origin over internal HTTP. Missing simulation code and unavailable storage are tested only in this disposable copy. It requires an existing build and runs automatically as part of `npm test`.
 
 ## Draft rules
 
@@ -42,7 +46,7 @@ To run one application suite, use `npm run test:app -- --project=integration` or
 - The Daily Draft uses the same roll sequence for everyone and allows one ranked run per browser session identifier. Completed runs immediately enter both Daily and All-time. At midnight IST the Daily board resets and the previous day's XIs become public.
 - League opponents come from 166 team-seasons across 2008–2026. Everyone in the same Daily Draft gets the same schedule. Solo and Free Draft draw a fresh schedule each run. Three elite opponents are reserved in each league draw so both knockout opponents meet the 90/100 minimum.
 - Tied league and knockout games go to a Super Over. The chase team opens, the sides alternate on repeats, dismissed batters cannot return and the first two bowlers alternate. The game caps the tie-break at three rounds. A remaining league tie counts as no win for either side. A knockout goes to the higher league seed. See Appendix F and section 16.12 of the [IPL playing conditions](https://documents.iplt20.com/bcci/documents/1742707993986_Match_Playing_Conditions.pdf#page=116). The three-round cap and eight-win playoff threshold are simulator rules.
-- Each player has one role-specific rating for their IPL season, calculated from season performance (80%) and season impact (20%). Batters use batting, bowlers use bowling, all-rounders use both equally, and wicketkeepers use batting and keeping. A rating of 95 or higher requires both an earned score of at least 95 and at least 12 match appearances in that IPL season. The archive, draft, and results use the same ratings. The team rating out of 100 combines the captain-weighted XI rating (75%) with simulated match outcomes and run-rate margins (25%).
+- Each player has one role-specific rating for their IPL season, calculated from season performance (80%) and season impact (20%). Batters use batting, bowlers use bowling, all-rounders use both equally, and wicketkeepers use batting and keeping. Players must earn their rating and meet the season appearance minimum. The maximum rating is 79 for 1–2 matches, 84 for 3–4, 89 for 5–6, 94 for 7–11 and 99 for 12 or more. Players with zero appearances stay unrated. The archive, draft and new results use the same ratings. The team rating out of 100 combines the captain-weighted XI rating (75%) with simulated match outcomes and run-rate margins (25%).
 - Daily and All-time rankings sort by total wins, then team rating, then league net run rate to three decimal places. Equal results share a rank. Both boards include the browser's best position even outside the first 100 entries. The results screen shows the current run's positions. League standings sort by wins, then net run rate. The Previous format tab retains entries from the original five-match league.
 - Results include a browser-generated PNG. Copy XI link creates an unranked Free Draft preview with the original batting order, captain, keeper and bowling rotation. The recipient explicitly loads the team. No name, session or ranked score is included in the link.
 
@@ -59,13 +63,13 @@ To run one application suite, use `npm run test:app -- --project=integration` or
 
 ## Local PostgreSQL and Redis
 
-Build with `npm run build`. Put `initdb`, `pg_ctl` and `redis-server` on PATH. You can also set `REDIS_SERVER` to an absolute executable path. Run these commands as a normal user.
+Build with `npm run build`. Put `initdb`, `pg_ctl` and `redis-server` on PATH. The scale test also needs matching `pg_dump` and `pg_restore` clients. You can set `REDIS_SERVER` to an absolute executable path. Run these commands as a normal user.
 
 | Command | Purpose |
 | --- | --- |
 | `npm run start:local` | Run a local production preview on 127.0.0.1:3000 with a persistent private PostgreSQL cluster under `.local/stack` and a temporary Redis server |
 | `npm run start:wifi` | Run the same preview on localhost and share it with devices on the Wi-Fi subnet |
-| `npm run test:scale` | Test migration, duplicate submissions, shared quotas and cache privacy across instances, then run the HTTP and 128-user suites |
+| `npm run test:scale` | Test migration, duplicate submissions, shared quotas and cache privacy across instances, restore a fresh backup into a second test database, then run the HTTP and 128-user suites |
 | `npm run test:load -- 1000` | Run the smaller simultaneous submission test |
 | `npm run test:load -- 10000` | Run the full local burst. Allow enough RAM, CPU, disk and open files for 10,000 connections |
 
@@ -93,16 +97,15 @@ Next.js runs tournament simulations in a bounded Node.js worker pool. A worker r
 
 1. Provision a dedicated empty PostgreSQL database and a private Redis service. Use TLS for remote connections. Provide `CRICKET_DATABASE_URL` and `CRICKET_REDIS_URL` at runtime using the host's secret manager. Set a distinct `CRICKET_NAMESPACE` for each environment and use the same value on each replica.
 2. From the checkout with development dependencies installed, run `npm run db:migrate` for an empty board. To move existing results, stop writers, take a consistent version 5 SQLite backup and **instead** run `npm run db:migrate -- --sqlite /path/to/backup.sqlite` against a fresh PostgreSQL database. The migration runs in a transaction, preserves the signing key and imports both formats. Repeat runs skip the data import. A different signing key causes the import to fail. Keep the backup private and verify row counts and session continuity before switching traffic.
-3. Build with `npm ci` and `npm run build` on the target operating system and architecture. Copy all of `.next/standalone`, including the hidden `.next` directory, generated worker and IPL assets. Start each replica from that folder with the same configured services. The two-instance load test used these example values.
+3. Build with `npm ci` and `npm run build` on the target operating system and architecture. Copy all of `.next/standalone`, including the hidden `.next` directory, generated worker and IPL assets. Start each replica from that folder with the same configured services. Start with the default queue and quota.
 
 ```sh
-HOSTNAME=127.0.0.1 PORT=3000 CRICKET_ORIGIN=https://cricket.example \
-  CRICKET_WORKERS=2 CRICKET_QUEUE_LIMIT=10000 CRICKET_RUNS_PER_MINUTE=12000 node server.js
+HOSTNAME=127.0.0.1 PORT=3000 CRICKET_ORIGIN=https://cricket.example node server.js
 ```
 
 Each Node process can open 12 PostgreSQL connections per pool. Size the pool budget across all replicas, including health probes. Daily and all-time indexes support ordered top 100 and individual ranks. Redis caches shared rows for up to ten seconds. Committed changes advance the cache generation. Ownership and personal ranks are applied after reading the common rows. Redis also enforces the shared minute budget and the 20-per-browser limit atomically. If Redis is down, new simulations fail closed and board reads fall back to PostgreSQL. Use a dedicated, monitored Redis instance with no eviction.
 
-The default queue limit is 512, the default shared quota is 1,000 simulations per minute, and workers default to at most four per instance. The example limits support burst testing. Large queues increase wait times. Tune them against your latency target and monitor 429, 503 and database latency. After a connection interruption or the 30-second submission deadline, the browser can check for an already saved Daily result for up to 16 more seconds. It retries reads only and stops when the challenge changes.
+The default queue limit is 512, the default shared quota is 1,000 simulations per minute, and workers default to at most four per instance. Use `CRICKET_QUEUE_LIMIT`, `CRICKET_RUNS_PER_MINUTE` and `CRICKET_WORKERS` to tune these limits after measuring latency. Large queues increase wait times. Monitor 429, 503 and database latency. After a connection interruption, ambiguous server failure or the 30-second submission deadline, the browser can check for an already saved Daily result for up to 16 more seconds. It retries reads only and stops when the challenge changes.
 
 ### Optional compact PostgreSQL writes
 
@@ -119,7 +122,8 @@ With no service URLs, SQLite defaults to `.local/100xcricket.sqlite`. Set `CRICK
 - Replace the example origin with your public HTTPS origin, including a nonstandard port if needed, without a path or trailing slash. Run the application behind an HTTPS reverse proxy. Preserve the public Host, overwrite forwarded headers, redirect HTTP to HTTPS and keep the internal port private. The game API permits plain HTTP for localhost, loopback and private IPv4 previews. Wi-Fi mode also accepts the exact Bonjour name and port printed by the launcher. Use a trusted network for those previews.
 - Run as a dedicated service user. Keep database backups private and test restoration before upgrades. The database holds the session signing key, so restrict backups to the service operator too.
 - The game exchanges a previously saved browser's old cookie for a signed cookie once. Session cookies expire after one year. HTTPS uses a Secure, HTTP-only, host-only cookie with SameSite=Lax. Keep cookies out of proxy logs. The leaderboard stores hashed browser identifiers. See [OWASP session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
-- Set the readiness probe to `GET /api/health`. It checks the configured origin, leaderboard schema and signing key and returns 200 or 503 without creating a session. Check `GET /api/game?rankings=daily&preview=1` through the public host after rollout and confirm the challenge date and leaderboard.
+- Use `GET /api/live` for process liveness. Use `GET /api/health` to route traffic only to ready instances. It checks configured origin and simulation settings, a readable nonempty worker file, leaderboard access and configured Redis. Both endpoints avoid creating a session. Check `GET /api/game?rankings=daily&preview=1` through the public host after rollout and confirm the challenge date and leaderboard.
+- Set `CRICKET_ORIGIN` for the public game API, canonical URLs and sitemap. Previews disable indexing. Shared XIs, challenges, results and APIs carry noindex headers. Treat shared links as visible to anyone who receives them. See [/about](http://localhost:3000/about) for data sources and browser storage.
 - Bypass shared caches for HTML and `/api/game`. Each rendered page uses a new [script nonce](https://nextjs.org/docs/app/guides/content-security-policy). Fingerprinted files under `/_next/static` remain cacheable.
 - The API checks browser origins and fetch metadata, limits submissions to 8 KiB of JSON and allows ten seconds to read the body. An existing Daily result can still be retrieved. Configure per-client traffic limits, request size limits and timeouts at the proxy and monitor 429 and 503 responses, latency and disk space.
 - One entry per browser is a casual competition rule. Clearing cookies or changing browsers creates a new identity. Enforcing one entry per person would require an account system.
