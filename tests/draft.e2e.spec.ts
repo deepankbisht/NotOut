@@ -121,15 +121,15 @@ test("the pitch offers exactly the legal batting positions and a placed player c
   await expect(surname).toBeVisible();
   expect(await surname.evaluate((label) => label.scrollHeight - label.clientHeight)).toBeLessThanOrEqual(1);
   const order = page.getByRole("list", {name: "Batting order", exact: true});
-  await order.getByRole("button", {name: "Select Rohit Sharma to swap"}).click();
-  await order.getByRole("button", {name: "Batting slot 2, empty"}).click();
+  await order.getByRole("button", {name: /^1 Rohit Sharma/}).click();
+  await order.getByRole("button", {name: "2 Open batting slot", exact: true}).click();
   await expect(order.getByRole("listitem").nth(1)).toContainText("Rohit Sharma");
   await pick(page, "Quinton de Kock").click();
   await expect(targets).toHaveCount(1);
   await targets.click();
   await expect(order.getByRole("listitem").first()).toContainText("Quinton de Kock");
-  await order.getByRole("button", {name: "Select Quinton de Kock to swap"}).click();
-  await order.getByRole("button", {name: "Batting slot 3, empty"}).click();
+  await order.getByRole("button", {name: /^1 Quinton de Kock/}).click();
+  await order.getByRole("button", {name: "3 Open batting slot", exact: true}).click();
   await expect(page.getByRole("complementary").getByRole("status")).toContainText("did not bat at No. 3");
 });
 
@@ -144,7 +144,7 @@ test("returning to Free Draft keeps the last squad and XI until refresh", async 
   await expect(page.getByRole("button", {name: "Appoint Rohit Sharma captain"})).toBeVisible();
   await expect(selector).toHaveValue("rr-2026");
   await page.reload();
-  await expect(page.getByRole("button", {name: "Batting slot 1, empty"})).toBeVisible();
+  await expect(page.getByRole("button", {name: "1 Open batting slot", exact: true})).toBeVisible();
 });
 
 test("leaving a pending simulation does not redirect away from the new page", async ({page}) => {
@@ -368,12 +368,12 @@ test("lower-order search and swaps accept a bowler with no innings while No. 7 s
   await page.getByRole("button", {name: /Krunal Pandya · MI 2020/}).click();
   await slot(page, "Krunal Pandya", 11).click();
   const order = page.getByRole("list", {name: "Batting order", exact: true});
-  const select = (name: string) => order.getByRole("button", {name: "Select " + name + " to swap"}).click();
+  const select = (name: string) => order.getByRole("button", {name: new RegExp("^\\d+ " + name)}).click();
   await select("Jayant Yadav");
   await select("Krunal Pandya");
   await expect(order.getByRole("listitem").nth(10)).toContainText("Jayant Yadav");
   await select("Jayant Yadav");
-  await order.getByRole("button", {name: "Batting slot 7, empty"}).click();
+  await order.getByRole("button", {name: "7 Open batting slot", exact: true}).click();
   await expect(page.getByRole("complementary").getByRole("status")).toContainText("did not bat at No. 7");
   await page.getByRole("button", {name: "Quick fill"}).click();
   await expect(order.getByRole("listitem").nth(10)).toContainText("Jayant Yadav");

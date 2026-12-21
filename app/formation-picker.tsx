@@ -46,7 +46,7 @@ export function FormationPicker({formation, players, onApply}: {
         {roles.map(role => <span key={role} data-role={role} data-met={picked[role] === formation[role]}>
           {role} <b>{picked[role]}/{formation[role]}</b>
         </span>)}
-      </div> : <span><b>Flexible XI</b> · Pick any role mix</span>}
+      </div> : <span><b>Flexible XI</b><span className="formation-explainer"> · Pick any role mix</span></span>}
       <button className="quiet" aria-haspopup="dialog" onClick={() => {
         setTarget(formation ?? initialMix(picked));
         setError("");

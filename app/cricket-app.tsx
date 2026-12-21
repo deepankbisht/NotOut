@@ -389,7 +389,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
       <div>
         <h1>{rival ? "Head-to-head" : inviting ? "Challenge a friend" : headings[mode]}</h1>
         <p>{rival ? "Build your XI to face the challenger in one match." : inviting ?
-          "Build your XI, appoint a captain and copy the challenge link. Your friend can play whenever they like." : mode === "daily" ? "Same squads and rolls for everyone." : fieldMode ? "Roll a squad. Pick one player. Build your playing XI." : "Browse any squad and build your own all-era XI."}</p></div>
+          "Build your XI, appoint a captain and copy the challenge link. Your friend can play whenever they like." : mode === "daily" ? "Same squads and rolls for everyone." : fieldMode ? "Roll a squad. Pick one player. Build your playing XI." : "Mix players from any IPL season."}</p></div>
       {mode === "daily" ? <div className="deadline"><Clock3 size={17} /> Resets in <Countdown until={deadline} /></div>
         : <Link className="outline" href={fieldMode ? "/free" : "/play"}>{fieldMode ? "Free draft" : "Solo draft"}</Link>}
     </div>
@@ -442,7 +442,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
       <section className="panel draft-panel">
         <div className="section-heading">
           <div><h2 ref={rollHeading} tabIndex={-1}>{full ? "Draft complete" : fieldMode ? `Pick ${picked.length + 1} of 11` : "Draft pool"}</h2>
-            <p>{full ? "Set your batting and bowling orders and name a captain." : fieldMode ? "One player from each squad you roll." : "Choose a franchise and season."}</p></div>
+            {(full || fieldMode) && <p>{full ? "Set your batting and bowling orders and name a captain." : "One player from each squad you roll."}</p>}</div>
           {fieldMode && !full && <span className="reroll-count">{rerolls} re-roll{rerolls === 1 ? "" : "s"} left</span>}
           {!fieldMode && !full && <button className="outline" onClick={quickFill}><ListOrdered size={15} /> Quick fill</button>}
         </div>
@@ -487,7 +487,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
               }}>
                 {[...new Set(squads.map((option) => option.year))].sort((a, b) => b - a).map((year) => <optgroup key={year} label={String(year)}>
                   {squads.filter((option) => option.year === year).map((option) =>
-                    <option key={option.id} value={option.id}>{option.club} {option.year}</option>)}
+                    <option key={option.id} value={option.id}>{option.year} · {option.club}</option>)}
                 </optgroup>)}
               </select><ChevronsUpDown size={16} />
             </label>}
@@ -595,9 +595,14 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
             placement={selected ? {positions: placements, onPlace: (position) => choose(selected, position)} : undefined}
             actions={(player) => <>
               <button className="icon-action captain-toggle" title="Appoint captain" aria-label={`Appoint ${player.name} captain`}
-                aria-pressed={lineup.captain === player.id} onClick={() => updateLineup({...lineup, captain: player.id})}>C</button>
+                aria-pressed={lineup.captain === player.id} onClick={() => {
+                  updateLineup({...lineup, captain: player.id});
+                  if (full && window.matchMedia("(max-width: 760px)").matches) {
+                    requestAnimationFrame(() => lineupPanel.current?.querySelector(".simulate")?.scrollIntoView({block: "nearest", behavior: "instant"}));
+                  }
+                }}>C</button>
               {player.role === "WK" && <button className="icon-action keeper-toggle" title="Designate wicketkeeper"
-                aria-label={`Designate ${player.name} wicketkeeper`} aria-pressed={lineup.keeper === player.id}
+                aria-label={`WK · Designate ${player.name} wicketkeeper`} aria-pressed={lineup.keeper === player.id}
                 onClick={() => updateLineup({...lineup, keeper: player.id})}>WK</button>}
               {!fieldMode && <button className="icon-action remove" aria-label={`Remove ${player.name}`} onClick={() => removePlayer(player.id)}><X size={15} /></button>}
             </>} /> : <>
@@ -647,7 +652,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
     </div>}
     <dialog className="dialog" ref={confirmation} aria-labelledby="lock-title">
       <div className="dialog-header"><h2 id="lock-title">Lock your daily XI?</h2><form method="dialog"><button className="icon-action" aria-label="Cancel"><X size={20} /></button></form></div>
-      <p>You get one ranked run today. The boards will show <strong>{lineup.name}</strong> and your result immediately. Your XI becomes public at midnight IST.</p>
+      <p>You get one ranked run today. The boards will show <strong>{lineup.name}</strong> and your result immediately. Your XI becomes public at midnight IST. Leave personal details out of your team name.</p>
       <div className="confirm-actions"><form method="dialog"><button className="outline">Edit XI</button></form>
         <button className="primary" onClick={() => void simulate()}><Trophy size={17} /> Lock and play</button></div>
     </dialog>
@@ -687,7 +692,7 @@ function PlayerRow({player, added, removable, selected, unavailable, onSelect, b
       <button className="pick-button" disabled={Boolean(blocked)} onClick={onSelect}
         title={removable ? "Remove from XI" : blocked ?? "Select player"}
         aria-label={action} aria-describedby={reasonId} aria-pressed={selected || added}>
-        {removable ? "Remove" : added ? "Drafted" : selected ? <Check size={16} /> : "Pick"}
+        {removable ? "Remove" : added ? "Drafted" : selected ? <Check size={16} /> : "Select"}
       </button>
       {reasonId && <span className="visually-hidden" id={reasonId}>{blocked}</span>}
     </td>

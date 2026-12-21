@@ -8,10 +8,10 @@ test("Ultra fast finishes a full tournament with the chosen rotation, then repla
   await page.getByRole("button", {name: "Quick fill"}).click();
   await page.getByRole("button", {name: /^Appoint .+ captain$/}).first().click();
   await page.getByRole("button", {name: "Bowling order", exact: true}).click();
-  const bowlers = page.getByRole("list", {name: "Bowling order"}).getByRole("button", {name: /to swap$/});
-  const first = await bowlers.first().getAttribute("aria-label");
+  const bowlers = page.getByRole("list", {name: "Bowling order"}).getByRole("button", {name: /^\d+ .+(Overs|Reserve)/});
+  const first = await bowlers.first().locator("strong").innerText();
   await bowlers.first().dragTo(bowlers.nth(1));
-  await expect(bowlers.nth(1)).toHaveAttribute("aria-label", first!);
+  await expect(bowlers.nth(1).locator("strong")).toHaveText(first);
   const response = page.waitForResponse("**/api/game");
   await page.getByRole("button", {name: "Play tournament"}).click();
   const {result}: {result: RatedRun} = await (await response).json();
@@ -67,7 +67,7 @@ test("Ultra fast finishes a full tournament with the chosen rotation, then repla
   await expect(page.getByText("Tournament stats", {exact: true})).toHaveCount(0);
   await page.getByRole("button", {name: "Show all results"}).click();
   await page.getByRole("button", {name: "Play again"}).click();
-  await expect(page.getByRole("button", {name: "Batting slot 1, empty"})).toBeVisible();
+  await expect(page.getByRole("button", {name: "1 Open batting slot", exact: true})).toBeVisible();
 });
 
 test("the live match transitions to both scorecards and older matches keep only results", async ({page}) => {

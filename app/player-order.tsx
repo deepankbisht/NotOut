@@ -80,7 +80,7 @@ export function PlayerOrder({label, players, details, actions, bands, canMove, o
   return <>
     {canSwap && <p className="order-hint">{bands ? "Drag or select two slots to move or swap players."
       : "Drag onto another player or select two to swap."}</p>}
-    <ol className={`player-order${bands ? " player-order-batting" : ""}`} ref={list} aria-label={label} onKeyDown={(event) => {
+    <ol className={`player-order${bands ? " player-order-batting" : ""}`} ref={list} aria-label={label} tabIndex={0} onKeyDown={(event) => {
       if (event.key === "Escape") {
         if (drag.current?.active) ignoreClick.current = true;
         clearSelection();
@@ -97,8 +97,8 @@ export function PlayerOrder({label, players, details, actions, bands, canMove, o
           <div className="order-row" data-order-slot={index} data-selected={index === selected}
             data-drop-target={index === dropTarget && !targetBlocked} data-invalid-target={targetBlocked}
             data-available={available || moveTarget}>
-            <button type="button" className="order-player" aria-label={player ? `Select ${player.name} to swap` : `Batting slot ${position}, empty`}
-              aria-description={player && bands ? `Batting position ${position}` : undefined}
+            <button type="button" className="order-player"
+              aria-description={player ? "Select two positions to swap" : undefined}
               disabled={placement ? !available : !canSwap || (!player && !current)} aria-pressed={player ? index === selected : undefined}
               onPointerDown={(event) => {
                 if (!event.isPrimary || event.button !== 0) return;

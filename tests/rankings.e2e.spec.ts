@@ -60,7 +60,7 @@ test("rankings recover after an outage and a closed XI can be tried in Free Draf
   await expect(bowlers.first()).toContainText(playersById.get(team.bowlingOrder![0])!.name);
   await expect(page).toHaveURL(/\/free$/);
   await page.reload();
-  await expect(page.getByRole("button", {name: "Batting slot 1, empty"})).toBeVisible();
+  await expect(page.getByRole("button", {name: "1 Open batting slot", exact: true})).toBeVisible();
 });
 
 test("invalid share links and missing pages have a way back", async ({page}) => {
