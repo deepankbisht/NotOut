@@ -1,6 +1,9 @@
+import {pageMetadata} from "../../lib/site-metadata";
 import {Rankings} from "./board";
 
-export const metadata = {title: "Daily and all-time IPL rankings"};
+export function generateMetadata() {
+  return pageMetadata("/rankings", "Daily and all-time IPL rankings", "Compare Daily Draft results by wins, team rating and net run rate.");
+}
 
 export default async function RankingsPage({searchParams}: {searchParams: Promise<{view?: string}>}) {
   const {view} = await searchParams;

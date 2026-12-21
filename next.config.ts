@@ -19,6 +19,7 @@ const config: NextConfig = {
       {key: "Cross-Origin-Opener-Policy", value: "same-origin"},
       {key: "Strict-Transport-Security", value: "max-age=31536000"},
     ]}, {source: "/api/:path*", headers: [
+      {key: "X-Robots-Tag", value: "noindex, nofollow"},
       {key: "Content-Security-Policy", value: "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"},
     ]}];
   },

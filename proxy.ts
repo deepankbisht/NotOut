@@ -26,6 +26,11 @@ export function proxy(request: NextRequest) {
   const response = NextResponse.next({request: {headers}});
   response.headers.set("Content-Security-Policy", policy);
   response.headers.set("Cache-Control", "private, no-store");
+  const {pathname, searchParams} = request.nextUrl;
+  if (!process.env.CRICKET_ORIGIN || process.env.CRICKET_WIFI_SHARE !== undefined ||
+      pathname === "/results" || (pathname === "/free" && ["xi", "invite", "challenge"].some(key => searchParams.has(key)))) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
   return response;
 }
 
