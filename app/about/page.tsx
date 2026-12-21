@@ -1,0 +1,50 @@
+import Link from "next/link";
+import {ArrowLeft} from "lucide-react";
+import {pageMetadata} from "../../lib/site-metadata";
+
+export function generateMetadata() {
+  return pageMetadata("/about", "About and privacy", "See how 100xCricket handles your team, Daily rankings, browser cookie and IPL data.");
+}
+
+export default function About() {
+  return <main className="shell content-page">
+    <Link className="quiet" href="/"><ArrowLeft size={15} /> Home</Link>
+    <header className="section-heading">
+      <div><h1>About and privacy</h1><p>100xCricket is an independent fan game. It has no affiliation with the IPL or its teams.</p></div>
+    </header>
+    <div className="panel rules-grid">
+      <section><h2>What other players see</h2>
+        <p>Choose a nickname for your team. Keep your real name, contact details and other private information out of it.</p>
+        <p>When you lock a Daily XI, your team name and result can appear immediately on the
+          {" "}<Link href="/rankings">rankings</Link>. Your lineup becomes visible after the draw closes at midnight in India.</p>
+        <p>The game keeps ranked entries and scorecards for the all-time table. The daily reset changes the draw and leaves past entries intact.</p>
+      </section>
+      <section><h2>Your browser</h2>
+        <p>A first-party cookie identifies this browser to the game for up to one year. The server stores a hashed identifier with your ranked entry.</p>
+        <p>Clearing cookies removes your access to saved results from that browser. It does not delete existing rankings.</p>
+        <p>If you switch between Pavilion and Night Game, a separate cookie remembers that choice for up to one year.</p>
+        <p>Unfinished drafts and playback progress live in the current tab. Refreshing clears them. You can reopen a submitted result from
+          {" "}<Link href="/daily">Daily Draft</Link> until the draw closes.</p>
+      </section>
+      <section><h2>Unranked play</h2>
+        <p>The server simulates Solo, Free and head-to-head games without saving them on the rankings.</p>
+        <p>Anyone with an XI or challenge link can read and reuse the selected players, captain, keeper and bowling plan.
+          The link leaves out your team name and browser cookie. Shared links can appear in browser history and server request logs.</p>
+      </section>
+      <section><h2>Scores and ratings</h2>
+        <p>The <Link href="/squads">IPL archive</Link> shows recorded matches. The games you play use simulated opponents and scores.</p>
+        <p>100xCricket calculates its own ratings from each player’s season. Read
+          {" "}<Link href="/how-to-play">How to play</Link> for the scoring rules and role weights.</p>
+      </section>
+      <section className="rules-points"><h2>Data credits</h2>
+        <p>This game contains information from <a href="https://cricsheet.org/downloads/">Cricsheet</a> and the
+          {" "}<a href="https://cricsheet.org/register/">Cricsheet Register</a>, available under the
+          {" "}<a href="https://opendatacommons.org/licenses/by/1-0/">ODC Attribution License</a>.
+          We use match records to compile scorecards, batting positions and season statistics.</p>
+        <p>Additional squad and player details come from <a href="https://www.iplt20.com/">IPL player lists</a>,
+          {" "}<a href="https://crex.com/series/indian-premier-league-2008-8B/team-squad">CREX</a> and
+          {" "}<a href="https://github.com/omjanamanchi/ipl-analytics/blob/main/data/player_meta_ipl.csv">IPL Analytics</a>.</p>
+      </section>
+    </div>
+  </main>;
+}
