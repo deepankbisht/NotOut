@@ -227,6 +227,23 @@ test("Daily Draft recovers a lost submission response without posting a second X
   expect(checks).toBeGreaterThan(1);
 });
 
+test("Daily Draft recovers a committed run after a JSON gateway timeout", async ({page}) => {
+  await page.goto("/daily");
+  const play = await draftXI(page);
+  let submissions = 0;
+  await page.route("**/api/game", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    submissions++;
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    return route.fulfill({status: 504, json: {error: "Gateway timed out"}});
+  });
+  await play.click();
+  await page.getByRole("button", {name: "Lock and play"}).click();
+  await expect(page.getByRole("region", {name: "Match in progress"})).toBeVisible();
+  expect(submissions).toBe(1);
+});
+
 test("Daily Draft confirms once, ranks the team and restores its scorecard after reload", async ({page}) => {
   await page.setViewportSize({width: 390, height: 844});
   await page.goto("/daily");

@@ -329,8 +329,17 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
     setPlaying(true);
     setMessage("");
     try {
-      const submitted = await gameRequest<{result?: RunResult; error?: string; sessionRequired?: boolean}>(
-        controller.signal, "", {mode, day, lineup, challenge}).catch(async (error) => {
+      type Reply = {result?: RunResult; error?: string; sessionRequired?: boolean};
+      async function submit() {
+        const reply = await gameRequest<Reply>(controller.signal, "", {mode, day, lineup, challenge});
+        // A gateway may time out after a successful write. A busy queue explicitly
+        // returns Retry-After before accepting work and needs no recovery lookup.
+        if (mode === "daily" && reply.response.status >= 500 && !reply.response.headers.has("Retry-After")) {
+          throw new Error("Couldn’t confirm your Daily result. Your picks are safe. Try again.");
+        }
+        return reply;
+      }
+      const submitted = await submit().catch(async (error) => {
         if (mode !== "daily" || controller.signal.aborted) throw error;
         setChecking(true);
         const result = await recoverDaily(controller.signal, day);
