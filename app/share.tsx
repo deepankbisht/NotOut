@@ -5,7 +5,7 @@ import {createContext, useCallback, useContext, useEffect, useState} from "react
 import {Check, Copy, Swords, Wifi} from "lucide-react";
 
 const InviteCode = dynamic(() => import("qrcode.react").then(module => module.QRCodeSVG));
-export const WifiOrigin = createContext<string | undefined>(undefined);
+export const WifiOrigin = createContext<string | null>(null);
 export const wifiUnavailable = "Wi-Fi sharing is unavailable. Reconnect to the same network and try again.";
 
 // Only outgoing links change. Keep the player's current URL and browser session intact.
@@ -13,7 +13,7 @@ export function useShareLink() {
   const wifi = useContext(WifiOrigin);
   return useCallback(async (path: string) => {
     const current = window.location;
-    if (wifi === undefined) return new URL(path, current.origin).href;
+    if (wifi === null) return new URL(path, current.origin).href;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 4000);
     try {
@@ -31,7 +31,7 @@ export function useShareLink() {
 }
 
 export function WifiInvite() {
-  return useContext(WifiOrigin) !== undefined ? <ShareButton path="/" kind="wifi" /> : null;
+  return useContext(WifiOrigin) !== null ? <ShareButton path="/" kind="wifi" /> : null;
 }
 
 export function ShareButton({path, kind}: {path: string; kind: "wifi" | "challenge"}) {

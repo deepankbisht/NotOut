@@ -1,0 +1,132 @@
+.home { max-width: 1090px; }
+.home-game {
+  display: grid; grid-template-columns: 1.7fr 1fr; grid-template-areas: "intro field" "modes modes";
+  align-items: center; padding-top: 30px; gap: 28px 14px;
+}
+.home-copy { grid-area: intro; }
+.home-copy .eyebrow { font: 550 .75rem/1.4 ui-monospace, Menlo, monospace; letter-spacing: .09em; gap: 14px; }
+.home-copy .eyebrow span { color: var(--muted); border-left: 1px solid var(--line); padding-left: 14px; letter-spacing: .03em; }
+.home-copy h1 { font-size: clamp(3rem, 5.15vw, 4.42rem); margin: 12px 0; letter-spacing: -.05em; word-spacing: .025em; }
+.home-copy h1 em { color: var(--accent); white-space: nowrap; }
+.home-copy p:last-child { color: var(--muted); font-size: 1.04rem; line-height: 1.55; max-width: 45ch; text-wrap: balance; }
+.home-play { grid-area: modes; border-block: 1px solid var(--line); }
+.home-field { grid-area: field; }
+.field-illustration { display: grid; place-items: center; }
+.field-illustration svg { display: block; width: min(82%, 324px); color: var(--accent); }
+.mode-detail, .mode-number { display: none; }
+.mode-row {
+  display: grid; align-items: center; grid-template-columns: 42px 29% 1fr 22px; gap: 12px;
+  min-height: 69px; padding: 12px 4px; color: var(--text); text-decoration: none;
+}
+.mode-row + .mode-row { border-top: 1px solid var(--line); }
+.mode-row:hover { background: var(--card); }
+.mode-row strong { font-size: 1.04rem; font-weight: 560; letter-spacing: -.015em; }
+.mode-row svg { stroke-width: 1.65; }
+.mode-icon { color: var(--accent); }
+.mode-number { font: .82rem ui-monospace, Menlo, monospace; color: var(--muted); }
+.mode-text { color: var(--muted); font-size: .91rem; }
+[data-theme="pavilion"] .home-play { border-color: var(--text); }
+[data-theme="pavilion"] .mode-icon { display: none; }
+[data-theme="pavilion"] .mode-number { display: block; }
+[data-theme="pavilion"] .mode-row strong { font: 400 clamp(1.22rem, 2.1vw, 1.65rem)/1.15 var(--serif); letter-spacing: -.032em; }
+
+/* Touch users get visible descriptions and one tap to play in both themes. */
+@media (min-width: 881px) and (hover: hover) {
+  [data-theme="night"] .home-game {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-areas: "intro field" "modes field";
+    gap: 24px clamp(30px, 7vw, 96px); padding-block: clamp(36px, 4vw, 60px);
+  }
+  [data-theme="night"] .home-copy { align-self: end; }
+  [data-theme="night"] .home-play { align-self: start; border: 0; }
+  [data-theme="night"] .home-field { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
+  [data-theme="night"] .field-illustration { padding: 17px; background: var(--field); }
+  [data-theme="night"] .mode-detail { display: block; padding: 23px 27px 26px; }
+  .mode-detail h2 { font-size: 1.5rem; }
+  .mode-detail p { margin: 8px 0 17px; min-height: 3em; font-size: .94rem; color: var(--muted); }
+  .mode-detail a { width: 100%; min-height: 46px; font-size: .94rem; }
+  [data-theme="night"] .mode-row {
+    min-height: 59px; grid-template-columns: 26px 1fr 21px; border: 1px solid transparent;
+    border-radius: 9px; padding: 10px 17px; color: var(--muted);
+  }
+  [data-theme="night"] .mode-row + .mode-row { margin-top: 5px; }
+  [data-theme="night"] .mode-row[data-preview="true"] { background: var(--card); border-color: var(--accent-line); color: var(--accent); }
+  [data-theme="night"] .mode-row:is(:hover, :focus-visible) { color: var(--accent-dark); }
+  [data-theme="night"] .mode-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  [data-theme="night"] .home-notes { border-top: 1px solid var(--line); }
+}
+@media (min-width: 881px) and (max-width: 1100px) {
+  .mode-detail p { min-height: 4.5em; }
+}
+.home-notes { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px;
+  border-bottom: 1px solid var(--line); padding-block: 12px; }
+.home-notes ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px 16px; color: var(--muted);
+  font-size: .86rem; min-height: 33px; align-items: center; }
+.home-notes li + li::before { content: "·"; margin-right: 16px; }
+.home .quiet { font-size: .84rem; font-weight: 650; }
+.home-dashboard { display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: 5%; margin-top: 32px; }
+.home-dashboard .section-heading { padding-bottom: 13px; min-height: 55px; margin: 0; border-bottom: 1px solid var(--line); }
+.home-dashboard h2, .board-preview h2 { display: flex; align-items: center; gap: 9px; font-size: 1.25rem; }
+.home-dashboard .board-preview { border: 0; background: none; }
+.home-dashboard .compact-table .mode-bar { padding-inline: 0; padding-top: 0; }
+.home-dashboard .board-more { padding-inline: 0; }
+.home-dashboard .season-tiles { grid-template-columns: 1fr; gap: 0; }
+.home-dashboard .squad-tile { padding: 16px 0; border: 0; border-radius: 0; border-bottom: 1px solid var(--line-soft);
+  background: none; box-shadow: none; gap: 16px; }
+.home-dashboard .squad-tile b { border-left: 3px solid var(--club); padding-left: 12px; font: 600 1.1rem var(--body); }
+.home-dashboard .squad-tile strong { font-size: .95rem; font-weight: 600; }
+.home-dashboard .squad-tile:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.board-preview { display: grid; }
+.board-preview h2 svg, .empty-cup { color: var(--accent); }
+.compact-table { min-width: 0; display: flex; flex-direction: column; }
+.compact-table .segments button { font-size: .81rem; padding: 4px 12px; min-height: 31px; }
+.compact-table .ranking-empty, .compact-table .inline-empty { flex: 1; min-height: 175px; }
+.ranking-empty h3 { font-size: 1.03rem; font-weight: 650; letter-spacing: -.02em; }
+.empty-cup { margin-bottom: 6px; }
+.board-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: auto;
+  gap: 2px 8px; padding: 9px 20px; border-top: 1px solid var(--line-soft); font-size: .8rem; color: var(--muted); }
+.board-more .deadline { font-size: .8rem; }
+.board-more .quiet { margin-left: auto; font-size: .82rem; }
+.compact-table .standings-board :is(th, td) { padding-block: 8px; }
+
+@media (max-width: 880px) {
+  .home-game { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 24px 10px; }
+  .field-illustration svg { width: min(100%, 300px); }
+  .mode-row { grid-template-columns: 26px 1fr 20px; padding: 15px 2px; gap: 4px 12px; }
+  .mode-text { grid-column: 2; font-size: .84rem; }
+  .mode-arrow { grid-row: 1 / 3; grid-column: 3; }
+  .mode-icon, .mode-number { grid-row: 1 / 3; }
+  .home-notes ul { gap: 9px; font-size: .78rem; }
+  .home-notes li + li::before { margin-right: 9px; }
+  .home-dashboard { grid-template-columns: minmax(0, 1fr); gap: 22px; margin-top: 22px; }
+}
+@media (max-width: 680px) {
+  .home-copy h1 { font-size: clamp(2rem, 6.75vw, 2.8rem); }
+  .home-copy p:last-child { font-size: .92rem; }
+  .home-copy .eyebrow { font-size: .68rem; gap: 8px; }
+  .home-copy .eyebrow span { padding-left: 8px; }
+  .home-notes { justify-content: center; }
+  .home-notes ul { font-size: .74rem; text-align: center; }
+  .compact-table .segments button { min-height: 38px; padding-inline: 8px; }
+  .home .quiet, .board-more .deadline { font-size: .78rem; }
+}
+@media (max-width: 540px) {
+  .home-game { grid-template-columns: 1fr; grid-template-areas: "intro" "field" "modes"; gap: 15px; padding-top: 24px; }
+  .home-copy { text-align: center; }
+  .home-copy h1 { font-size: clamp(2.1rem, 10.4vw, 3rem); margin: 9px 0; }
+  .home-copy .eyebrow { justify-content: center; }
+  .home-copy p:last-child { font-size: .87rem; margin-inline: auto; text-wrap: balance; }
+  .field-illustration svg { width: min(65%, 217px); }
+  .mode-row { padding-block: 13px; gap: 3px 7px; }
+  .mode-text { font-size: .79rem; }
+  .home-notes ul { justify-content: space-between; width: 100%; line-height: 1.45; }
+  .home-notes li { flex: 1; text-wrap: balance; }
+  .home-notes li + li { border-left: 1px solid var(--line); padding-left: 8px; }
+  .home-notes li + li::before { content: none; }
+  .board-more { padding-inline: 10px; }
+}
+@media (max-width: 380px) {
+  .home .quiet, .board-more .deadline { font-size: .72rem; }
+  .home h2, .board-preview h2 { font-size: 1.08rem; gap: 6px; }
+  .compact-table .segments button { padding-inline: 6px; font-size: .75rem; }
+  .board-more .deadline svg { display: none; }
+}

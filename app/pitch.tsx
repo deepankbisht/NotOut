@@ -1,5 +1,6 @@
 import type {CSSProperties} from "react";
 import {clubColors, type Player} from "../lib/draft";
+import {CricketField} from "./cricket-field";
 
 export function Pitch({players, captain, placement, filter}: {
   players: readonly (Player | undefined)[];
@@ -8,7 +9,7 @@ export function Pitch({players, captain, placement, filter}: {
   filter?: {position: number; onChange: (position: number) => void};
 }) {
   return <div className="xi-pitch" role="group" aria-label="Playing XI batting order">
-    <div className="pitch-square" aria-hidden><i /><i /></div>
+    <CricketField lineup />
     <ol>
       {Array.from({length: 11}, (_, position) => {
         const player = players[position];
