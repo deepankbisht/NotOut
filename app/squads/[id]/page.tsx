@@ -5,11 +5,13 @@ import {ArchiveMatches} from "../../archive-matches";
 import {roleNames, squadsById} from "../../../lib/draft";
 import {archiveByYear, archiveTeams, getSeasonPlayers} from "../../../lib/ipl-history";
 import {playerRatings, seasonRatingDetails} from "../../../lib/ratings";
+import {pageMetadata} from "../../../lib/site-metadata";
 
 export async function generateMetadata({params}: {params: Promise<{id: string}>}) {
   const {id} = await params;
   const team = archiveTeams.get(id);
-  if (team) return {title: `${team.name} ${id.slice(-4)} squad and ratings`};
+  if (team) return pageMetadata(`/squads/${id}`, `${team.name} ${id.slice(-4)} squad and ratings`,
+    `See the ${team.name} squad, player statistics, ratings and results for IPL ${id.slice(-4)}.`);
 }
 
 export default async function SquadPage({params}: {params: Promise<{id: string}>}) {

@@ -43,7 +43,7 @@ interface ArchiveLeader {
   wickets: number;
 }
 
-interface ArchiveSeason {
+export interface ArchiveSeason {
   year: number;
   teams: ArchiveTeam[];
   matches: ArchiveMatch[];

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {notFound} from "next/navigation";
 import {ArrowLeft} from "lucide-react";
+import {pageMetadata} from "../../../../../lib/site-metadata";
 import {
   archiveByYear, archiveDate, archiveMatchLabel, archiveResult, archiveTeams, getScorecard, oversText,
   type Dismissal, type InningsCard,
@@ -11,7 +12,8 @@ export async function generateMetadata({params}: {params: Promise<{year: string;
   const match = archiveByYear.get(year)?.matches.find((entry) => entry.id === id);
   if (match) {
     const teams = match.teams.map((team) => archiveTeams.get(team)?.short).join(" v ");
-    return {title: `${teams} · IPL ${year} ${archiveMatchLabel(match)} scorecard`};
+    return pageMetadata(`/seasons/${year}/match/${id}`, `${teams} · IPL ${year} ${archiveMatchLabel(match)} scorecard`,
+      `${teams}, ${archiveDate(match.date)}. ${archiveResult(match)}. See the batting, bowling and over-by-over scores.`);
   }
 }
 

@@ -4,10 +4,12 @@ import {ArrowLeft, ChevronRight, Trophy} from "lucide-react";
 import {SeasonTeam} from "../../season-team";
 import {ArchiveMatches} from "../../archive-matches";
 import {archiveByYear, archiveMatchHref, archiveResult, archiveTeams} from "../../../lib/ipl-history";
+import {pageMetadata} from "../../../lib/site-metadata";
 
 export async function generateMetadata({params}: {params: Promise<{year: string}>}) {
   const {year} = await params;
-  if (archiveByYear.has(year)) return {title: `IPL ${year} squads and results`};
+  if (archiveByYear.has(year)) return pageMetadata(`/seasons/${year}`, `IPL ${year} squads and results`,
+    `Browse the IPL ${year} champions, league records, top performers, match scorecards and Season XI.`);
 }
 
 export default async function SeasonPage({params}: {params: Promise<{year: string}>}) {
