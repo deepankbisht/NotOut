@@ -5,7 +5,7 @@ import {createServer} from "node:net";
 import {setTimeout as delay} from "node:timers/promises";
 
 export async function runServer(root: string, database: string, visit: (url: string) => Promise<void>,
-  mode: "local" | "wifi" | "secure" = "local") {
+  mode: "local" | "wifi" | "secure" = "local", expectReady = true) {
   const probe = createServer();
   probe.listen(0, "127.0.0.1");
   await once(probe, "listening");
@@ -29,8 +29,10 @@ export async function runServer(root: string, database: string, visit: (url: str
       if (server.exitCode !== null) throw new Error("The standalone server exited before it was ready");
       const health = await fetch(url + "/api/health", {signal: AbortSignal.timeout(3000)}).catch(() => null);
       if (health) {
-        assert.equal(health.status, 200);
-        assert.deepEqual(await health.json(), {status: "ready"});
+        assert.equal(health.status, expectReady ? 200 : 503);
+        assert.deepEqual(await health.json(), {status: expectReady ? "ready" : "unavailable"});
+        assert.equal(health.headers.get("cache-control"), "no-store");
+        assert.equal(health.headers.get("set-cookie"), null);
         await visit(url);
         return;
       }

@@ -1,12 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {cp, mkdtemp, readdir, rm} from "node:fs/promises";
+import {cp, mkdtemp, readdir, rename, rm} from "node:fs/promises";
 import {get} from "node:http";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {dailyLineup} from "./lineups";
 import type {RatedRun} from "../lib/simulation";
-import {archiveMatchHref, archiveSeasons} from "../lib/ipl-history";
+import {archiveMatchCount, archiveMatchHref, archiveSeasons, archiveTeams} from "../lib/ipl-history";
 import {runServer} from "./standalone";
 
 // Connect over loopback so this check works on CI without a local DNS responder.
@@ -17,6 +17,22 @@ function gameStatus(url: string, host: string, origin = "http://" + host) {
       resolve(response.statusCode);
     }).on("error", reject);
   });
+}
+
+async function checkPages(url: string, paths: string[]) {
+  // Keep the crawl on the disposable release and bound simultaneous page renders.
+  for (let start = 0; start < paths.length; start += 3) {
+    await Promise.all(paths.slice(start, start + 3).map(async path => {
+      assert.match(path, /^\/(?!\/)/);
+      const page = await fetch(url + path, {redirect: "error", signal: AbortSignal.timeout(10_000)});
+      assert.equal(page.status, 200, path);
+      const body = await page.text();
+      const marker = path.includes("/match/") ? "Match lineups" : path.startsWith("/squads/") ? "Season squad"
+        : path.startsWith("/seasons/") ? 'id="matches"' : "<main";
+      assert.ok(body.includes(marker), path);
+      assert.doesNotMatch(body, /NEXT_HTTP_ERROR_FALLBACK|<title>500/, path);
+    }));
+  }
 }
 
 test("a detached release serves its own assets and restores a ranked run after restart", async (t) => {
@@ -32,6 +48,25 @@ test("a detached release serves its own assets and restores a ranked run after r
   let saved: RatedRun;
   let day = "";
   await runServer(root, database, async (url) => {
+    const worker = join(root, "generated/simulation.cjs");
+    await rename(worker, worker + ".disabled");
+    try {
+      const offline = await fetch(url + "/api/health");
+      assert.equal(offline.status, 503);
+      assert.equal(offline.headers.get("set-cookie"), null);
+      assert.deepEqual(await offline.json(), {status: "unavailable"});
+      const live = await fetch(url + "/api/live");
+      assert.equal(live.status, 200);
+      assert.deepEqual(await live.json(), {status: "alive"});
+      assert.equal(live.headers.get("cache-control"), "no-store");
+      assert.equal(live.headers.get("set-cookie"), null);
+    } finally {
+      await rename(worker + ".disabled", worker);
+    }
+    assert.equal((await fetch(url + "/api/health")).status, 200);
+    assert.match(await (await fetch(url + "/robots.txt")).text(), /Disallow: \/\s*$/);
+    assert.doesNotMatch(await (await fetch(url + "/sitemap.xml")).text(), /<loc>/);
+    assert.match((await fetch(url + "/")).headers.get("x-robots-tag") ?? "", /noindex/);
     assert.equal(await gameStatus(url, "cricket-laptop.local:3000"), 403);
     assert.equal((await fetch(url + "/api/wifi")).status, 404);
     const html = await (await fetch(url + "/")).text();
@@ -81,6 +116,20 @@ test("a detached release serves its own assets and restores a ranked run after r
   // Model TLS termination at a reverse proxy while the app receives HTTP over loopback.
   await runServer(root, database, async (url) => {
     const origin = url.replace("http:", "https:");
+    const robots = await (await fetch(url + "/robots.txt")).text();
+    assert.ok(robots.includes("Sitemap: " + origin + "/sitemap.xml"));
+    const site = await (await fetch(url + "/sitemap.xml")).text();
+    const urls = Array.from(site.matchAll(/<loc>(.*?)<\/loc>/g), ([, link]) => link);
+    assert.equal(urls.length, 8 + archiveSeasons.length + archiveTeams.size + archiveMatchCount);
+    assert.equal(new Set(urls).size, urls.length);
+    assert.ok(urls.every(link => link.startsWith(origin + "/") && !/\?|\/results|\/api\//.test(link)));
+    await checkPages(url, [...urls.map(link => link.slice(origin.length)), "/results"]);
+    const filtered = await (await fetch(url + "/seasons/2026?stage=league")).text();
+    assert.ok(filtered.includes('rel="canonical" href="' + origin + '/seasons/2026"'));
+    for (const route of ["/free?challenge=example", "/free?xi=example", "/results?mode=daily", "/api/live"]) {
+      const res = await fetch(url + route);
+      assert.match(res.headers.get("x-robots-tag") ?? "", /noindex/);
+    }
     const path = url + "/api/game";
     const initial = await fetch(path, {headers: {origin, cookie}});
     assert.equal(initial.status, 200);
@@ -99,4 +148,14 @@ test("a detached release serves its own assets and restores a ranked run after r
     assert.equal(wrongOrigin.status, 403);
     assert.equal(wrongOrigin.headers.has("set-cookie"), false);
   }, "secure");
+
+  // Point SQLite at a directory in the disposable copy to model unavailable storage.
+  await runServer(root, root, async (url) => {
+    assert.equal((await fetch(url + "/api/live")).status, 200);
+    assert.equal((await fetch(url + "/squads")).status, 200);
+    const response = await fetch(url + "/api/game");
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("set-cookie"), null);
+    assert.deepEqual(await response.json(), {error: "Game data is temporarily unavailable."});
+  }, "local", false);
 });
