@@ -26,7 +26,8 @@ export function gameOrigin(headers: Headers, protocol: string, configured: URL |
   const target = URL.parse((configured?.protocol ?? protocol) + "//" + host);
   if (!target || (configured && configured.origin !== target.origin)) return;
   const wifiName = target.hostname.endsWith(".local") && target.origin === wifiOrigin;
-  if (target.protocol !== "https:" && !localHost(target.hostname) && !wifiName) return;
+  // A public host must be explicitly configured, including behind TLS termination.
+  if (!configured && !localHost(target.hostname) && !wifiName) return;
   const source = headers.get("origin");
   if (source !== null && source !== target.origin) return;
   return target;

@@ -22,6 +22,7 @@ test("production HTTP cookies stay on local previews and the configured host mus
     assert.equal(gameOrigin(new Headers({host}), "http:", undefined)?.host, host);
   }
   assert.equal(gameOrigin(new Headers({host: "cricket.example"}), "http:", undefined), undefined);
+  assert.equal(gameOrigin(new Headers({host: "cricket.example"}), "https:", undefined), undefined);
   const origin = publicOrigin("https://cricket.example");
   assert.equal(gameOrigin(new Headers({host: "elsewhere.example"}), "https:", origin), undefined);
   assert.equal(gameOrigin(new Headers({host: "cricket.example"}), "http:", origin)?.protocol, "https:");
