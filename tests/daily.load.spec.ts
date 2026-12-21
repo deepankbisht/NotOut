@@ -3,6 +3,10 @@ import {dailyLineup} from "./lineups";
 
 test("128 concurrent users can finish and retrieve separate daily tournaments", async ({baseURL}) => {
   const url = new URL("/api/game", baseURL);
+  const boardUrl = new URL("/api/game?rankings=daily", baseURL);
+  const before = await fetch(boardUrl, {signal: AbortSignal.timeout(30_000)});
+  expect(before.ok).toBe(true);
+  const {total: initialCount} = await before.json();
   const sessions = 128;
   const startedAt = performance.now();
   const results = await Promise.all(Array.from({length: sessions}, async (_, index) => {
@@ -34,11 +38,16 @@ test("128 concurrent users can finish and retrieve separate daily tournaments", 
     return performance.now() - timer;
   }));
 
-  const board = await fetch(new URL("/api/game?rankings=daily", baseURL), {signal: AbortSignal.timeout(30_000)});
+  const board = await fetch(boardUrl, {signal: AbortSignal.timeout(30_000)});
   expect(board.ok).toBe(true);
-  const {rankings} = await board.json();
+  const {rankings, total} = await board.json();
+  // Browser tests can submit the same display name from separate sessions.
+  expect(total).toBe(initialCount + sessions);
   expect(rankings).toHaveLength(100);
-  expect(new Set(rankings.map(({name}: {name: string}) => name)).size).toBe(100);
+  const names = new Set(results.map(({name}) => name));
+  const batch = rankings.filter(({name}: {name: string}) => names.has(name));
+  expect(batch.length).toBeGreaterThanOrEqual(100 - initialCount);
+  expect(new Set(batch.map(({name}: {name: string}) => name)).size).toBe(batch.length);
   const outside = results.find(({name}) => !rankings.some((row: {name: string}) => row.name === name))!;
   const personal = await fetch(new URL("/api/game?rankings=daily", baseURL), {headers: {cookie: outside.cookie}});
   const {rankings: withMine} = await personal.json();
