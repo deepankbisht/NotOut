@@ -2,6 +2,27 @@ import {expect, test} from "@playwright/test";
 import {practiceLineup} from "./lineups";
 import {playersById} from "../lib/draft";
 
+test("the home leaderboard fits five teams on a narrow phone and refreshes at the next draw", async ({page}) => {
+  await page.setViewportSize({width: 320, height: 740});
+  const names = ["W".repeat(32), "The Challengers", "Super Kings", "Royals", "Riders"];
+  let nextDay = false;
+  await page.route("**/api/game?rankings=daily&preview=1", route => {
+    const day = nextDay ? "2026-10-13" : "2026-10-12";
+    const rankings = nextDay ? [] : names.map((name, i) => ({name, day, rank: i + 1, wins: 13 - i, teamRating: 90 - i}));
+    return route.fulfill({json: {challenge: {day, closesAt: 86_400_000, serverTime: 1}, rankings, total: rankings.length}});
+  });
+  await page.goto("/");
+  const board = page.getByRole("region", {name: "IPL rankings"});
+  const table = board.getByRole("table");
+  await expect(table.getByRole("rowheader")).toHaveCount(5);
+  await expect(board.getByText(/Resets in/)).toContainText(/\d+h \d+m \d+s/);
+  expect(await table.evaluate(element => element.getBoundingClientRect().right)).toBeLessThanOrEqual(320);
+  nextDay = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(board.getByText("The first spot is open")).toBeVisible();
+  await expect(table).toHaveCount(0);
+});
+
 test("a personal result outside the top 100 is easy to find and filters reset on the next draw", async ({page}) => {
   let day = "2026-10-12";
   await page.route("**/api/game?rankings=daily", (route) => {

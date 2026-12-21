@@ -87,15 +87,14 @@ export function MyRanks({day}: {day?: string}) {
 export function Rankings({initialTab = "daily", compact = false}: {initialTab?: RankingView; compact?: boolean}) {
   const [tab, setTab] = useState(initialTab);
   return <section className={compact ? "panel board-preview" : "rankings-page"} aria-label="IPL rankings">
-    {compact ? <div className="section-heading"><h2><Trophy size={18} /> Leading teams</h2>
-      <Link className="quiet" href={boardLink(tab)}>Top 100 <ArrowRight size={15} /></Link>
-    </div> : <div className="board-hero">
+    {!compact && <div className="board-hero">
       <div><p className="eyebrow">100xCricket · Top 100</p><h1>Rankings</h1>
         <p>Win the league matches, reach the final and climb the table.</p></div>
       <Link className="primary" href="/daily">Open Daily Draft <ArrowRight size={16} /></Link>
     </div>}
     <div className={compact ? "compact-table" : "panel rankings-panel"}>
-      <div className="mode-bar">
+      <div className={compact ? "mode-bar section-heading" : "mode-bar"}>
+        {compact && <h2><Trophy size={21} /> Leaderboard</h2>}
         <div className="segments" role="group" aria-label="Leaderboard period">
           {(Object.keys(periods) as RankingView[]).map((view) => compact && view === "previous" ? null :
             <button key={view} aria-pressed={tab === view} onClick={() => {
@@ -115,8 +114,16 @@ export function Rankings({initialTab = "daily", compact = false}: {initialTab?: 
 
 function BoardRows({tab, compact}: {tab: RankingView; compact: boolean}) {
   const {feed, recovery} = useRankings(tab + (compact ? "&preview=1" : ""), selectBoard);
-  if (!feed) return recovery || <p className="inline-empty" role="status">Loading rankings…</p>;
-  return <>{recovery}<Standings key={feed.day} feed={feed} tab={tab} compact={compact} /></>;
+  return <>{recovery}
+    {feed ? <Standings key={feed.day} feed={feed} tab={tab} compact={compact} /> :
+      !recovery && <p className="inline-empty" role="status">Loading rankings…</p>}
+    {compact && <div className="board-more">
+      {feed && (tab === "daily"
+        ? <div className="deadline"><Clock3 size={14} /> Resets in <Countdown until={feed.deadline} /></div>
+        : <span>{feed.total.toLocaleString("en-IN")} {feed.total === 1 ? "entry" : "entries"}</span>)}
+      <Link className="quiet" href={boardLink(tab)}>View full rankings <ArrowRight size={15} /></Link>
+    </div>}
+  </>;
 }
 
 function Standings({feed, tab, compact}: {feed: Feed; tab: RankingView; compact: boolean}) {
@@ -135,10 +142,11 @@ function Standings({feed, tab, compact}: {feed: Feed; tab: RankingView; compact:
       {mine && <div className="personal-place">{tab === "all" ? "Your best rank" : "Your rank"} <b>#{mine.rank}</b></div>}
     </div>}
     {!total ? <div className="ranking-empty">
+      <Trophy className="empty-cup" size={37} strokeWidth={1.35} aria-hidden="true" />
       <h3>{previous ? "No previous-format teams" : tab === "all" ? "No ranked teams yet" : "The first spot is open"}</h3>
       <p>{previous ? "Only tournaments from the five-match league appear here." :
-        "Complete a Daily Draft to enter the daily and all-time tables."}</p>
-      {compact && <Link className="quiet" href="/daily">Daily Draft <ArrowRight size={15} /></Link>}
+        "Finish a Daily Draft to put your XI on the board."}</p>
+      {compact && <Link className="quiet" href="/daily">Play Daily Draft <ArrowRight size={15} /></Link>}
     </div> : <>
       {!compact && <div className="board-tools">
         <div className="board-filters">
