@@ -1,13 +1,92 @@
 import {expect, test} from "@playwright/test";
 import {archiveSeasons, archiveMatchHref} from "../lib/ipl-history";
 
+test("both appearances show the cricket field and switching keeps the draft intact", async ({page}) => {
+  await page.goto("/");
+  const field = page.getByRole("img", {name: "Cricket field with eleven fielders"});
+  const pavilion = page.getByRole("button", {name: "Switch to Pavilion"});
+  const night = page.getByRole("button", {name: "Switch to Night Game"});
+  await expect(pavilion).toBeVisible();
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({width, height: 800});
+    await expect(field).toBeInViewport({ratio: 1});
+    await expect(field.locator(".fielders circle")).toHaveCount(11);
+    await pavilion.click();
+    await expect(night).toBeVisible();
+    await expect(field).toBeInViewport({ratio: 1});
+    await expect(page.getByRole("region", {name: "Game modes"}).getByRole("link")).toHaveCount(4);
+    await night.click();
+  }
+  await pavilion.click();
+  await page.reload();
+  await expect(night).toBeVisible();
+  await page.getByRole("link", {name: /Free Draft Pick/}).click();
+  await page.getByRole("button", {name: "Quick fill"}).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "pavilion");
+  const pitch = page.getByRole("group", {name: "Playing XI batting order"});
+  await expect(pitch.getByRole("listitem")).toHaveCount(11);
+  const lineup = await pitch.innerText();
+  await night.click();
+  await expect(pavilion).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "night");
+  expect(await pitch.innerText()).toBe(lineup);
+  await expect(page.getByRole("button", {name: /^Appoint .+ captain$/}).first()).toBeVisible();
+});
+
+test("Night Game previews the focused or hovered mode and starts the matching draft", async ({page}) => {
+  await page.goto("/");
+  const modes = page.getByRole("region", {name: "Game modes"}).getByRole("link");
+  await expect(page.getByRole("link", {name: "Start solo draft", exact: true})).toBeVisible();
+  await modes.nth(3).hover();
+  await expect(page.getByRole("link", {name: "Build your XI", exact: true})).toHaveAttribute("href", "/free?invite=1");
+  await modes.nth(2).focus();
+  await page.getByRole("link", {name: "Start free draft", exact: true}).click();
+  await expect(page).toHaveURL(/\/free$/);
+});
+
+test("roster actions stay on one line and inside their cell", async ({page}) => {
+  await page.goto("/free");
+  const select = page.getByRole("button", {name: "Select Rohit Sharma", exact: true});
+  for (const width of [1366, 950, 760, 390, 320]) {
+    await page.setViewportSize({width, height: 800});
+    await expect(select).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const fits = await select.evaluate(button => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const cell = button.closest("td")!.getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      return range.getClientRects().length === 1 && box.left >= cell.left && box.right <= cell.right;
+    });
+    expect(fits, `Select action at ${width}px`).toBe(true);
+  }
+});
+
+test("the home page offers four game modes and a link to the selected leaderboard", async ({page}) => {
+  await page.setViewportSize({width: 360, height: 780});
+  await page.goto("/");
+  const modes = page.getByRole("region", {name: "Game modes"});
+  const choices = modes.getByRole("link");
+  await expect(choices).toHaveCount(4);
+  expect(await choices.evaluateAll(items => items.map(item => item.getAttribute("href"))))
+    .toEqual(["/play", "/daily", "/free", "/free?invite=1"]);
+  const board = page.getByRole("region", {name: "IPL rankings"});
+  await board.getByRole("button", {name: "All-time"}).click();
+  await board.getByRole("link", {name: /View full rankings/}).click();
+  await expect(page).toHaveURL(/\/rankings\?view=all$/);
+  await expect(page.getByRole("button", {name: "All-time"})).toHaveAttribute("aria-pressed", "true");
+});
+
 test("navigation, archive and draft pages fit phone and tablet viewports", async ({page}) => {
   const season = archiveSeasons[0];
   const final = season.matches.find(({id}) => id === season.final)!;
-  const paths = ["/", "/play", "/free", "/daily", "/how-to-play", "/rankings", "/squads",
+  const paths = ["/", "/play", "/free", "/daily", "/how-to-play", "/about", "/rankings", "/squads",
     `/seasons/${season.year}`, `/squads/${season.champion}`, archiveMatchHref(season.year, final)];
   const failures: string[] = [];
   page.on("pageerror", (error) => failures.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error" && /hydration|Context\.Provider/i.test(message.text())) failures.push(message.text());
+  });
   for (const path of paths) {
     const response = await page.goto(path);
     expect(response?.ok(), path).toBe(true);
