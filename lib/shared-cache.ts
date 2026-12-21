@@ -1,5 +1,6 @@
 import {createClient} from "@redis/client";
 import {leagueVersion} from "./rules";
+import {simulationSettings} from "./simulation-settings";
 
 const prefix = "cricket:{" + (process.env.CRICKET_NAMESPACE || "default") + "}:" + leagueVersion + ":";
 function connect() {
@@ -38,8 +39,7 @@ const reserve = `
 `;
 
 export async function reserveShared(browser: string) {
-  const limit = Number(process.env.CRICKET_RUNS_PER_MINUTE ?? 1000);
-  if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error("Invalid shared rate limit");
+  const {limit} = simulationSettings();
   return Number(await (await shared()).eval(reserve, {
     keys: [prefix + "runs", prefix + "browser:" + browser], arguments: [String(limit)],
   }));

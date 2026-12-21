@@ -1,5 +1,4 @@
-import {availableParallelism} from "node:os";
-import {join} from "node:path";
+import {simulationSettings, workerPath} from "./simulation-settings";
 import {Piscina} from "piscina";
 import type {Job} from "./simulation-worker";
 import type {StoredRun} from "./ranking-data";
@@ -27,7 +26,11 @@ export function admission(capacity: number, backlog: number) {
   };
 }
 
-export const withCapacity = admission(24, setting(process.env.CRICKET_QUEUE_LIMIT, 512, 20_000));
+let enter: ReturnType<typeof admission> | undefined;
+export function withCapacity<T>(work: () => Promise<T>) {
+  enter ??= admission(24, simulationSettings().queue);
+  return enter(work);
+}
 
 type Submission = {json: string; wait?: never} | {wait: number; json?: never};
 const pendingDaily = new Map<string, Promise<Submission>>();
@@ -43,19 +46,11 @@ export function dailySubmission(day: string, browser: string, work: () => Promis
   return task;
 }
 
-function setting(value: string | undefined, fallback: number, upper: number) {
-  if (!value) return fallback;
-  const n = Number(value);
-  if (!Number.isInteger(n) || n < 1 || n > upper) throw new Error("Invalid worker setting");
-  return n;
-}
-
 export async function runTournament(job: Job) {
-  const maxQueue = setting(process.env.CRICKET_QUEUE_LIMIT, 512, 20_000);
+  const {queue: maxQueue, threads: maxThreads} = simulationSettings();
   if (!workers) {
-    const maxThreads = setting(process.env.CRICKET_WORKERS, Math.max(1, Math.min(4, availableParallelism() - 1)), 32);
     workers = new Piscina<Job, StoredRun>({
-      filename: join(/* turbopackIgnore: true */ process.cwd(), "generated/simulation.cjs"),
+      filename: workerPath,
       name: "simulate", maxQueue, minThreads: 1, maxThreads, idleTimeout: 60_000,
       execArgv: [], env: {NODE_ENV: process.env.NODE_ENV || "production"},
     });

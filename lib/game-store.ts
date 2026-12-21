@@ -2,7 +2,9 @@ import * as sqlite from "./leaderboard";
 import * as postgres from "./postgres";
 import type {StoredRun} from "./ranking-data";
 import {checkCache, reserveShared} from "./shared-cache";
-import {reserveSimulation} from "./simulation-limit";
+import {simulationLimiter} from "./simulation-limit";
+import {simulationSettings, workerPath} from "./simulation-settings";
+import {access, constants, stat} from "node:fs/promises";
 import type {RatedRun} from "./simulation";
 
 // Local checkouts retain single-process SQLite. A configured deployment never falls back to it.
@@ -21,12 +23,23 @@ export const store = scaled ? postgres : {
   },
 };
 
-export async function readiness() {
+async function checkServices() {
+  simulationSettings();
   if (scaled && !process.env.CRICKET_REDIS_URL) throw new Error("Configure Redis for the PostgreSQL deployment");
-  await Promise.all([store.checkLeaderboard(), checkCache()]);
+  const [bundle] = await Promise.all([stat(workerPath), access(workerPath, constants.R_OK), store.checkLeaderboard(), checkCache()]);
+  if (!bundle.isFile() || !bundle.size) throw new Error("Invalid simulation bundle");
 }
 
+// Concurrent probes share the in-flight check, never a cached success.
+let probing: Promise<void> | undefined;
+export function readiness() {
+  return probing ??= checkServices().finally(() => { probing = undefined; });
+}
+
+let localLimit: ReturnType<typeof simulationLimiter> | undefined;
 export function reserve(browser: string) {
   if (scaled && !process.env.CRICKET_REDIS_URL) throw new Error("Shared limit unavailable");
-  return process.env.CRICKET_REDIS_URL ? reserveShared(browser) : reserveSimulation(browser);
+  if (process.env.CRICKET_REDIS_URL) return reserveShared(browser);
+  localLimit ??= simulationLimiter(simulationSettings().limit);
+  return localLimit(browser);
 }

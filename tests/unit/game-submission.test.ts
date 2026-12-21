@@ -5,6 +5,14 @@ import {practiceLineup} from "../lineups";
 import {simulationLimiter} from "../../lib/simulation-limit";
 import {validateLineup} from "../../lib/draft";
 
+test("the local preview respects a configured aggregate simulation budget", () => {
+  const reserve = simulationLimiter(2);
+  assert.equal(reserve("one", 0), 0);
+  assert.equal(reserve("two", 1), 0);
+  assert.equal(reserve("three", 10_000), 50);
+  assert.equal(reserve("three", 60_000), 0);
+});
+
 test("team names keep international text and emoji but reject hidden or reordered labels", () => {
   for (const name of ["भारत XI 🏏", "شاہین", "🏏", "A & B's XI"]) {
     assert.equal(validateLineup(practiceLineup(name), "practice", ""), null);
