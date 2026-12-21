@@ -5,6 +5,7 @@ import {getChallenge, validateLineup} from "../../../lib/draft";
 import {gameOrigin, publicOrigin} from "../../../lib/game-origin";
 import {readGameSubmission} from "../../../lib/game-submission";
 import {store, reserve} from "../../../lib/game-store";
+import {serviceFailure} from "../../../lib/service-failure";
 import {dailySubmission, QueueFull, runTournament, withCapacity} from "../../../lib/workers";
 
 export const runtime = "nodejs";
@@ -68,7 +69,7 @@ export async function GET(request: NextRequest) {
     }
     return respond({challenge}, 200, browser, browser.isNew ? null : await store.findRun(challenge.day, browser.id));
   } catch (error) {
-    console.error("Game data unavailable", error);
+    console.error(serviceFailure("game-read", error));
     return respond({error: "Game data is temporarily unavailable."}, 503);
   }
 }
@@ -116,7 +117,7 @@ export async function POST(request: NextRequest) {
       busy.headers.set("Retry-After", "3");
       return busy;
     }
-    console.error("Tournament unavailable", error);
+    console.error(serviceFailure("submission", error));
     return respond({error: "Couldn’t finish your tournament. Your picks are safe. Try again shortly."}, 503);
   }
 }

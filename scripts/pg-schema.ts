@@ -2,6 +2,9 @@ import {randomBytes, timingSafeEqual} from "node:crypto";
 import {DatabaseSync} from "node:sqlite";
 import {Client} from "pg";
 
+// Only these fixed operator instructions may be printed by the migration CLI.
+export class MigrationInputError extends Error {}
+
 const schema = `
   CREATE SCHEMA IF NOT EXISTS cricket;
   CREATE TABLE IF NOT EXISTS cricket.settings (
@@ -44,12 +47,12 @@ export async function migratePostgres(connectionString: string, source?: string)
     const current = (await db.query("SELECT signing_key FROM cricket.settings WHERE id=1")).rows[0];
     const counts = {runs: 0, previous: 0};
     if (sqlite && sqlite.prepare("PRAGMA user_version").get()?.user_version !== 5) {
-      throw new Error("Use a backup of the v5 SQLite leaderboard");
+      throw new MigrationInputError("Use a backup of the v5 SQLite leaderboard");
     }
     const sourceKey = sqlite?.prepare("SELECT signing_key FROM game_settings WHERE id=1").get()?.signing_key;
-    if (sqlite && !(sourceKey instanceof Uint8Array)) throw new Error("Missing source signing key");
+    if (sqlite && !(sourceKey instanceof Uint8Array)) throw new MigrationInputError("Missing source signing key");
     if (sourceKey instanceof Uint8Array && current && !timingSafeEqual(sourceKey, current.signing_key)) {
-      throw new Error("Import requires a fresh PostgreSQL database");
+      throw new MigrationInputError("Import requires a fresh PostgreSQL database");
     }
     if (!current) {
       await db.query("INSERT INTO cricket.settings VALUES (1,$1)", [sourceKey ?? randomBytes(32)]);
