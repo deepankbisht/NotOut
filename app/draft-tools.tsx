@@ -1,7 +1,7 @@
 import {useMemo, useState} from "react";
 import {Search} from "lucide-react";
 import {canBowl, draftAvailability, freeSlotMatches, playersById, playsAt, roles, roleNames, squadsById, type Formation, type Lineup, type Player} from "../lib/draft";
-import {lineupRating, playerRatings} from "../lib/ratings";
+import {lineupRating, playerRatings, seasonRatingDetails} from "../lib/ratings";
 import {teamScale} from "../lib/rules";
 
 export function Strength({players, lineup, blind}: {players: Player[]; lineup: Lineup; blind: boolean}) {
@@ -51,7 +51,7 @@ export function PlayerSearch({slots, position, onChoose, formation}: {
 
   return <div className="player-search">
     <label className="search-field"><Search size={16} /><input aria-label="Search all IPL players" type="search"
-      placeholder={position ? `Search eligible players for No. ${position}` : "Search players, e.g. Kohli 2016"}
+      placeholder={position ? `Search for No. ${position}` : "Search, e.g. Kohli 2016"}
       value={query} onChange={(event) => { setQuery(event.target.value); setSuggest(false); }}
       onKeyDown={(event) => { if (event.key === "Escape") { setQuery(""); setSuggest(false); } }} /></label>
     {!!position && !query && <button type="button" className="quiet" aria-expanded={suggest} onClick={() => setSuggest(!suggest)}>
@@ -90,7 +90,7 @@ export function DraftSummary({players, lineup, blind}: {players: Player[]; lineu
         </th>
         <td>{player.club} {player.year}</td><td>{player.role}</td>
         {!blind && <><td>{rating?.performance}</td><td>{rating?.impact}</td>
-          <td className="rating-cell">{rating?.overall}</td></>}
+          <td className="rating-cell" title={rating && seasonRatingDetails(rating)}>{rating?.overall}</td></>}
       </tr>;
     })}</tbody>
   </table>;

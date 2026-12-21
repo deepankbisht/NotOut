@@ -1,9 +1,12 @@
+import {pageMetadata} from "../../lib/site-metadata";
 import Link from "next/link";
 import {Dices} from "lucide-react";
-import {eliteRating, eliteRatingMatches, impactWeight, performanceWeight} from "../../lib/ratings";
+import {impactWeight, performanceWeight, ratingThresholds} from "../../lib/season-rating";
 import {eliteOpponentStrength, leagueMatches, qualifyingWins, teamScale} from "../../lib/rules";
 
-export const metadata = {title: "How to play"};
+export function generateMetadata() {
+  return pageMetadata("/how-to-play", "How to play", "Learn the batting position rules, bowling options, player ratings and how to reach the IPL final.");
+}
 
 export default function HowToPlayPage() {
   return <main className="shell content-page">
@@ -39,7 +42,13 @@ export default function HowToPlayPage() {
           <li><strong>Bowlers</strong> earn their rating through wickets and runs saved relative to the season and innings phase.</li>
           <li><strong>All-rounders</strong> get equal weight for batting and bowling.</li>
           <li><strong>Wicketkeepers</strong> get 75% from batting and 25% from catches and stumpings.</li></ul>
-        <p>To earn a rating of {eliteRating} or higher, a player must reach that score and appear in at least {eliteRatingMatches} matches in the same IPL season. Squad members without an appearance are unrated.</p>
+        <p>Higher ratings require a minimum number of matches in the same IPL season.</p>
+        <dl className="rating-thresholds" aria-label="Minimum matches for each rating">
+          {ratingThresholds.map(({rating, matches}) => <div key={rating}>
+            <dt>{rating}+</dt><dd>{matches} matches</dd>
+          </div>)}
+        </dl>
+        <p>For example, if the formula gives a player 96 after six matches, their rating is capped at 89. More appearances raise the ceiling without adding bonus points. Players with no appearances stay unrated.</p>
         <p>A player’s rating is the same in the draft, archive, and results. The team’s match rating out of {teamScale} combines the XI’s season ratings (75%) with the match result and run-rate margin (25%). The captain’s rating carries 1.5× weight in the XI average.</p>
       </section>
     </div>

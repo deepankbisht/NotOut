@@ -35,6 +35,20 @@ test("Free Draft searches past seasons, protects eligibility and previews streng
   await expect(page.getByRole("button", {name: /Virat Kohli · RCB 2017/})).toBeDisabled();
 });
 
+test("the archive and Free Draft agree on the rating limit for a short season", async ({page}) => {
+  await page.goto("/squads/csk-2024");
+  const row = page.getByRole("row").filter({hasText: "Matheesha Pathirana"});
+  await expect(row.getByRole("cell").last()).toHaveText("89");
+  await expect(row.getByRole("cell").last()).toHaveAttribute("title", /capped at 89/i);
+  await page.goto("/free");
+  await page.getByRole("searchbox", {name: "Search all IPL players"}).fill("Pathirana 2024");
+  await expect(page.getByRole("button", {name: /Matheesha Pathirana · CSK 2024/})).toContainText("89");
+  await page.goto("/how-to-play");
+  const limits = page.getByLabel("Minimum matches for each rating");
+  await expect(limits).toContainText(/90\+\s*7 matches/);
+  await expect(limits).toContainText(/95\+\s*12 matches/);
+});
+
 test("a batting slot filters a mobile roster and only offers placement at that number", async ({page}) => {
   await page.setViewportSize({width: 360, height: 780});
   await page.goto("/free");
