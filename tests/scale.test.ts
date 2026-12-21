@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
-import {mkdtempSync, rmSync} from "node:fs";
+import {mkdtempSync, rmSync, writeFileSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+import {isDeepStrictEqual} from "node:util";
+import {Client} from "pg";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
@@ -114,4 +117,40 @@ test("two replicas share a signed session, one ranked insert, cache invalidation
       if (i === 20) assert.ok(Number(res.headers.get("retry-after")) > 0);
     }
   });
+});
+
+test("a disposable PostgreSQL backup restores every leaderboard row, session key and sequence", async (t) => {
+  const source = new URL(process.env.CRICKET_DATABASE_URL!);
+  assert.equal(process.env.CRICKET_DISPOSABLE, "1");
+  assert.equal(source.hostname, "127.0.0.1");
+  assert.equal(source.pathname, "/cricket");
+  assert.equal(source.username, "cricket_app");
+  const target = new URL(source);
+  target.pathname = "/cricket_restore";
+  const dir = mkdtempSync(join(tmpdir(), "cricket-recovery-"));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const archive = join(dir, "test.dump");
+  const passfile = join(dir, "pgpass");
+  writeFileSync(passfile, `${source.hostname}:${source.port}:*:${source.username}:${source.password}\n`, {mode: 0o600});
+  const env: NodeJS.ProcessEnv = {NODE_ENV: "test", PATH: process.env.PATH, PGHOST: source.hostname, PGPORT: source.port,
+    PGUSER: source.username, PGPASSFILE: passfile, PGCONNECT_TIMEOUT: "5"};
+  execFileSync("pg_dump", ["-w", "-Fc", "--file", archive, "cricket"], {env, timeout: 30_000});
+  execFileSync("pg_restore", ["-w", "--single-transaction", "--exit-on-error", "--dbname", "cricket_restore", archive],
+    {env, timeout: 30_000});
+  async function snapshot(url: URL) {
+    const client = new Client({connectionString: url.href});
+    await client.connect();
+    try {
+      return {
+        runs: (await client.query("SELECT * FROM cricket.runs ORDER BY id")).rows,
+        previous: (await client.query("SELECT * FROM cricket.previous ORDER BY day, browser")).rows,
+        key: (await client.query("SELECT signing_key FROM cricket.settings")).rows,
+        sequence: (await client.query("SELECT last_value, is_called FROM cricket.runs_id_seq")).rows,
+      };
+    } finally { await client.end(); }
+  }
+  const original = await snapshot(source);
+  assert.ok(original.runs.length && original.previous.length && original.key.length);
+  // A failed equality assertion must not print the signing key or user records.
+  assert.ok(isDeepStrictEqual(await snapshot(target), original), "Restored database differs from the source");
 });

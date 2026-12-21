@@ -9,6 +9,7 @@ import {join, resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {Client} from "pg";
 import {createClient} from "@redis/client";
+import {stackSettings} from "./stack-settings.mjs";
 
 const [mode, size] = process.argv.slice(2);
 const preview = mode === "preview" || mode === "wifi";
@@ -16,7 +17,7 @@ if (!preview && !["test", "load"].includes(mode)) throw new Error("Choose previe
 if (mode === "load" && !["1000","10000"].includes(size)) throw new Error("Choose 1000 or 10000 users");
 const host = "127.0.0.1";
 const redisBinary = process.env.REDIS_SERVER || "redis-server";
-for (const program of ["initdb","pg_ctl",redisBinary]) {
+for (const program of ["initdb","pg_ctl",redisBinary, ...(mode === "test" ? ["pg_dump","pg_restore"] : [])]) {
   execFileSync(program, ["--version"], {stdio: "ignore"});
 }
 const folder = preview ? resolve(".local/stack") : mkdtempSync(join(tmpdir(), "cricket-test-"));
@@ -74,6 +75,7 @@ try {
     if (!(await owner.query("SELECT 1 FROM pg_database WHERE datname='cricket'")).rowCount) {
       await owner.query("CREATE DATABASE cricket OWNER cricket_app");
     }
+    if (mode === "test") await owner.query("CREATE DATABASE cricket_restore OWNER cricket_app");
   } finally { await owner.end(); }
   const redisPort = await port();
   const redis = spawn(redisBinary, ["-"], {cwd: folder, stdio: ["pipe", "ignore", "inherit"]});
@@ -89,9 +91,7 @@ try {
   const env = {...process.env,
     CRICKET_DATABASE_URL: "postgresql://cricket_app:" + password + "@" + host + ":" + pgPort + "/cricket",
     CRICKET_REDIS_URL: cache, CRICKET_NAMESPACE: "local",
-    CRICKET_ORIGIN: "", CRICKET_RUNS_PER_MINUTE: "12000", CRICKET_QUEUE_LIMIT: "10000",
-    CRICKET_COMPACT_RUNS: process.env.CRICKET_COMPACT_RUNS ?? (preview ? "0" : "1"),
-    CRICKET_DISPOSABLE: preview ? "0" : "1"};
+    ...stackSettings(mode, process.env)};
   const source = resolve(".local/100xcricket.sqlite");
   if (mode !== "test") {
     await run(["--import","tsx","scripts/migrate.ts", ...(preview && existsSync(source) ? ["--sqlite",source] : [])], env);
