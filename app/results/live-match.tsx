@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useState, type ReactNode} from "react";
+import {Pause, Play, SkipForward} from "lucide-react";
 import {formatOvers, matchPlayback, nextOverStep, runRate} from "../../lib/match-playback";
 import type {Match} from "../../lib/simulation";
 import type {Delivery} from "./run-storage";
@@ -39,12 +40,14 @@ export function LiveMatch({match, stage, team, tempo, ultraFast, strength, initi
 
   const needed = frame.target === undefined ? undefined : Math.max(0, frame.target - frame.score.runs);
 
-  return <section className="panel live-match" aria-label="Match in progress">
+  return <section className="panel live-match" aria-label="Match in progress" data-paused={paused}>
     <div className="live-match-heading">
       <div className="live-match-stage"><strong>{stage}</strong>{strength}</div>
       <div className="live-match-actions">
-        <button type="button" className="quiet" onClick={() => setPaused(!paused)}>{paused ? "Resume" : "Pause"}</button>
-        <button type="button" className="quiet" onClick={onComplete}>Skip to score</button>
+        <button type="button" className="quiet" onClick={() => setPaused(!paused)}>
+          {paused ? <><Play size={14} fill="currentColor" /> Resume</> : <><Pause size={14} fill="currentColor" /> Pause</>}
+        </button>
+        <button type="button" className="quiet" onClick={onComplete}><SkipForward size={15} /> Skip to score</button>
       </div>
     </div>
     <div className="live-scoreboard" aria-label="Live score">

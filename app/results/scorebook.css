@@ -1,12 +1,12 @@
 .live-context {
-  border-bottom: 1px solid #456357;
+  border-bottom: 1px solid #445d50;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   min-height: 44px;
   padding: 6px 0;
   gap: 6px 16px;
-  color: #d8e8dc;
+  color: #c8d6ce;
   font-size: .82rem;
   font-variant-numeric: tabular-nums;
 }
@@ -17,14 +17,14 @@
   place-items: center;
   width: 25px;
   height: 25px;
-  background: #304b3f;
+  background: #415c4f;
   border-radius: 50%;
   color: white;
   font-weight: 800;
   font-size: .77rem;
 }
 .live-context li[data-ball="4"] { color: var(--header); background: #bce9d1; }
-.live-context li[data-ball="6"] { color: var(--header); background: #f2ce80; }
+.live-context li[data-ball="6"] { color: var(--header); background: #f6d492; }
 .live-context li[data-ball="wicket"] { background: #ad3b30; }
 .finish-card .rating-label { margin-top: 12px; font-size: .78rem; font-weight: 700; }
 .finish-card .result-role-leaders { margin-top: 3px; }
@@ -60,7 +60,7 @@
   vertical-align: middle;
   margin-right: 5px;
 }
-.run-comparison figcaption span + span::before { border-top: 3px dashed #9d4d16; }
+.run-comparison figcaption span + span::before { border-top: 3px dashed var(--opponent); }
 .run-plot { display: flex; align-items: stretch; height: clamp(126px, 21vw, 216px); margin: 18px 6px 8px 0; gap: 10px; }
 .run-plot > div { display: flex; flex-direction: column; justify-content: space-between; color: var(--muted); text-align: right; font-size: .76rem; margin-block: -8px; }
 .run-plot svg { overflow: visible; flex: 1; min-width: 0; }

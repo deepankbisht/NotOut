@@ -31,10 +31,10 @@ function Chart({team, match}: Props) {
       <svg viewBox="0 0 600 150" preserveAspectRatio="none" aria-hidden="true">
         <path d="M0 0H600 M0 75H600 M0 150H600" stroke="var(--line)" />
         <path d={`M${x(over * 6)} 0v150`} stroke="var(--muted)" strokeDasharray="3 4" />
-        {innings.map((scores, i) => <g key={i} fill="none" stroke={i ? "#9d4d16" : "var(--accent)"}>
+        {innings.map((scores, i) => <g key={i} fill="none" stroke={i ? "var(--opponent)" : "var(--accent)"}>
           <polyline points={"0,150 " + scores.map((s) => `${x(s.balls)},${y(s.runs)}`).join(" ")}
             strokeWidth="2.5" strokeDasharray={i ? "6 4" : undefined} vectorEffect="non-scaling-stroke" />
-          <circle cx={x(selected[i].balls)} cy={y(selected[i].runs)} r="5" fill="white" strokeWidth="3" />
+          <circle cx={x(selected[i].balls)} cy={y(selected[i].runs)} r="5" fill="var(--surface)" strokeWidth="3" />
         </g>)}
       </svg>
     </div>
