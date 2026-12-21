@@ -6,6 +6,14 @@ export const impactWeight = .2;
 export const eliteRating = 95;
 export const eliteRatingMatches = 12;
 
+// The first unmet appearance requirement sets the ceiling for the earned score.
+export const ratingThresholds = [
+  {rating: 80, matches: 3},
+  {rating: 85, matches: 5},
+  {rating: 90, matches: 7},
+  {rating: eliteRating, matches: eliteRatingMatches},
+] as const;
+
 export interface Rating {
   role: Role;
   performance: number;
@@ -77,12 +85,17 @@ function roleComponents(player: SeasonProfile, phaseRuns: number[]): Components 
   }
 }
 
+export function earnedSeasonRating({performance, impact}: Components) {
+  return Math.round(performanceWeight * performance + impactWeight * impact);
+}
+
 export function seasonRating(player: SeasonProfile, baseline: number[][]): Rating {
   const phaseRuns = baseline.map((counts) => runTotal(counts) / sum(counts));
   const components = roleComponents(player, phaseRuns);
   const performance = Math.round(components.performance * playerScale);
   const impact = Math.round(components.impact * playerScale);
-  const score = Math.round(performanceWeight * performance + impactWeight * impact);
-  const overall = player.matches < eliteRatingMatches ? Math.min(score, eliteRating - 1) : score;
+  const score = earnedSeasonRating({performance, impact});
+  const next = ratingThresholds.find(({matches}) => player.matches < matches);
+  const overall = next ? Math.min(score, next.rating - 1) : score;
   return {role: player.role, performance, impact, overall};
 }

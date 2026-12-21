@@ -50,15 +50,26 @@ test("Free Draft availability agrees with constructing an XI, including tight ke
   assert.equal(squads.length, 166);
 });
 
-test("a 95+ rating requires both sufficient appearances and a qualifying score", () => {
+test("an outstanding season unlocks each rating range only at its first eligible match", () => {
   const raw = source.squads.find((s) => s.id === "rr-2026")!.players.find(({name}) => name === "Vaibhav Sooryavanshi")!;
   const standout = {...raw, role: raw.role as Role};
   const {baselines} = source;
-  assert.equal(seasonRating({...standout, matches: 11}, baselines[2026]).overall, 94);
-  assert.ok(seasonRating({...standout, matches: 12}, baselines[2026]).overall >= 95);
-  const regular = [...playersById.values()].find(({matches, id}) => matches === 12 && playerRatings.get(id)!.overall < 90);
-  assert.ok(regular);
+  for (const [matches, ceiling] of [[1, 79], [2, 79], [3, 84], [4, 84], [5, 89], [6, 89],
+    [7, 94], [11, 94], [12, 99]]) {
+    const rating = seasonRating({...standout, matches}, baselines[2026]);
+    assert.equal(rating.overall, ceiling, `${matches} matches`);
+  }
   assert.ok([...playersById.values()].filter(({matches}) => !matches).every(({id}) => !playerRatings.has(id)));
+});
+
+test("every rated season keeps its earned 80/20 score up to the appearance ceiling", () => {
+  for (const {id, matches} of playersById.values()) {
+    if (!matches) continue;
+    const {performance, impact, overall} = playerRatings.get(id)!;
+    const earned = Math.round((performance * 4 + impact) / 5);
+    const maximum = matches < 3 ? 79 : matches < 5 ? 84 : matches < 7 ? 89 : matches < 12 ? 94 : 99;
+    assert.equal(overall, Math.min(earned, maximum), id);
+  }
 });
 
 test("all player-seasons preserve their full-profile ratings and powerplay usage in the browser roster", () => {

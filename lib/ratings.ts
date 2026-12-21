@@ -1,6 +1,6 @@
 import {playersById, roleNames, type Lineup} from "./draft";
 import {playerScale, teamScale} from "./rules";
-import type {Rating} from "./season-rating";
+import {earnedSeasonRating, type Rating} from "./season-rating";
 
 export {eliteRating, eliteRatingMatches, performanceWeight, impactWeight, seasonRating, type Rating} from "./season-rating";
 
@@ -9,7 +9,10 @@ export const playerRatings = new Map([...playersById.values()].flatMap((player) 
   player.rating ? [[player.id, player.rating] as const] : []));
 
 export function seasonRatingDetails(rating: Rating) {
-  return `${roleNames[rating.role]} · Season performance ${rating.performance} · Season impact ${rating.impact}`;
+  const details = `${roleNames[rating.role]} · Season performance ${rating.performance} · Season impact ${rating.impact}`;
+  return rating.overall < earnedSeasonRating(rating)
+    ? `${details} · Overall capped at ${rating.overall} by the number of matches played`
+    : details;
 }
 
 export function lineupRating(lineup: Lineup) {

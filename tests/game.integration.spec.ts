@@ -105,6 +105,21 @@ test("a practice submission returns scorecards for both XIs without saving a ran
   expect((await daily.json()).result).toBeNull();
 });
 
+test("a six-match season is capped in every match and the tournament summary", async ({request}) => {
+  const lineup = practiceLineup();
+  const pathirana = "csk-2024-64839cb3";
+  const replaced = lineup.ids[10];
+  lineup.ids[10] = pathirana;
+  lineup.bowlingOrder = lineup.bowlingOrder!.map(id => id === replaced ? pathirana : id);
+  const response = await request.post(game, {data: {mode: "practice", lineup}});
+  expect(response.ok()).toBe(true);
+  const {result}: {result: RunResult} = await response.json();
+  expect(result.playerRatings?.find(p => p.id === pathirana)).toMatchObject({gamesRated: 6, rating: {overall: 89}});
+  for (const match of result.matches) {
+    expect(match.stats.find(p => p.id === pathirana)?.rating?.overall).toBe(89);
+  }
+});
+
 test("the API rejects malformed, oversized, and ineligible submissions", async ({request}) => {
   const nonJson = await request.post(game, {headers: {"Content-Type": "text/plain"},
     data: JSON.stringify({mode: "practice", lineup: practiceLineup()})});
