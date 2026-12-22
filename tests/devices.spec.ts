@@ -101,6 +101,11 @@ test("phone and laptop users can set an XI and read all four innings tables", as
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
   await expect(page.getByRole("button", {name: "Download team card"})).toBeVisible();
   await page.getByRole("button", {name: "Team card", exact: true}).click();
+  if (isMobile) {
+    await page.setViewportSize({width: 481, height: 740});
+    const body = page.locator(".team-card-body");
+    expect.soft(await body.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
   await page.getByRole("button", {name: "Copy XI link"}).click();
   const link = page.getByLabel("Playing XI link", {exact: true});
   await expect(link).toBeVisible();

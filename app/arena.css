@@ -385,8 +385,12 @@ button.pitch-slot:is(:not(.pitch-filter), :hover, :focus-visible, [aria-pressed=
   .roster-header { display: contents; }
 }
 
+@media (max-width: 560px) {
+  .team-card-body { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 480px) {
-  .squad-tiles, .rules-grid, .team-card-body, .innings-highlights { grid-template-columns: 1fr; }
+  .squad-tiles, .rules-grid, .innings-highlights { grid-template-columns: 1fr; }
   .archive-leaders { padding-inline: 9px; }
   .archive-match-row { grid-template-columns: 84px minmax(0, 1fr) 16px; gap: 5px 10px; }
   .archive-match-outcome { grid-column: 1 / 3; }
