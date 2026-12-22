@@ -11,6 +11,10 @@ next-env.d.ts
 *.sqlite3-*
 *.pem
 *.key
+*.pgpass
+*.dump
+*.age
+/ops/*.env
 /data/draft-pool.json
 /generated/
 .DS_Store
