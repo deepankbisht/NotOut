@@ -44,6 +44,23 @@ test("Night Game previews the focused or hovered mode and starts the matching dr
   await expect(page).toHaveURL(/\/free$/);
 });
 
+test("Night Game keeps the selected draft while crossing another row to its start button", async ({page}) => {
+  await page.setViewportSize({width: 1366, height: 768});
+  await page.goto("/");
+  const solo = page.getByRole("region", {name: "Game modes"}).getByRole("link").first();
+  await solo.hover();
+  const start = page.locator(".mode-detail a");
+  await expect(start).toHaveAttribute("href", "/play");
+  const box = (await start.boundingBox())!;
+  for (const steps of [10, 60]) {
+    await solo.hover();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {steps});
+    expect(await start.getAttribute("href")).toBe("/play");
+  }
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page).toHaveURL(/\/play$/);
+});
+
 test("roster actions stay on one line and inside their cell", async ({page}) => {
   await page.goto("/free");
   const select = page.getByRole("button", {name: "Select Rohit Sharma", exact: true});

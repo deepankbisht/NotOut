@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import {useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {ArrowRight, ArrowUpRight, CalendarDays, Dices, Swords, UsersRound} from "lucide-react";
 import {CricketField} from "./cricket-field";
 
@@ -17,6 +17,16 @@ export function GameModes({seasons, squads}: {seasons: number; squads: number}) 
       text: "Play a single T20 against their XI.", detail: "Pick your team and send a challenge link to a friend."},
   ];
   const [preview, setPreview] = useState(0);
+  const hoverTimer = useRef<number>(undefined);
+  const cancelHover = () => window.clearTimeout(hoverTimer.current);
+  useEffect(() => cancelHover, []);
+
+  // Wait for the pointer to settle, even on a slow trip across other rows to the start link.
+  function previewOnHover(index: number) {
+    cancelHover();
+    if (index !== preview) hoverTimer.current = window.setTimeout(() => setPreview(index), 100);
+  }
+
   const active = modes[preview];
   return <div className="home-game">
     <div className="home-copy">
@@ -27,7 +37,8 @@ export function GameModes({seasons, squads}: {seasons: number; squads: number}) 
     <section className="home-play" aria-label="Game modes">
       {modes.map(({href, name, Icon, text}, index) => <Link key={href} className="mode-row" href={href}
         data-preview={index === preview}
-        onFocus={() => setPreview(index)} onMouseEnter={() => setPreview(index)}>
+        onFocus={() => { cancelHover(); setPreview(index); }}
+        onMouseMove={() => previewOnHover(index)} onMouseLeave={cancelHover}>
         <span className="mode-number">0{index + 1}</span>
         <Icon className="mode-icon" size={20} />
         <strong>{name}</strong>{" "}<span className="mode-text">{text}</span>
