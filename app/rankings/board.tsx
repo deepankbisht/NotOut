@@ -119,6 +119,7 @@ export function Rankings({compact = false}: {compact?: boolean}) {
         </details>}
       </div>
       <BoardRows key={tab} tab={tab} compact={compact} />
+      {!compact && <Link className="quiet" href="/about#support">Report a name or request removal</Link>}
     </div>
   </section>;
 }

@@ -2,6 +2,14 @@ import {expect, test} from "@playwright/test";
 import {practiceLineup} from "./lineups";
 import {playersById} from "../lib/draft";
 
+test("the reporting link explains what to share when there is no configured address", async ({page}) => {
+  await page.goto("/rankings");
+  await page.getByRole("link", {name: "Report a name or request removal"}).click();
+  await expect(page).toHaveURL(/\/about#support$/);
+  await expect(page.locator("#support")).toContainText("Never send your cookie");
+  await expect(page.locator("#support")).toContainText("Contact the person hosting");
+});
+
 test("the home leaderboard fits five teams on a narrow phone and refreshes at the next draw", async ({page}) => {
   await page.setViewportSize({width: 320, height: 740});
   const names = ["W".repeat(32), "The Challengers", "Super Kings", "Royals", "Riders"];

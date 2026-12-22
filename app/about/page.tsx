@@ -1,12 +1,14 @@
 import Link from "next/link";
 import {ArrowLeft} from "lucide-react";
 import {pageMetadata} from "../../lib/site-metadata";
+import {supportLink} from "../../lib/support";
 
 export function generateMetadata() {
   return pageMetadata("/about", "About and privacy", "See how 100xCricket handles your team, Daily rankings, browser cookie and IPL data.");
 }
 
 export default function About() {
+  const support = supportLink(process.env.CRICKET_SUPPORT);
   return <main className="shell content-page">
     <Link className="quiet" href="/"><ArrowLeft size={15} /> Home</Link>
     <header className="section-heading">
@@ -30,6 +32,12 @@ export default function About() {
         <p>The server simulates Solo, Free and head-to-head games without saving them on the rankings.</p>
         <p>Anyone with an XI or challenge link can read and reuse the selected players, captain, keeper and bowling plan.
           The link leaves out your team name and browser cookie. Shared links can appear in browser history and server request logs.</p>
+      </section>
+      <section id="support"><h2>Reports and removal requests</h2>
+        <p>Ranked entries stay on the all-time board indefinitely unless removed. To report an abusive name or request removal,
+          include the team name, date in India and leaderboard. Never send your cookie, password or session details.</p>
+        {support ? <p><a href={support} rel="noreferrer">Contact the game operator</a></p> :
+          <p>Contact the person hosting this game. A public support address has not been configured.</p>}
       </section>
       <section><h2>Scores and ratings</h2>
         <p>The <Link href="/squads">IPL archive</Link> shows recorded matches. The games you play use simulated opponents and scores.</p>
