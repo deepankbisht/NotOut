@@ -46,6 +46,17 @@ test("a personal result outside the top 100 is easy to find and filters reset on
   await expect(page.getByRole("searchbox", {name: "Find a team"})).toHaveValue("");
 });
 
+test("the Rankings navigation link always reopens the daily board", async ({page}) => {
+  await page.goto("/rankings");
+  const periods = page.getByRole("group", {name: "Leaderboard period"});
+  await periods.getByRole("button", {name: "All-time"}).click();
+  await expect(page).toHaveURL(/\/rankings\?view=all$/);
+  await page.getByRole("navigation").getByRole("link", {name: "Rankings"}).click();
+  await expect(page).toHaveURL(/\/rankings$/);
+  await expect(periods.getByRole("button", {name: "Daily"})).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", {name: "All-time"})).toHaveAttribute("aria-pressed", "false");
+});
+
 test("rankings recover after an outage and a closed XI can be tried in Free Draft", async ({page}) => {
   const team = practiceLineup();
   let attempts = 0;

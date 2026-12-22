@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import {useSearchParams} from "next/navigation";
 import {Fragment, useEffect, useState} from "react";
 import {ArrowRight, ChevronDown, Clock3, RefreshCw, Search, Trophy} from "lucide-react";
 import type {Challenge} from "../../lib/draft";
@@ -84,8 +85,10 @@ export function MyRanks({day}: {day?: string}) {
   </div>;
 }
 
-export function Rankings({initialTab = "daily", compact = false}: {initialTab?: RankingView; compact?: boolean}) {
-  const [tab, setTab] = useState(initialTab);
+export function Rankings({compact = false}: {compact?: boolean}) {
+  const [preview, setPreview] = useState<RankingView>("daily");
+  const view = useSearchParams().get("view");
+  const tab = compact ? preview : view === "all" || view === "previous" ? view : "daily";
   return <section className={compact ? "panel board-preview" : "rankings-page"} aria-label="IPL rankings">
     {!compact && <div className="board-hero">
       <div><p className="eyebrow">100xCricket · Top 100</p><h1>Rankings</h1>
@@ -98,8 +101,8 @@ export function Rankings({initialTab = "daily", compact = false}: {initialTab?: 
         <div className="segments" role="group" aria-label="Leaderboard period">
           {(Object.keys(periods) as RankingView[]).map((view) => compact && view === "previous" ? null :
             <button key={view} aria-pressed={tab === view} onClick={() => {
-              setTab(view);
-              if (!compact) window.history.replaceState(null, "", boardLink(view));
+              if (compact) setPreview(view);
+              else window.history.replaceState(null, "", boardLink(view));
             }}>{periods[view]}</button>)}
         </div>
         {!compact && <details className="board-rules"><summary>Ranking rules</summary>
