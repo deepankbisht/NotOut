@@ -157,6 +157,7 @@ test("a friend can scout a shared XI, counter its bowling plan and play one T20"
   await page.goto(url);
   await page.getByText("Scout the XI").click();
   await expect(page.getByRole("region", {name: "Challenge opponent"}).getByRole("listitem")).toHaveCount(11);
+  await expect(page.getByRole("region", {name: "Challenge opponent"}).getByText(/Bowler [1-5]$/)).toHaveCount(5);
   await page.getByRole("button", {name: "Quick fill"}).click();
   await page.getByRole("button", {name: /^Appoint .+ captain$/}).last().click();
   await page.getByRole("button", {name: "Bowling order", exact: true}).click();

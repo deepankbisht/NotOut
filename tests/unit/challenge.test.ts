@@ -24,6 +24,15 @@ test("each plan schedules five legal four-over spells and keeps the old default"
   assert.notDeepEqual(before.matches[0].theirs, after.matches[0].theirs);
 });
 
+test("scouting a default rotation shows the bowlers the friendly will use", () => {
+  const rival = {...practiceLineup(), bowlingOrder: undefined};
+  const challenge = readChallengeXI(lineupCode(rival));
+  const result = simulateDuel(practiceLineup(), rival, "scout");
+  assert.deepEqual(challenge?.bowlingOrder, result.rival!.bowlingOrder);
+  const custom = practiceLineup();
+  assert.deepEqual(readChallengeXI(lineupCode(custom))?.bowlingOrder, custom.bowlingOrder);
+});
+
 test("challenge codes preserve the XI and tactics, never names or roll history", () => {
   const xi = {...practiceLineup("Hidden"), bowlingPlan: "death" as const, draft: {seed: "private", picks: []}};
   const link = challengeLink(xi);

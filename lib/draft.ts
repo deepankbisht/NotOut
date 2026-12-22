@@ -472,8 +472,11 @@ export function seasonXI(year: number, formation?: Formation): Lineup | null {
 export function readChallengeXI(value: unknown): Lineup | null {
   const lineup = readSharedXI(value);
   if (!lineup) return null;
-  const years = new Set(lineup.ids.map(id => playersById.get(id)!.year));
-  return {...lineup, name: years.size === 1 ? `IPL ${[...years][0]} XI` : "Challenger XI"};
+  const players = lineup.ids.map(id => playersById.get(id)!);
+  const years = new Set(players.map(player => player.year));
+  // Links made before a manual swap can omit the rotation. Scout the same five who will bowl.
+  const bowlingOrder = lineup.bowlingOrder ?? defaultBowlingOrder(players.filter(canBowl)).map(player => player.id);
+  return {...lineup, bowlingOrder, name: years.size === 1 ? `IPL ${[...years][0]} XI` : "Challenger XI"};
 }
 
 export function validateLineup(lineup: Lineup, mode: Mode, day: string) {
