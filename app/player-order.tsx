@@ -22,15 +22,16 @@ export function PlayerOrder({label, players, details, actions, bands, canMove, o
   const frame = useRef(0);
   const ignoreClick = useRef(false);
   const current = selected === undefined ? undefined : players[selected];
+  const order = players.map(player => player?.id).join(",");
   const canSwap = players.length > 1 && players.some(Boolean) && !placement;
   const placing = Boolean(placement);
 
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
   useEffect(() => {
-    if (!placing) return;
+    // A slot can be emptied or filled again while it is selected for a swap.
     setSelected(undefined);
-    setAnnouncement("");
-  }, [placing]);
+    if (placing) setAnnouncement("");
+  }, [placing, order]);
 
   function clearSelection() {
     drag.current = undefined;

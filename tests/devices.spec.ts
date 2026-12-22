@@ -129,6 +129,19 @@ test("scorecard and roster columns stay inside narrow screens", async ({page}) =
   expect(box!.height).toBeGreaterThanOrEqual(40);
 });
 
+test("removing a player cancels a pending swap even if Quick fill restores the player", async ({page}) => {
+  await page.goto("/free");
+  const fill = page.getByRole("button", {name: "Quick fill"});
+  await fill.click();
+  const order = page.getByRole("list", {name: "Batting order"});
+  const first = order.locator(".order-player").first();
+  await first.click();
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await order.getByRole("button", {name: /^Remove /}).first().click();
+  await fill.click();
+  await expect(first).toHaveAttribute("aria-pressed", "false");
+});
+
 test("a friend can scout a shared XI, counter its bowling plan and play one T20", async ({page}) => {
   await page.goto("/free?invite=1");
   await page.getByRole("button", {name: "Quick fill"}).click();
