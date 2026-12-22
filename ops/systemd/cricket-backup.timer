@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the encrypted PostgreSQL backup daily in UTC
+
+[Timer]
+OnCalendar=*-*-* 02:10:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target
