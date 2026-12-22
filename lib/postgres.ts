@@ -8,6 +8,7 @@ import {boardCache, invalidateBoards} from "./shared-cache";
 
 let pool: Pool | undefined;
 let key: Promise<Uint8Array> | undefined;
+export const pendingConnections = () => pool?.waitingCount ?? 0;
 function database() {
   if (!process.env.CRICKET_DATABASE_URL) throw new Error("Missing PostgreSQL configuration");
   if (!pool) {
@@ -65,8 +66,8 @@ export function saveRun(day: string, browser: string, result: StoredRun) {
   // Coalesce a burst into short commits without holding a transaction during simulation.
   return new Promise<string>((resolve, reject) => {
     waiting.push({day, browser, result, resolve, reject});
-    if (waiting.length >= 8) void flush();
-    else flushTimer ??= setTimeout(flush, 5);
+    if (waiting.length >= 32) void flush();
+    else flushTimer ??= setTimeout(flush, 12);
   });
 }
 
@@ -81,7 +82,9 @@ async function flush() {
   }
   try {
     const params: Array<string | number> = [];
-    const tuples = Array.from(unique.values(), ({day, browser, result}) => {
+    // Consistent key order also avoids crossed locks on overlapping batches across replicas.
+    const ordered = Array.from(unique.values()).sort((a, b) => a.day.localeCompare(b.day) || a.browser.localeCompare(b.browser));
+    const tuples = ordered.map(({day, browser, result}) => {
       const fields = [leagueVersion, day, browser, result.name, result.stage, result.wins, result.leagueWins,
         result.teamRating, result.nrr, result.xi, result.packed ?? result.json];
       return "(" + fields.map(field => "$" + params.push(field)).join(",") + ")";

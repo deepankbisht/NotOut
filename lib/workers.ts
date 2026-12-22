@@ -11,7 +11,7 @@ let workers: Piscina<Job, StoredRun> | undefined;
 export function admission(capacity: number, backlog: number) {
   let available = capacity;
   const waiting: Array<() => void> = [];
-  return async function enter<T>(work: () => Promise<T>): Promise<T> {
+  async function enter<T>(work: () => Promise<T>): Promise<T> {
     if (available) available--;
     else {
       if (waiting.length >= backlog) throw new QueueFull("Server busy");
@@ -23,12 +23,15 @@ export function admission(capacity: number, backlog: number) {
       if (next) next();
       else available++;
     }
-  };
+  }
+  return Object.assign(enter, {depth: () => waiting.length});
 }
 
 let enter: ReturnType<typeof admission> | undefined;
+export const queueDepth = () => (enter?.depth() ?? 0) + (workers?.queueSize ?? 0);
 export function withCapacity<T>(work: () => Promise<T>) {
-  enter ??= admission(24, simulationSettings().queue);
+  // Allow a batch to commit while workers are preparing the next batch.
+  enter ??= admission(process.env.CRICKET_DATABASE_URL ? 72 : 24, simulationSettings().queue);
   return enter(work);
 }
 
