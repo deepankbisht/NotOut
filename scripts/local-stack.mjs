@@ -67,6 +67,7 @@ try {
     "-h 127.0.0.1 -p " + pgPort + " -c unix_socket_directories= -c shared_buffers=64MB", "-w", "start"]);
   postgresStarted = true;
   const owner = new Client({host, port: pgPort, database: "postgres", user: "local_admin", password: admin});
+  const runtimePassword = credential();
   await owner.connect();
   try {
     if (!(await owner.query("SELECT 1 FROM pg_roles WHERE rolname='cricket_app'")).rowCount) {
@@ -75,7 +76,11 @@ try {
     if (!(await owner.query("SELECT 1 FROM pg_database WHERE datname='cricket'")).rowCount) {
       await owner.query("CREATE DATABASE cricket OWNER cricket_app");
     }
-    if (mode === "test") await owner.query("CREATE DATABASE cricket_restore OWNER cricket_app");
+    if (mode === "test") {
+      await owner.query("CREATE DATABASE cricket_restore OWNER cricket_app");
+      await owner.query("CREATE ROLE cricket_runtime LOGIN PASSWORD '" + runtimePassword + "'");
+      await owner.query("CREATE ROLE cricket_backup NOLOGIN");
+    }
   } finally { await owner.end(); }
   const redisPort = await port();
   const redis = spawn(redisBinary, ["-"], {cwd: folder, stdio: ["pipe", "ignore", "inherit"]});
@@ -100,6 +105,13 @@ try {
     await run(["scripts/start.mjs","--hostname",host,"--port","3000", ...(mode === "wifi" ? ["--wifi"] : [])], env);
   } else if (mode === "test") {
     await run(["--import","tsx","--test","tests/scale.test.ts"], env);
+    // The schema owner migrates the database. Web traffic only gets runtime privileges.
+    const schema = new Client({connectionString: env.CRICKET_DATABASE_URL});
+    await schema.connect();
+    try { await schema.query(readFileSync("ops/grants.sql", "utf8")); }
+    finally { await schema.end(); }
+    env.CRICKET_DATABASE_URL = "postgresql://cricket_runtime:" + runtimePassword + "@" + host + ":" + pgPort + "/cricket";
+    if (process.env.CRICKET_TEST_OPS === "1") await run(["--import","tsx","--test","tests/proxy.test.ts"], env);
     await run(["node_modules/@playwright/test/cli.js","test","--project=integration","--project=load"], env);
   } else {
     await run(["--import","tsx","scripts/load.ts",size], env);
