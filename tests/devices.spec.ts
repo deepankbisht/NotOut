@@ -109,6 +109,9 @@ test("phone and laptop users can set an XI and read all four innings tables", as
   expect(shared.pathname).toBe("/free");
   await page.getByRole("button", {name: "Copy result", exact: true}).click();
   await expect(page.getByLabel("Tournament result", {exact: true})).toHaveValue(/Super Kings United 2026/);
+  const result = await page.getByLabel("Tournament result", {exact: true}).inputValue();
+  expect(result.match(/\(C\)/g)).toHaveLength(1);
+  expect(result.match(/\(WK\)/g)).toHaveLength(1);
   await expect(link).toHaveCount(0);
   await page.getByRole("button", {name: "Replay", exact: true}).click();
   await expect(live).toBeVisible();

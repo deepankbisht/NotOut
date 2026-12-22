@@ -157,7 +157,9 @@ function Tournament({saved, mode, summary}: {saved: SavedRun; mode: Mode; summar
         ]),
         "Playing XI", ...xi.map((p, i) => {
           const score = result.playerRatings?.find((entry) => entry.id === p.id)?.rating;
-          return `${i + 1}. ${p.name} · ${p.club} ${p.year} · ${roleNames[p.role]}${p.id === result.lineup.captain ? " (C)" : ""}${score ? ` · ${score.overall}` : ""}`;
+          const captain = p.id === result.lineup.captain ? " (C)" : "";
+          const keeper = p.id === result.lineup.keeper ? " (WK)" : "";
+          return `${i + 1}. ${p.name} · ${p.club} ${p.year} · ${roleNames[p.role]}${captain}${keeper}${score ? ` · ${score.overall}` : ""}`;
         }),
         ...(bowlingRotation.length ? ["Bowling rotation · " + bowlingPlans[bowlingPlan].label, ...bowlingRotation.map((player, index) => `${index + 1}. ${player.name}`)] : []),
       ].join("\n");
