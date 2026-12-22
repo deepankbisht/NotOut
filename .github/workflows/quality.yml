@@ -19,7 +19,7 @@ jobs:
           cache: npm
       - name: Check for private files in the repository
         run: |
-          if git ls-files | grep -Ei '(^|/)(\.local/|(AGENTS\.md|\.env(\..*)?|.*\.(key|pem|sqlite3?(-.*)?))$)' > /dev/null; then
+          if git ls-files | grep -Ei '(^|/)(\.local/|(AGENTS\.md|\.env(\..*)?|.*\.(key|pem|env|pgpass|dump|age|sqlite3?(-.*)?))$)' > /dev/null; then
             echo "Remove private files from the commit before publishing."
             exit 1
           fi
@@ -32,7 +32,7 @@ jobs:
       - name: Verify shared PostgreSQL and Redis with two Node instances
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y postgresql redis-server
+          sudo apt-get install -y postgresql redis-server age nginx
           export PATH="$(pg_config --bindir):$PATH"
-          npm run test:scale
+          CRICKET_TEST_OPS=1 npm run test:scale
           npm run test:load -- 1000
