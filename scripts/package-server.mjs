@@ -6,6 +6,10 @@ await access(join(root, "server.js"));
 // Only ship generated static assets. The application icon is built by Next.
 await cp(".next/static", join(root, ".next/static"), {recursive: true});
 await cp("generated/simulation.cjs", join(root, "generated/simulation.cjs"));
+await cp("generated/api.cjs", join(root, "generated/api.cjs"));
+for (const file of ["start.mjs", "checks.mjs", "monitor.mjs", "backup.sh", "restore.sh"]) {
+  await cp(join("ops", file), join(root, "ops", file));
+}
 for (const entry of await readdir(root)) {
   if (/^\.env($|\.)/.test(entry)) await unlink(join(root, entry));
 }

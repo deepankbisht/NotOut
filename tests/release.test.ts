@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {cp, mkdtemp, readdir, rename, rm} from "node:fs/promises";
 import {get} from "node:http";
+import {spawnSync} from "node:child_process";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {dailyLineup} from "./lineups";
@@ -43,6 +44,14 @@ test("a detached release serves its own assets and restores a ranked run after r
   await cp(".next/standalone", root, {recursive: true, verbatimSymlinks: true});
   const files = await readdir(root, {recursive: true});
   for (const file of files) assert.doesNotMatch(file, /(^|\/)(AGENTS\.md|\.env(\..*)?|.*\.sqlite(-wal|-shm)?)$/i);
+  for (const [file, message] of [["generated/api.cjs", "Configure a port"], ["ops/start.mjs", "Invalid production configuration"]]) {
+    const result = spawnSync(process.execPath, [file, "3101"], {
+      cwd: root, env: {NODE_ENV: "production"}, encoding: "utf8", timeout: 10000,
+    });
+    assert.equal(result.status, 1);
+    assert.ok(result.stderr.includes(message), result.stderr.slice(-800));
+    assert.doesNotMatch(result.stderr, /MODULE_NOT_FOUND/);
+  }
 
   let cookie = "";
   let saved: RatedRun;
