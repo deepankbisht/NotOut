@@ -70,8 +70,10 @@ Build with `npm run build`. Put `initdb`, `pg_ctl` and `redis-server` on PATH. T
 | `npm run start:local` | Run a local production preview on 127.0.0.1:3000 with a persistent private PostgreSQL cluster under `.local/stack` and a temporary Redis server |
 | `npm run start:wifi` | Run the same preview on localhost and share it with devices on the Wi-Fi subnet |
 | `npm run test:scale` | Test migration, duplicate submissions, shared quotas and cache privacy across instances, restore a fresh backup into a second test database, then run the HTTP and 128-user suites |
+| `CRICKET_TEST_OPS=1 npm run test:scale` | Also exercise the Nginx HTTPS configuration and an encrypted backup and restore. Requires nginx, openssl, psql, age and age-keygen. |
 | `npm run test:load -- 1000` | Run the smaller simultaneous submission test |
 | `npm run test:load -- 10000` | Run the full local burst. Allow enough RAM, CPU, disk and open files for 10,000 connections |
+| `CRICKET_DISTINCT_TEAMS=1 npm run test:load -- 10000` | Prepare a different legal XI for every simulated user before timing the burst |
 
 For Wi-Fi play, stop any existing preview and run `npm run start:wifi`. Choose **Share Wi-Fi link** beside Play on the homepage. Scan the QR code or use the numeric HTTP link printed by the launcher. The browser generates the code locally and checks the address when the tab regains focus and every 30 seconds while the code is visible. Players can open that address on the same trusted network. Challenges and XI links use that address even when created on localhost. If automatic copying is unavailable, select the displayed text. All gameplay stays on your local network.
 
@@ -83,7 +85,7 @@ If a device times out, run `CRICKET_WIFI_FALLBACK=1 CRICKET_WIFI_DEBUG=1 npm run
 
 The local launcher binds PostgreSQL and Redis to loopback with generated passwords. The preview imports the existing version 5 SQLite database on first startup. Stop other writers during that initial import. Plain `npm start` without service configuration still uses the independent SQLite development database. Ctrl+C stops the local services and Wi-Fi sharing.
 
-The tests start isolated databases, two standalone Node instances and a load generator on the same machine. They accept no remote target URL. Each simulated player signs in and opens a connection before a common submission barrier. The workload rotates captains across 64 legal XIs. The harness checks the player name, captain, innings and number of matches. It then reads every result through the other replica at a concurrency of 96 and compares SHA-256 digests, PostgreSQL totals, both top 100 boards and a personal ranking outside the top 100.
+The load tests start isolated databases, two standalone Node instances and a load generator on the same machine. They accept no remote target URL. By default the two instances run the dedicated game listener from a temporary copy of the last build. Use `CRICKET_LOAD_ENGINE=next` to measure the Next.js handler instead. Each simulated player signs in and opens a connection before a common submission barrier. The default workload rotates captains across 64 legal XIs. The harness checks the player name, captain, innings and number of matches. It then reads every result through the other replica at a concurrency of 96 and compares SHA-256 digests, PostgreSQL totals, both top 100 boards and a personal ranking outside the top 100.
 
 Reports under `reports/load-*.json` show latency in milliseconds. Peak outstanding counts sent requests still awaiting a complete response at the client. The generator waits up to 90 seconds to distinguish slow responses from failures and counts responses beyond the browser's 30-second submission deadline separately. This is a local API workload with no TLS, page rendering, CDN or mobile network. Measure those costs and sustained traffic on staging before choosing production capacity.
 
@@ -91,7 +93,9 @@ See the [Daily Draft performance report](reports/daily-draft-performance.md) for
 
 ## Deployment
 
-Next.js runs tournament simulations in a bounded Node.js worker pool. A worker reuses the opponent-only fixtures for one Daily Draft seed, then simulates each user fixture and playoffs separately. The web process limits concurrent read, simulate and commit work. Overlapping Daily requests for one browser and challenge on the same replica share one pending job. Each caller receives its own HTTP response. PostgreSQL groups up to eight writes over five milliseconds. Conflicting submissions across replicas return the first committed result.
+The [deployment guide](ops/README.md) covers a Linux host with Nginx, a Next.js web process and two loopback game processes. It includes monitoring, encrypted backups, restore and rollback instructions. The private preview still runs entirely through Next.js.
+
+Both paths run the same game handlers and bounded Node.js worker pool. A worker reuses opponent-only fixtures for one Daily Draft seed and simulates each user fixture and playoffs separately. Each replica limits concurrent read, simulate and commit work. Overlapping Daily requests for one browser and challenge on the same replica share one pending job. Each caller receives its own HTTP response. The application groups up to 32 PostgreSQL writes or flushes after 12 milliseconds. Conflicting submissions across replicas return the first committed result.
 
 ### Shared services
 
@@ -100,7 +104,10 @@ Next.js runs tournament simulations in a bounded Node.js worker pool. A worker r
 3. Build with `npm ci` and `npm run build` on the target operating system and architecture. Copy all of `.next/standalone`, including the hidden `.next` directory, generated worker and IPL assets. Start each replica from that folder with the same configured services. Start with the default queue and quota.
 
 ```sh
-HOSTNAME=127.0.0.1 PORT=3000 CRICKET_ORIGIN=https://cricket.example node server.js
+# Run one command per service with the same validated runtime configuration.
+node ops/start.mjs 3000
+node ops/start.mjs 3101
+node ops/start.mjs 3102
 ```
 
 Each Node process can open 12 PostgreSQL connections per pool. Size the pool budget across all replicas, including health probes. Daily and all-time indexes support ordered top 100 and individual ranks. Redis caches shared rows for up to ten seconds. Committed changes advance the cache generation. Ownership and personal ranks are applied after reading the common rows. Redis also enforces the shared minute budget and the 20-per-browser limit atomically. If Redis is down, new simulations fail closed and board reads fall back to PostgreSQL. Use a dedicated, monitored Redis instance with no eviction.
