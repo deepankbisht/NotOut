@@ -1,0 +1,27 @@
+[Unit]
+Description=100xCricket on loopback port %i
+Wants=network-online.target
+After=network-online.target
+OnFailure=cricket-alert@%n.service
+
+[Service]
+User=cricket
+Group=cricket
+WorkingDirectory=/srv/100xcricket/current
+EnvironmentFile=/etc/100xcricket/app.env
+ExecStart=/usr/bin/node ops/start.mjs %i
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=50
+LimitNOFILE=65536
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

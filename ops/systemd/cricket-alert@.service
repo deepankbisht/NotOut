@@ -1,0 +1,13 @@
+[Unit]
+Description=Record an urgent local alert for %i
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+ExecStart=/usr/bin/echo 100xCricket unit %i failed. Check journalctl -u %i
+StandardOutput=journal
+SyslogIdentifier=cricket-alert
+SyslogLevel=alert
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes

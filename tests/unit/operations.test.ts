@@ -4,6 +4,45 @@ import {test} from "node:test";
 import {serviceFailure} from "../../lib/service-failure";
 import {simulationSettings} from "../../lib/simulation-settings";
 import {stackSettings} from "../../scripts/stack-settings.mjs";
+import {supportLink} from "../../lib/support";
+import {checkConfig, warnings} from "../../ops/checks.mjs";
+import {GameMetrics} from "../../lib/game-metrics";
+
+test("operator contact is optional and rejects script URLs, credentials and header injection", () => {
+  assert.equal(supportLink("help@example.org"), "mailto:help@example.org");
+  assert.equal(supportLink("https://example.org/help"), "https://example.org/help");
+  for (const input of [undefined, "", "http://example.org", "https://secret@example.org", "javascript:alert(1)",
+    "a@b.com\r\nBcc:c@d.com"]) assert.equal(supportLink(input), undefined);
+});
+
+test("production refuses to silently fall back to local services or unencrypted remote data", () => {
+  const config = {CRICKET_DATABASE_URL: "postgresql://app:private@db.example/game?sslmode=verify-full",
+    CRICKET_REDIS_URL: "rediss://cache.example:6379", CRICKET_ORIGIN: "https://game.example", CRICKET_NAMESPACE: "live"};
+  assert.doesNotThrow(() => checkConfig(config));
+  for (const change of [{CRICKET_DATABASE_URL: ""}, {CRICKET_REDIS_URL: "redis://cache.example"},
+    {CRICKET_ORIGIN: "http://game.example"}, {CRICKET_NAMESPACE: ""}, {CRICKET_DISPOSABLE: "1"},
+    {CRICKET_DATABASE_URL: "postgresql://app:private@db.example/game"},
+    {CRICKET_DATABASE_URL: "postgresql://app:private@db.example/game?sslmode=verify-full&sslmode=disable"}]) {
+    assert.throws(() => checkConfig({...config, ...change}), error => !String(error).includes("private"));
+  }
+});
+
+test("operations watcher detects sustained failure and excludes old requests after recovery", () => {
+  const metrics = new GameMetrics();
+  const before = metrics.text(0);
+  for (let i = 0; i < 12; i++) metrics.begin("POST")(i < 4 ? 503 : 200);
+  const burst = metrics.text(401);
+  assert.deepEqual(warnings(before, burst, 512), ["queue", "server-errors"]);
+  assert.deepEqual(warnings(burst, metrics.text(0), 512), []);
+  const saturated = metrics.text(0, 3);
+  assert.deepEqual(warnings(burst, saturated, 512), ["postgres-waiting"]);
+  const limited = new GameMetrics();
+  limited.begin("GET")(429);
+  assert.deepEqual(warnings(burst, limited.text(0), 512), ["rate-limited"]);
+  assert.deepEqual(warnings("", limited.text(0).replace('le="2"} 1', 'le="2"} 0'), 512),
+    ["rate-limited", "slow-GET"]);
+  assert.throws(() => warnings("", "invalid", 512));
+});
 
 test("service diagnostics exclude connection strings, request data and unknown error codes", () => {
   const detail = {code: "ECONNREFUSED", message: "postgres://user:secret@private", detail: "team", stack: "cookie"};
