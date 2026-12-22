@@ -57,6 +57,26 @@ test("the Rankings navigation link always reopens the daily board", async ({page
   await expect(page.getByRole("button", {name: "All-time"})).toHaveAttribute("aria-pressed", "false");
 });
 
+test("an open ranking follows the same XI through filtering and a rank change", async ({page}) => {
+  const common = {day: "2026-10-11", wins: 10, teamRating: 90, stage: "Champion", leagueWins: 8, nrr: 0.1};
+  const entry = (name: string, player: string) => ({...common, name, lineup: [{id: player, name: player}]});
+  const rows = [entry("First", "A"), entry("Royals", "B"), entry("Royals", "C")];
+  await page.route("**/api/game?rankings=all", route => route.fulfill({json: {
+    challenge: {day: "2026-10-12", closesAt: 86_400_000, serverTime: 1},
+    rankings: rows.map((row, i) => ({...row, rank: i + 1})), total: rows.length,
+  }}));
+  await page.goto("/rankings?view=all");
+  await page.getByRole("button", {name: "View lineup for Royals"}).first().click();
+  const xi = page.getByRole("list", {name: "Royals playing XI"});
+  await expect(xi).toHaveText("B");
+  await page.getByRole("searchbox").fill("Royals");
+  await expect(xi).toHaveText("B");
+  rows.unshift(entry("Royals", "D"));
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByRole("button", {name: "View lineup for Royals"})).toHaveCount(3);
+  await expect(xi).toHaveText("B");
+});
+
 test("rankings recover after an outage and a closed XI can be tried in Free Draft", async ({page}) => {
   const team = practiceLineup();
   let attempts = 0;

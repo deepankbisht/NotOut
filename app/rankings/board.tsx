@@ -13,7 +13,7 @@ import {gameRequest} from "../game-request";
 const dateLabel = new Intl.DateTimeFormat("en-IN", {dateStyle: "medium", timeZone: "Asia/Kolkata"});
 const formatDay = (day: string) => dateLabel.format(new Date(`${day}T12:00:00+05:30`));
 const periods = {daily: "Daily", all: "All-time", previous: "Previous format"} as const;
-type Feed = Board & {deadline: number; day: string};
+type Feed = {rankings: (Ranking & {key: string})[]; total: number; deadline: number; day: string};
 type RankPair = {daily: Position | null; all: Position | null};
 const boardLink = (view: RankingView) => view === "daily" ? "/rankings" : `/rankings?view=${view}`;
 
@@ -64,7 +64,15 @@ function useRankings<Input extends {challenge: Challenge}, Output>(query: string
 }
 
 function selectBoard({rankings, total, challenge}: Board & {challenge: Challenge}): Feed {
-  return {rankings, total, day: challenge.day, deadline: performance.now() + challenge.closesAt - challenge.serverTime};
+  // Names can repeat. Identify each public XI before filtering, independently of its current rank.
+  const seen = new Map<string, number>();
+  const rows = rankings.map(row => {
+    const identity = JSON.stringify([row.day, row.name, row.mine, row.lineup]);
+    const occurrence = seen.get(identity) ?? 0;
+    seen.set(identity, occurrence + 1);
+    return {...row, key: identity + occurrence};
+  });
+  return {rankings: rows, total, day: challenge.day, deadline: performance.now() + challenge.closesAt - challenge.serverTime};
 }
 
 function selectPosition({daily, all, challenge}: RankPair & {challenge: Challenge}) {
@@ -170,9 +178,9 @@ function Standings({feed, tab, compact}: {feed: Feed; tab: RankingView; compact:
               <th scope="col" className="wide-stat"><abbr title="Net run rate">NRR</abbr></th></>}
             <th scope="col">{previous ? "Points" : "Rating"}</th>
             {!compact && <th scope="col" className="wide-stat">Finish</th>}</tr></thead>
-          <tbody>{rows.map((row, index) => {
+          <tbody>{rows.map((row) => {
             const details = !compact && row.lineup?.length;
-            const key = `${row.day}-${row.name}-${index}`;
+            const key = row.key;
             const expanded = open === key;
             return <Fragment key={key}>
               <tr className={row.mine ? "your-team-row" : undefined}>
