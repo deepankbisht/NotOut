@@ -62,6 +62,11 @@ test("a fresh PostgreSQL import preserves signed sessions, old boards, NRR ties 
     postgres.saveRun(day, session.id, other),
   ]);
   assert.deepEqual(saved, [first.json, first.json, other.json, first.json]);
+  // Cross more than one write batch. A repeated browser cannot receive another team's row.
+  const burst = Array.from({length: 97}, (_, i) => i % 2 ? first : other);
+  const persisted = await Promise.all(burst.map((run, i) => postgres.saveRun("2027-04-01", "batch-" + Math.floor(i / 2), run)));
+  assert.ok(persisted.every(json => json === other.json || json === first.json));
+  for (let i = 0; i < 96; i += 2) assert.equal(persisted[i], persisted[i + 1]);
   await postgres.saveRun(day, "a", other);
   const reads = await Promise.all(Array.from({length: 40}, (_, n) => {
     if (n % 4 === 0) return postgres.findRun(next, "a");
@@ -119,6 +124,33 @@ test("two replicas share a signed session, one ranked insert, cache invalidation
   });
 });
 
+test("the dedicated game listener enforces the same boundaries and reports only aggregate metrics", async () => {
+  await withServers(1, async ([base]) => {
+    const api = base + "/api/game";
+    const session = await fetch(api);
+    const cookie = session.headers.get("set-cookie")!.split(";")[0];
+    assert.match(session.headers.get("cache-control")!, /no-store/);
+    assert.equal(session.headers.get("x-content-type-options"), "nosniff");
+    assert.equal((await fetch(api, {headers: {origin: "https://unrelated.example"}})).status, 403);
+    assert.equal((await fetch(api, {method: "DELETE"})).status, 405);
+    const post = (body: string) => fetch(api, {method: "POST", headers: {cookie, "content-type": "application/json"}, body});
+    assert.equal((await post("invalid")).status, 400);
+    assert.equal((await post("X".repeat(8193))).status, 413);
+    const run = await post(JSON.stringify({mode: "practice", lineup: practiceLineup("Private nickname")}));
+    assert.equal(run.status, 200);
+    assert.ok((await run.json()).result.matches.length >= 14);
+    const health = await fetch(base + "/api/health");
+    assert.equal(health.status, 200);
+    assert.equal(health.headers.has("set-cookie"), false);
+    const metrics = await (await fetch(base + "/internal/metrics")).text();
+    assert.match(metrics, /cricket_requests_total\{method="POST",status="200"\} 1\n/);
+    assert.match(metrics, /cricket_request_duration_seconds_count\{method="POST"\} 3\n/);
+    assert.match(metrics, /cricket_postgres_waiting 0\n/);
+    assert.ok(!metrics.includes(cookie));
+    assert.doesNotMatch(metrics, /Private nickname|cricket_browser|postgresql:|unrelated\.example/);
+  }, "api");
+});
+
 test("a disposable PostgreSQL backup restores every leaderboard row, session key and sequence", async (t) => {
   const source = new URL(process.env.CRICKET_DATABASE_URL!);
   assert.equal(process.env.CRICKET_DISPOSABLE, "1");
@@ -134,9 +166,22 @@ test("a disposable PostgreSQL backup restores every leaderboard row, session key
   writeFileSync(passfile, `${source.hostname}:${source.port}:*:${source.username}:${source.password}\n`, {mode: 0o600});
   const env: NodeJS.ProcessEnv = {NODE_ENV: "test", PATH: process.env.PATH, PGHOST: source.hostname, PGPORT: source.port,
     PGUSER: source.username, PGPASSFILE: passfile, PGCONNECT_TIMEOUT: "5"};
-  execFileSync("pg_dump", ["-w", "-Fc", "--file", archive, "cricket"], {env, timeout: 30_000});
-  execFileSync("pg_restore", ["-w", "--single-transaction", "--exit-on-error", "--dbname", "cricket_restore", archive],
-    {env, timeout: 30_000});
+  if (process.env.CRICKET_TEST_OPS === "1") {
+    const key = join(dir, "recovery.key");
+    execFileSync("age-keygen", ["-o", key], {env, stdio: "pipe"});
+    const recipient = execFileSync("age-keygen", ["-y", key], {env, encoding: "utf8"}).trim();
+    const file = execFileSync("bash", ["ops/backup.sh"], {encoding: "utf8",
+      env: {...env, PGDATABASE: "cricket", BACKUP_DIR: dir, AGE_RECIPIENT: recipient}}).trim();
+    assert.ok(file.startsWith(dir + "/") && file.endsWith(".dump.age"));
+    const restore = () => execFileSync("bash", ["ops/restore.sh", file], {stdio: "pipe",
+      env: {...env, PGDATABASE: "cricket_restore", RESTORE_EMPTY_DATABASE: "cricket_restore", AGE_IDENTITY: key}});
+    restore();
+    assert.throws(restore, /empty database/);
+  } else {
+    execFileSync("pg_dump", ["-w", "-Fc", "--file", archive, "cricket"], {env, timeout: 30_000});
+    execFileSync("pg_restore", ["-w", "--single-transaction", "--exit-on-error", "--dbname", "cricket_restore", archive],
+      {env, timeout: 30_000});
+  }
   async function snapshot(url: URL) {
     const client = new Client({connectionString: url.href});
     await client.connect();
