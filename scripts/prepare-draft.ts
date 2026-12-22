@@ -22,3 +22,5 @@ const output = JSON.stringify(roster);
 if (!existsSync(path) || readFileSync(path, "utf8") !== output) writeFileSync(path, output);
 buildSync({entryPoints: ["lib/simulation-worker.ts"], bundle: true, platform: "node",
   target: "node24", format: "cjs", outfile: "generated/simulation.cjs"});
+buildSync({entryPoints: ["scripts/api-server.ts"], bundle: true, platform: "node",
+  target: "node24", format: "cjs", external: ["pg", "piscina", "@redis/client"], outfile: "generated/api.cjs"});
