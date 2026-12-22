@@ -6,10 +6,12 @@ import {availableParallelism, totalmem} from "node:os";
 import {Client} from "pg";
 import {withServers} from "./local-servers";
 import {dailyLineup} from "../tests/lineups";
+import {getChallenge} from "../lib/draft";
 import {leagueVersion} from "../lib/rules";
 import type {RatedRun} from "../lib/simulation";
 
 const users = Number(process.argv[2]);
+const engine = process.env.CRICKET_LOAD_ENGINE === "next" ? "next" : "api";
 assert.ok([1000, 10000].includes(users));
 const agents = new Agent({keepAlive: true, maxSockets: 96});
 const sockets = Array.from({length: users}, () => new Agent({keepAlive: true, maxSockets: 1}));
@@ -74,6 +76,21 @@ function summary(times: number[]) {
 }
 
 async function load(origins: string[]) {
+  // Prepare legal XIs before opening connections. Keep drafting CPU outside HTTP timings.
+  const day = getChallenge().day;
+  const count = process.env.CRICKET_DISTINCT_TEAMS === "1" ? users : 64;
+  const teams: ReturnType<typeof dailyLineup>[] = [];
+  const distinct = new Set<string>();
+  for (let i = 0; teams.length < count && i < count * 2; i++) {
+    const lineup = dailyLineup(day, "Scale XI", i);
+    const key = lineup.ids.join(",");
+    if (distinct.has(key)) continue;
+    distinct.add(key);
+    teams.push(lineup);
+    if (!(teams.length % 1000)) console.log("Prepared", teams.length, "different XIs");
+  }
+  const distinctTeams = distinct.size;
+  assert.equal(distinctTeams, count);
   const startedAt = new Date().toISOString();
   const start = now();
   const clients: Player[] = new Array(users);
@@ -92,10 +109,7 @@ async function load(origins: string[]) {
   const online = clients.filter(Boolean);
   assert.ok(online.length > 0);
   assert.equal(new Set(online.map(c => c.cookie)).size, online.length);
-  const day = online[0].day;
   if (online.some(c => c.day !== day)) throw new Error("Daily Draft rolled over during login. Run again.");
-  const teams = Array.from({length: 64}, (_, i) => dailyLineup(day, "Scale XI", i));
-  const distinctTeams = new Set(teams.map(lineup => lineup.ids.join(","))).size;
   const warmed = sockets.filter(agent => Object.values(agent.freeSockets).some(list => list?.length)).length;
   console.log("Signed in", online.length, "players with", warmed, "warm sockets on", origins.length, "servers");
   const burst = now();
@@ -158,7 +172,7 @@ async function load(origins: string[]) {
     }
     boards.push(view);
   }
-  const report = {startedAt, users, distinctTeams, day, node: process.version, platform: process.platform,
+  const report = {startedAt, engine, users, distinctTeams, day, node: process.version, platform: process.platform,
     cpus: availableParallelism(), memoryGiB: totalmem()/2**30, replicas: origins.length, workersPerReplica: 2,
     quotaPerMinute: Number(process.env.CRICKET_RUNS_PER_MINUTE), queueLimit: Number(process.env.CRICKET_QUEUE_LIMIT),
     compactRuns: process.env.CRICKET_COMPACT_RUNS === "1",
@@ -171,10 +185,11 @@ async function load(origins: string[]) {
   const path = "reports/load-" + users + "-" + Date.now() + ".json";
   writeFileSync(path, JSON.stringify(report, null, 2) + "\n");
   console.log(path, JSON.stringify(report));
-  if (persisted !== users || latencies.restore.length !== users || Object.keys(failures).length) process.exitCode = 1;
+  if (warmed !== users || sent !== users || persisted !== users || latencies.restore.length !== users || Object.keys(failures).length ||
+      Object.values(report.overClientDeadline).some(Boolean)) process.exitCode = 1;
 }
 
-withServers(2, load).catch((error) => {console.error(error);process.exitCode=1;}).finally(() => {
+withServers(2, load, engine).catch((error) => {console.error(error);process.exitCode=1;}).finally(() => {
   for (const agent of sockets) agent.destroy();
   agents.destroy();
 });
