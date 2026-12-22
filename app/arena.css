@@ -19,6 +19,8 @@
 @media (max-width: 540px) { .rating-thresholds { grid-template-columns: 1fr 1fr; } }
 .archive-table { margin-top: 12px; }
 .archive-table .performance-table th[scope="row"] { min-width: 150px; }
+.archive-table th:first-child { position: sticky; left: 0; background: var(--surface); box-shadow: 1px 0 var(--line-soft); }
+.archive-table thead th:first-child { background: var(--card); }
 .season-tiles .squad-tile { --club: var(--accent); gap: 15px; padding: 16px; box-shadow: 0 2px 4px #0a336606; border-left-width: 5px; }
 .season-tiles .squad-tile > b { color: var(--text); font: 700 1.85rem/1 var(--heading); }
 .season-tiles .squad-tile > svg { margin-left: auto; color: var(--muted); }
@@ -42,6 +44,7 @@
 .archive-leaders li b { float: right; padding-left: 5px; font-variant-numeric: tabular-nums; }
 .archive-leaders small { color: var(--muted); }
 .archive-record th:first-child { min-width: 155px; }
+.archive-record abbr { display: none; }
 .match-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 10px; }
 .match-filters select { flex: 0 1 auto; min-width: 0; max-width: 100%; min-height: 42px; padding: 6px 9px;
   border: 1px solid var(--line); border-radius: 5px; color: var(--accent-dark); background: var(--surface); font-weight: 650; }
@@ -387,6 +390,12 @@ button.pitch-slot:is(:not(.pitch-filter), :hover, :focus-visible, [aria-pressed=
 
 @media (max-width: 560px) {
   .team-card-body { grid-template-columns: 1fr; }
+  .archive-record { min-width: 0; }
+  .archive-record th:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .archive-record :is(th, td) { padding: 10px 6px; font-size: .8rem; }
+  .archive-record thead span { display: none; }
+  .archive-record abbr { display: inline; }
+  .archive-table .performance-table th[scope="row"] { min-width: 110px; max-width: 36vw; overflow-wrap: anywhere; }
 }
 
 @media (max-width: 480px) {

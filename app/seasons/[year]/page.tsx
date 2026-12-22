@@ -41,8 +41,10 @@ export default async function SeasonPage({params}: {params: Promise<{year: strin
       <div className="section-heading"><div><h2>Teams and league records</h2><p>Based on league matches in the archive.</p></div></div>
       <div className="panel table-scroll">
         <table className="performance-table archive-record">
-          <thead><tr><th scope="col">Team</th><th scope="col">Played</th><th scope="col">Won</th><th scope="col">Lost</th>
-            <th scope="col">Tied</th><th scope="col">No result</th></tr></thead>
+          <thead><tr><th scope="col">Team</th>
+            {[["Played", "P"], ["Won", "W"], ["Lost", "L"], ["Tied", "T"], ["No result", "NR"]].map(([label, short]) =>
+              <th key={short} scope="col" aria-label={label}><span>{label}</span><abbr title={label}>{short}</abbr></th>)}
+          </tr></thead>
           <tbody>{season.teams.map((team) => <tr key={team.id}>
             <th scope="row"><Link href={`/squads/${team.id}`}>{team.name}</Link></th>
             <td>{team.played}</td><td>{team.won}</td><td>{team.lost}</td><td>{team.tied}</td><td>{team.noResult}</td>

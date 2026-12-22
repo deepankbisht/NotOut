@@ -137,6 +137,19 @@ test("scorecard and roster columns stay inside narrow screens", async ({page}) =
   expect(box!.height).toBeGreaterThanOrEqual(40);
 });
 
+test("archive records fit a small phone and squad ratings stay beside their player", async ({page}) => {
+  await page.setViewportSize({width: 320, height: 740});
+  await page.goto("/seasons/2026#teams");
+  await checkTables(page, ".archive-record");
+  await page.goto("/squads/mi-2020");
+  const table = page.locator(".archive-table");
+  const player = table.getByRole("rowheader").first();
+  const left = (await player.boundingBox())!.x;
+  await table.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+  await expect(table.getByRole("columnheader", {name: "Rating"})).toBeInViewport();
+  expect(Math.abs((await player.boundingBox())!.x - left)).toBeLessThan(2);
+});
+
 test("removing a player cancels a pending swap even if Quick fill restores the player", async ({page}) => {
   await page.goto("/free");
   const fill = page.getByRole("button", {name: "Quick fill"});
