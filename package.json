@@ -11,7 +11,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
-  "name": "100xcricket",
+  "name": "notout",
   "version": "1.0.0",
   "engines": {
     "node": "^24.24.0 || >=26.15.0"

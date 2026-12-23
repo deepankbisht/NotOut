@@ -37,7 +37,7 @@ async function checkPages(url: string, paths: string[]) {
 }
 
 test("a detached release serves its own assets and restores a ranked run after restart", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "100xcricket-release-"));
+  const directory = await mkdtemp(join(tmpdir(), "notout-release-"));
   t.after(() => rm(directory, {force: true, recursive: true}));
   const root = join(directory, "app");
   const database = join(directory, "state", "game.sqlite");

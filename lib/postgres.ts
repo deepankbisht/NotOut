@@ -13,7 +13,7 @@ function database() {
   if (!process.env.CRICKET_DATABASE_URL) throw new Error("Missing PostgreSQL configuration");
   if (!pool) {
     pool = new Pool({connectionString: process.env.CRICKET_DATABASE_URL, max: 12, idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 10_000, statement_timeout: 8000, application_name: "100xcricket"});
+      connectionTimeoutMillis: 10_000, statement_timeout: 8000, application_name: "notout"});
     pool.on("error", () => console.error("PostgreSQL connection unavailable"));
   }
   return pool;

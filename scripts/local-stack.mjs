@@ -10,6 +10,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {Client} from "pg";
 import {createClient} from "@redis/client";
 import {stackSettings} from "./stack-settings.mjs";
+import {defaultDatabasePath} from "../lib/local-database.mjs";
 
 const [mode, size] = process.argv.slice(2);
 const preview = mode === "preview" || mode === "wifi";
@@ -97,7 +98,7 @@ try {
     CRICKET_DATABASE_URL: "postgresql://cricket_app:" + password + "@" + host + ":" + pgPort + "/cricket",
     CRICKET_REDIS_URL: cache, CRICKET_NAMESPACE: "local",
     ...stackSettings(mode, process.env)};
-  const source = resolve(".local/100xcricket.sqlite");
+  const source = defaultDatabasePath();
   if (mode !== "test") {
     await run(["--import","tsx","scripts/migrate.ts", ...(preview && existsSync(source) ? ["--sqlite",source] : [])], env);
   }

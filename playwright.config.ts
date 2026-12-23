@@ -4,7 +4,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {defineConfig, devices} from "@playwright/test";
 
-const database = join(tmpdir(), `100xcricket-test-${randomUUID()}.sqlite`);
+const database = join(tmpdir(), `notout-test-${randomUUID()}.sqlite`);
 const baseURL = "http://127.0.0.1:3210";
 const deviceProjects = [
   {name: "android", use: {...devices["Pixel 7"], browserName: "chromium" as const}},

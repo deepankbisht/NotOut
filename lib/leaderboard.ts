@@ -2,6 +2,7 @@ import {randomBytes} from "node:crypto";
 import {chmodSync, closeSync, constants, lstatSync, mkdirSync, openSync} from "node:fs";
 import {dirname, resolve} from "node:path";
 import {DatabaseSync} from "node:sqlite";
+import {defaultDatabasePath} from "./local-database.mjs";
 import {leagueRate, publicXI} from "./ranking-data";
 import {leagueVersion} from "./rules";
 import {scoreTournament, type RatedRun, type RunResult} from "./simulation";
@@ -24,7 +25,7 @@ function prepareFile(file: string) {
 
 function store() {
   if (database) return database;
-  const file = resolve(/* turbopackIgnore: true */ process.env.CRICKET_DB_PATH || ".local/100xcricket.sqlite");
+  const file = resolve(/* turbopackIgnore: true */ process.env.CRICKET_DB_PATH || defaultDatabasePath());
   prepareFile(file);
   const connection = new DatabaseSync(file);
   connection.exec(`

@@ -1,5 +1,6 @@
 import {resolve} from "node:path";
 import {parseArgs} from "node:util";
+import {defaultDatabasePath} from "../lib/local-database.mjs";
 
 const {values} = parseArgs({options: {
   hostname: {type: "string", short: "H"},
@@ -8,7 +9,7 @@ const {values} = parseArgs({options: {
 }});
 
 // Next's standalone entrypoint changes cwd. Keep the same persistent database as development.
-process.env.CRICKET_DB_PATH = resolve(process.env.CRICKET_DB_PATH || ".local/100xcricket.sqlite");
+process.env.CRICKET_DB_PATH = resolve(process.env.CRICKET_DB_PATH || defaultDatabasePath());
 process.env.HOSTNAME = values.hostname || process.env.HOST || "127.0.0.1";
 process.env.PORT = values.port || process.env.PORT || "3000";
 delete process.env.CRICKET_WIFI_ORIGIN;

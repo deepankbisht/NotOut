@@ -1,12 +1,28 @@
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
+import {mkdtempSync, rmSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {test} from "node:test";
+import {defaultDatabasePath} from "../../lib/local-database.mjs";
 import {serviceFailure} from "../../lib/service-failure";
 import {simulationSettings} from "../../lib/simulation-settings";
 import {stackSettings} from "../../scripts/stack-settings.mjs";
 import {supportLink} from "../../lib/support";
 import {checkConfig, warnings} from "../../ops/checks.mjs";
 import {GameMetrics} from "../../lib/game-metrics";
+
+test("new installations use NotOut while existing SQLite leaderboards stay in place", t => {
+  const dir = mkdtempSync(join(tmpdir(), "notout-path-"));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const current = join(dir, "notout.sqlite");
+  const original = join(dir, "100xcricket.sqlite");
+  assert.equal(defaultDatabasePath(dir), current);
+  writeFileSync(original, "");
+  assert.equal(defaultDatabasePath(dir), original);
+  writeFileSync(current, "");
+  assert.equal(defaultDatabasePath(dir), current);
+});
 
 test("operator contact is optional and rejects script URLs, credentials and header injection", () => {
   assert.equal(supportLink("help@example.org"), "mailto:help@example.org");
