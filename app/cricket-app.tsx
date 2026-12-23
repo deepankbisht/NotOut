@@ -19,7 +19,7 @@ import {readDraft, rememberDraft, type DraftState} from "./draft-session";
 import {clearRun, readRun, rememberRun, type SavedRun} from "./results/run-storage";
 import {PlayerOrder} from "./player-order";
 import {Countdown} from "./countdown";
-import {gameRequest, recoverDaily} from "./game-request";
+import {gameRequest, RateLimited, recoverDaily} from "./game-request";
 import {DraftSummary, PlayerSearch, Strength} from "./draft-tools";
 import {Rankings, MyRanks} from "./rankings/board";
 import {bowlingPlans, scheduledOvers, type BowlingPlan} from "../lib/bowling-plan";
@@ -61,6 +61,12 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   const [ready, setReady] = useState(mode !== "daily");
   const [dailyUnavailable, setDailyUnavailable] = useState(false);
   const [dailyRequest, setDailyRequest] = useState(0);
+  const [retryAt, setRetryAt] = useState(0);
+  useEffect(() => {
+    if (!retryAt) return;
+    const timer = window.setTimeout(() => setRetryAt(0), Math.max(0, retryAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [retryAt]);
   const [playing, setPlaying] = useState(false);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState("");
@@ -322,7 +328,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   }
 
   async function simulate() {
-    if (issue || submission.current || !ready || locked) return;
+    if (retryAt || issue || submission.current || !ready || locked) return;
     const controller = new AbortController();
     submission.current = controller;
     confirmation.current?.close();
@@ -340,7 +346,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
         return reply;
       }
       const submitted = await submit().catch(async (error) => {
-        if (mode !== "daily" || controller.signal.aborted) throw error;
+        if (error instanceof RateLimited || mode !== "daily" || controller.signal.aborted) throw error;
         setChecking(true);
         const result = await recoverDaily(controller.signal, day);
         if (!result) throw error;
@@ -361,7 +367,8 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
       if (mode === "daily") setDailyResult(data.result);
       openResult(data.result, false);
     } catch (error) {
-      if (!controller.signal.aborted) setMessage(error instanceof Error ? error.message : "The simulation couldn’t finish.");
+      if (!controller.signal.aborted && error instanceof RateLimited) setRetryAt(Date.now() + error.seconds * 1000);
+      else if (!controller.signal.aborted) setMessage(error instanceof Error ? error.message : "The simulation couldn’t finish.");
     } finally {
       submission.current = null;
       setChecking(false);
@@ -629,12 +636,13 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
             <input maxLength={32} value={lineup.name} onChange={(event) => updateLineup({...lineup, name: event.target.value})} />
           </label>}
           {message && <p className="error" role="alert">{message}</p>}
+          {retryAt > 0 && <p className="error" role="alert">Too many requests. Your XI is safe. Try again when the play button is enabled.</p>}
           {full && issue && <p className="lineup-hint">{issue}</p>}
           {mode === "practice" && !rival && !issue && <div className="draft-invite">
             <ChallengeButton key={lineupCode(lineup)} lineup={lineup} />
           </div>}
           <button className="primary simulate" onClick={() => mode === "daily" ? confirmation.current?.showModal() : void simulate()}
-            disabled={Boolean(issue) || playing || !ready}><Trophy size={17} /> {checking ? "Checking result…" : playing ? "Simulating…" : rival ? "Play head-to-head" : "Play tournament"}</button>
+            disabled={Boolean(issue) || retryAt > 0 || playing || !ready}><Trophy size={17} /> {checking ? "Checking result…" : playing ? "Simulating…" : rival ? "Play head-to-head" : "Play tournament"}</button>
         </div>
         <div className="lineup-actions">
           {lastPick && <button className="quiet" onClick={() => removePlayer(lastPick.id, lastPick.draw)}><Undo2 size={15} /> Undo last pick</button>}

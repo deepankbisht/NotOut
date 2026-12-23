@@ -202,6 +202,30 @@ test("a complete Solo draft supports undo, re-rolls, captain selection and submi
   await expect(page.getByRole("region", {name: "Match in progress"})).toBeVisible();
 });
 
+test("an HTML rate limit preserves the Daily XI and only retries on request", async ({page}) => {
+  await page.goto("/daily");
+  const play = await draftXI(page);
+  await page.getByLabel("Team name").fill("Patient XI");
+  const requests: string[] = [];
+  await page.route("**/api/game", route => {
+    requests.push(route.request().method());
+    if (requests.length === 1) return route.fulfill({status: 429, headers: {"Retry-After": "2"},
+      contentType: "text/html", body: "<h1>Too many requests</h1>"});
+    return route.continue();
+  });
+  await play.click();
+  await page.getByRole("button", {name: "Lock and play"}).click();
+  await expect(page.locator(".lineup-submit").getByRole("alert")).toContainText("Too many requests");
+  await expect(play).toBeDisabled();
+  await expect(play).toBeEnabled();
+  await expect(page.getByLabel("Team name")).toHaveValue("Patient XI");
+  expect(requests).toEqual(["POST"]);
+  await play.click();
+  await page.getByRole("button", {name: "Lock and play"}).click();
+  await expect(page.getByRole("region", {name: "Match in progress"})).toBeVisible();
+  expect(requests).toEqual(["POST", "POST"]);
+});
+
 test("Daily Draft recovers a lost submission response without posting a second XI", async ({page}) => {
   await page.goto("/daily");
   const play = await draftXI(page);

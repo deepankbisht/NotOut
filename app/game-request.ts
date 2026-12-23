@@ -1,6 +1,19 @@
 import type {Challenge} from "../lib/draft";
 import type {RunResult} from "../lib/simulation";
 
+export class RateLimited extends Error {
+  constructor(readonly seconds: number) {
+    super(`Too many requests. Wait ${seconds}s before trying again. Your picks are safe.`);
+  }
+}
+
+export function retrySeconds(header: string | null, now = Date.now()) {
+  const value = header?.trim();
+  if (!value) return 3;
+  const seconds = /^\d+$/.test(value) ? Number(value) : Math.ceil((Date.parse(value) - now) / 1000);
+  return Number.isFinite(seconds) ? Math.max(1, Math.min(3600, seconds)) : 3;
+}
+
 // Include the response body in the timeout. A dropped mobile connection may stall after headers.
 export async function gameRequest<T>(parent: AbortSignal, query = "", submission?: object, timeoutMs = submission ? 30_000 : 12_000) {
   const request = new AbortController();
@@ -13,9 +26,14 @@ export async function gameRequest<T>(parent: AbortSignal, query = "", submission
       signal: request.signal,
       ...(submission && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(submission)}),
     });
+    if (response.status === 429) {
+      void response.body?.cancel().catch(() => {});
+      throw new RateLimited(retrySeconds(response.headers.get("Retry-After")));
+    }
     const data: T = await response.json();
     return {response, data};
-  } catch {
+  } catch (error) {
+    if (error instanceof RateLimited) throw error;
     throw new Error("Connection interrupted. Your picks are safe. Try again.");
   } finally {
     parent.removeEventListener("abort", cancel);
@@ -47,7 +65,8 @@ export async function recoverDaily(signal: AbortSignal, day: string) {
       if (response.status >= 500) continue;
       if (!response.ok || data.challenge.day !== day) return;
       if (data.result) return data.result;
-    } catch {
+    } catch (error) {
+      if (error instanceof RateLimited) throw error;
       if (signal.aborted) return;
     }
   }
