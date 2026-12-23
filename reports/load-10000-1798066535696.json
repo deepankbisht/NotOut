@@ -1,0 +1,59 @@
+{
+  "startedAt": "2026-12-23T22:54:53.075Z",
+  "engine": "production",
+  "users": 10000,
+  "distinctTeams": 64,
+  "day": "2026-12-24",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "cpus": 8,
+  "memoryGiB": 8,
+  "replicas": 2,
+  "workersPerReplica": 2,
+  "queueLimit": 6000,
+  "quotaPerMinute": 12000,
+  "compactRuns": true,
+  "upstream": "loopback HTTP behind TLS termination",
+  "role": "cricket_runtime",
+  "warmed": 10000,
+  "sent": 10000,
+  "compressed": 10000,
+  "wireBytes": 178198856,
+  "peakOutstanding": 10000,
+  "burstMs": 34008,
+  "elapsedMs": 42617,
+  "persisted": 10000,
+  "boards": [
+    "daily",
+    "all"
+  ],
+  "latencyMs": {
+    "login": {
+      "success": 10000,
+      "p50": 9,
+      "p95": 17,
+      "p99": 22,
+      "max": 30
+    },
+    "submit": {
+      "success": 10000,
+      "p50": 26389,
+      "p95": 33149,
+      "p99": 33682,
+      "max": 33768
+    },
+    "restore": {
+      "success": 10000,
+      "p50": 45,
+      "p95": 110,
+      "p99": 604,
+      "max": 1705
+    }
+  },
+  "overClientDeadline": {
+    "login": 0,
+    "submit": 3503,
+    "restore": 0
+  },
+  "failures": {}
+}
