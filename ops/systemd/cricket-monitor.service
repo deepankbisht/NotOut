@@ -1,15 +1,15 @@
 [Unit]
-Description=Check 100xCricket HTTPS, database readiness and game metrics
+Description=Check NotOut HTTPS, database readiness and game metrics
 After=network-online.target
 OnFailure=cricket-alert@%n.service
 
 [Service]
 Type=oneshot
 DynamicUser=yes
-WorkingDirectory=/srv/100xcricket/current
+WorkingDirectory=/srv/notout/current
 StateDirectory=cricket-monitor
 StateDirectoryMode=0700
-EnvironmentFile=/etc/100xcricket/monitor.env
+EnvironmentFile=/etc/notout/monitor.env
 ExecStart=/usr/bin/node ops/monitor.mjs
 TimeoutStartSec=45
 NoNewPrivileges=yes

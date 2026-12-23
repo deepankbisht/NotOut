@@ -1,5 +1,5 @@
 [Unit]
-Description=100xCricket on loopback port %i
+Description=NotOut on loopback port %i
 Wants=network-online.target
 After=network-online.target
 OnFailure=cricket-alert@%n.service
@@ -7,8 +7,8 @@ OnFailure=cricket-alert@%n.service
 [Service]
 User=cricket
 Group=cricket
-WorkingDirectory=/srv/100xcricket/current
-EnvironmentFile=/etc/100xcricket/app.env
+WorkingDirectory=/srv/notout/current
+EnvironmentFile=/etc/notout/app.env
 ExecStart=/usr/bin/node ops/start.mjs %i
 Restart=on-failure
 RestartSec=3

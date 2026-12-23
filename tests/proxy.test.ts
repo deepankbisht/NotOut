@@ -50,7 +50,7 @@ test("local HTTPS edge serves the release and game, protects cookies and denies 
       .replace("listen 80;", "listen 127.0.0.1:" + http + ";")
       .replace("listen 443 ssl;", "listen 127.0.0.1:" + https + " ssl;")
       .replace("https://127.0.0.1$request_uri", origin + "$request_uri")
-      .replace("/etc/100xcricket/fullchain.pem", path + "/cert.pem").replace("/etc/100xcricket/privkey.pem", path + "/key.pem")
+      .replace("/etc/notout/fullchain.pem", path + "/cert.pem").replace("/etc/notout/privkey.pem", path + "/key.pem")
       .replace("127.0.0.1:3000", new URL(web).host)
       .replace("127.0.0.1:3101", new URL(game[0]).host).replace("127.0.0.1:3102", new URL(game[1]).host);
     const config = "daemon off; pid nginx.pid; error_log stderr; events {} http { client_body_temp_path body; proxy_temp_path proxy; " +

@@ -26,6 +26,6 @@ async function restart() {
     if (!ready) throw new Error("Readiness check failed on port " + port);
   }
 }
-await activate("/srv/100xcricket", process.argv[2], restart, async () => {
+await activate("/srv/notout", process.argv[2], restart, async () => {
   for (const port of ports) service("stop", port);
 });

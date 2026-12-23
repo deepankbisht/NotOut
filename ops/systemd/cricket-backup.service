@@ -1,17 +1,17 @@
 [Unit]
-Description=Send encrypted 100xCricket database dump to private backup storage
-RequiresMountsFor=/var/backups/100xcricket
+Description=Send encrypted NotOut database dump to private backup storage
+RequiresMountsFor=/var/backups/notout
 After=network-online.target
 OnFailure=cricket-alert@%n.service
 
 [Service]
 Type=oneshot
 User=cricket-backup
-WorkingDirectory=/srv/100xcricket/current
-EnvironmentFile=/etc/100xcricket/backup.env
-ExecStartPre=/usr/bin/mountpoint -q /var/backups/100xcricket
+WorkingDirectory=/srv/notout/current
+EnvironmentFile=/etc/notout/backup.env
+ExecStartPre=/usr/bin/mountpoint -q /var/backups/notout
 ExecStart=/usr/bin/bash ops/backup.sh
-ReadWritePaths=/var/backups/100xcricket
+ReadWritePaths=/var/backups/notout
 TimeoutStartSec=2h
 UMask=0077
 NoNewPrivileges=yes

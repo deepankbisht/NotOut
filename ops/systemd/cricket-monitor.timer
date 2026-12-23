@@ -1,5 +1,5 @@
 [Unit]
-Description=Probe 100xCricket each minute
+Description=Probe NotOut each minute
 
 [Timer]
 OnBootSec=1min
