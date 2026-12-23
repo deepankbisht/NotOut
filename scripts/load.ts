@@ -1,34 +1,40 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {mkdirSync, writeFileSync} from "node:fs";
+import {zstdDecompressSync} from "node:zlib";
 import {Agent, request} from "node:http";
 import {availableParallelism, totalmem} from "node:os";
+import {capacity} from "../ops/capacity.mjs";
 import {Client} from "pg";
 import {withServers} from "./local-servers";
 import {dailyLineup} from "../tests/lineups";
 import {getChallenge} from "../lib/draft";
 import {leagueVersion} from "../lib/rules";
-import type {RatedRun} from "../lib/simulation";
+import {resolve} from "node:path";
+import {Piscina} from "piscina";
 
 const users = Number(process.argv[2]);
-const engine = process.env.CRICKET_LOAD_ENGINE === "next" ? "next" : "api";
+const engine = "production";
 assert.ok([1000, 10000].includes(users));
+const verifiers = new Piscina({filename: resolve("scripts/verify-scorecard.mjs"), minThreads: 2, maxThreads: 2,
+  execArgv: [], env: {NODE_ENV: "test"}});
 const agents = new Agent({keepAlive: true, maxSockets: 96});
 const sockets = Array.from({length: users}, () => new Agent({keepAlive: true, maxSockets: 1}));
 type Player = {name: string; origin: string; cookie: string; day: string; digest?: string};
 const latencies = {login: [] as number[], submit: [] as number[], restore: [] as number[]};
 const failures: Record<string,number> = {};
+let compressed = 0, wireBytes = 0;
 let peak = 0, sent = 0, inFlight = 0;
 let previous = 0;
 const now = () => performance.now();
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 
 function call(origin: string, cookie = "", body?: string, query = "", agent = agents) {
-  return new Promise<{text: string; cookie: string}>((resolve, reject) => {
+  return new Promise<{text: string; wire: Buffer; packed: boolean; cookie: string}>((resolve, reject) => {
     let pending = false;
     const req = request(origin + "/api/game" + query, {
       agent, method: body ? "POST" : "GET", signal: AbortSignal.timeout(90_000),
-      headers: {origin, ...(cookie && {cookie}), ...(body && {"Content-Type": "application/json",
+      headers: {"Accept-Encoding": "gzip, br, zstd", host: "cricket.example", origin: "https://cricket.example", ...(cookie && {cookie}), ...(body && {"Content-Type": "application/json",
         "Content-Length": Buffer.byteLength(body)})},
     }, (res) => {
       const parts: Buffer[] = [];
@@ -37,7 +43,17 @@ function call(origin: string, cookie = "", body?: string, query = "", agent = ag
       res.once("end", () => {
         if (pending) { pending = false; inFlight--; }
         if (res.statusCode !== 200) return reject(new Error("HTTP " + res.statusCode));
-        resolve({text: Buffer.concat(parts).toString(), cookie: res.headers["set-cookie"]?.[0].split(";")[0] ?? ""});
+        try {
+          const bytes = Buffer.concat(parts);
+          const packed = res.headers["content-encoding"] === "zstd";
+          if (body) {
+            if (packed) compressed++;
+            wireBytes += bytes.length;
+          }
+          resolve({wire: bytes, packed,
+            get text() { return (packed ? zstdDecompressSync(bytes, {maxOutputLength: 1024 * 1024}) : bytes).toString(); },
+            cookie: res.headers["set-cookie"]?.[0].split(";")[0] ?? ""});
+        } catch (error) { reject(error); }
       });
     });
     req.once("finish", () => {
@@ -76,6 +92,23 @@ function summary(times: number[]) {
 }
 
 async function load(origins: string[]) {
+  assert.equal(new URL(process.env.CRICKET_DATABASE_URL!).username, "cricket_runtime");
+  const profiles = await Promise.all(origins.map(async origin => {
+    const metrics = await (await fetch(origin + "/internal/metrics")).text();
+    function gauge(key: string) {
+      const match = metrics.match(new RegExp("^cricket_" + key + " ([0-9]+)$", "m"));
+      assert.ok(match, "Missing " + key);
+      return Number(match[1]);
+    }
+    assert.equal(gauge("production"), 1);
+    const observed = {workersPerReplica: gauge("worker_threads"), queueLimit: gauge("queue_limit"),
+      quotaPerMinute: gauge("minute_limit"), compactRuns: gauge("compact_runs") === 1};
+    assert.deepEqual(observed, {workersPerReplica: Number(capacity.CRICKET_WORKERS),
+      queueLimit: Number(capacity.CRICKET_QUEUE_LIMIT), quotaPerMinute: Number(capacity.CRICKET_RUNS_PER_MINUTE),
+      compactRuns: capacity.CRICKET_COMPACT_RUNS === "1"});
+    return observed;
+  }));
+  console.log("Verified release listeners", profiles);
   // Prepare legal XIs before opening connections. Keep drafting CPU outside HTTP timings.
   const day = getChallenge().day;
   const count = process.env.CRICKET_DISTINCT_TEAMS === "1" ? users : 64;
@@ -101,7 +134,7 @@ async function load(origins: string[]) {
       // Pre-open one persistent connection per user before releasing the submission barrier.
       const login = await call(origin, "", undefined, "", sockets[i]);
       const {challenge, result} = JSON.parse(login.text);
-      if (!login.cookie || result !== null) throw new Error("Unexpected session");
+      if (!login.cookie.startsWith("__Host-cricket_browser=") || result !== null) throw new Error("Unexpected session");
       clients[i] = {name: "Load XI " + i, origin, cookie: login.cookie, day: challenge.day};
       latencies.login.push(now() - started);
     } catch (error) { record("login", error); }
@@ -123,14 +156,8 @@ async function load(origins: string[]) {
     try {
       const lineup = teams[i % teams.length];
       const data = JSON.stringify({mode: "daily", day, lineup: {...lineup, name: player.name, captain: lineup.ids[i % 11]}});
-      const {text} = await call(player.origin, player.cookie, data, "", sockets[i]);
-      const result: RatedRun = JSON.parse(text).result;
-      if (result?.name !== player.name || result.lineup.captain !== lineup.ids[i % 11] ||
-        result.matches.length < 14 || result.matches.length > 16 ||
-        result.matches.some(m => m.stats.length !== 11 || m.opponentStats?.length !== 11)) {
-        throw new Error("Scorecard mismatch");
-      }
-      player.digest = hash(text);
+      const {wire, packed} = await call(player.origin, player.cookie, data, "", sockets[i]);
+      player.digest = await verifiers.run({wire, packed, name: player.name, captain: lineup.ids[i % 11]});
       latencies.submit.push(now() - submitted);
     } catch (error) { record("submit", error); }
   }));
@@ -173,10 +200,9 @@ async function load(origins: string[]) {
     boards.push(view);
   }
   const report = {startedAt, engine, users, distinctTeams, day, node: process.version, platform: process.platform,
-    cpus: availableParallelism(), memoryGiB: totalmem()/2**30, replicas: origins.length, workersPerReplica: 2,
-    quotaPerMinute: Number(process.env.CRICKET_RUNS_PER_MINUTE), queueLimit: Number(process.env.CRICKET_QUEUE_LIMIT),
-    compactRuns: process.env.CRICKET_COMPACT_RUNS === "1",
-    warmed, sent, peakOutstanding: peak, burstMs, elapsedMs: Math.round(now()-start), persisted, boards,
+    cpus: availableParallelism(), memoryGiB: totalmem()/2**30, replicas: origins.length, ...profiles[0],
+    upstream: "loopback HTTP behind TLS termination", role: "cricket_runtime",
+    verifierThreads: 2, warmed, sent, compressed, wireBytes, peakOutstanding: peak, burstMs, elapsedMs: Math.round(now()-start), persisted, boards,
     latencyMs: {login: summary(latencies.login), submit: summary(latencies.submit), restore: summary(latencies.restore)},
     overClientDeadline: {login: latencies.login.filter(n => n > 12_000).length,
       submit: latencies.submit.filter(n => n > 30_000).length, restore: latencies.restore.filter(n => n > 12_000).length},
@@ -185,11 +211,12 @@ async function load(origins: string[]) {
   const path = "reports/load-" + users + "-" + Date.now() + ".json";
   writeFileSync(path, JSON.stringify(report, null, 2) + "\n");
   console.log(path, JSON.stringify(report));
-  if (warmed !== users || sent !== users || persisted !== users || latencies.restore.length !== users || Object.keys(failures).length ||
+  if (peak !== users || warmed !== users || sent !== users || persisted !== users || latencies.restore.length !== users || Object.keys(failures).length ||
       Object.values(report.overClientDeadline).some(Boolean)) process.exitCode = 1;
 }
 
 withServers(2, load, engine).catch((error) => {console.error(error);process.exitCode=1;}).finally(() => {
   for (const agent of sockets) agent.destroy();
   agents.destroy();
+  return verifiers.destroy();
 });
