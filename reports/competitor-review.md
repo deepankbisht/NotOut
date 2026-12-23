@@ -1,6 +1,6 @@
 # IPL draft game review
 
-## What changed in 100xCricket
+## What changed in NotOut
 
 | Observation | Decision for this game | Where to try it |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ This review used public navigation, guest gameplay, help pages and visible contr
 | [Copero](https://7a0.org/en/copero-juego) | Checked three pace options. Tried the quick career through creation, academy choice, a transfer decision and a loan offer. Career progression falls outside the IPL team draft. |
 | [Privacy](https://7a0.org/en/privacidad), [terms](https://7a0.org/en/terms), [contact](https://7a0.org/en/contact), [disclaimer](https://7a0.org/en/disclaimer) | Reviewed the informational routes. No form submissions or external messages. |
 
-The completed Classic draft reached ten players and rolled a squad with no legal left back. The separate recovery action produced another squad and allowed the eleventh pick. Group results were 5–0, 1–1 and 4–0. The side then went out on penalties. A separate Almanac draw hid player numbers and ratings. In 100xCricket, the existing eligibility checks look ahead through the remaining rolls. Keeping those checks avoids stranding a player at the last pick. Earlier cricket fixtures retain the requested result-only display.
+The completed Classic draft reached ten players and rolled a squad with no legal left back. The separate recovery action produced another squad and allowed the eleventh pick. Group results were 5–0, 1–1 and 4–0. The side then went out on penalties. A separate Almanac draw hid player numbers and ratings. In NotOut, the existing eligibility checks look ahead through the remaining rolls. Keeping those checks avoids stranding a player at the last pick. Earlier cricket fixtures retain the requested result-only display.
 
 ### Other public sites
 

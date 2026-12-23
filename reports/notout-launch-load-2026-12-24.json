@@ -1,0 +1,292 @@
+{
+  "buildId": "Q5cS-lLR_ZL-ee6loYvzw",
+  "dateIST": "2026-12-24",
+  "results": [
+    {
+      "configuration": "defaults-1000",
+      "startedAt": "2026-12-23T22:27:58.235Z",
+      "engine": "api",
+      "users": 1000,
+      "distinctTeams": 64,
+      "day": "2026-12-24",
+      "node": "v24.24.0",
+      "platform": "darwin",
+      "cpus": 8,
+      "memoryGiB": 8,
+      "replicas": 2,
+      "workersPerReplica": 2,
+      "quotaPerMinute": 1000,
+      "queueLimit": 512,
+      "compactRuns": true,
+      "warmed": 1000,
+      "sent": 1000,
+      "peakOutstanding": 1000,
+      "burstMs": 1346,
+      "elapsedMs": 1955,
+      "persisted": 1000,
+      "boards": [
+        "daily",
+        "all"
+      ],
+      "latencyMs": {
+        "login": {
+          "success": 1000,
+          "p50": 12,
+          "p95": 19,
+          "p99": 22,
+          "max": 23
+        },
+        "submit": {
+          "success": 1000,
+          "p50": 914,
+          "p95": 1295,
+          "p99": 1319,
+          "max": 1328
+        },
+        "restore": {
+          "success": 1000,
+          "p50": 41,
+          "p95": 69,
+          "p99": 86,
+          "max": 93
+        }
+      },
+      "overClientDeadline": {
+        "login": 0,
+        "submit": 0,
+        "restore": 0
+      },
+      "failures": {}
+    },
+    {
+      "configuration": "defaults-10000",
+      "startedAt": "2026-12-23T22:26:05.354Z",
+      "engine": "api",
+      "users": 10000,
+      "distinctTeams": 64,
+      "day": "2026-12-24",
+      "node": "v24.24.0",
+      "platform": "darwin",
+      "cpus": 8,
+      "memoryGiB": 8,
+      "replicas": 2,
+      "workersPerReplica": 2,
+      "quotaPerMinute": 1000,
+      "queueLimit": 512,
+      "compactRuns": true,
+      "warmed": 10000,
+      "sent": 10000,
+      "peakOutstanding": 10000,
+      "burstMs": 4458,
+      "elapsedMs": 6652,
+      "persisted": 1000,
+      "boards": [
+        "daily",
+        "all"
+      ],
+      "latencyMs": {
+        "login": {
+          "success": 10000,
+          "p50": 11,
+          "p95": 21,
+          "p99": 28,
+          "max": 42
+        },
+        "submit": {
+          "success": 1000,
+          "p50": 3984,
+          "p95": 4382,
+          "p99": 4417,
+          "max": 4434
+        },
+        "restore": {
+          "success": 1000,
+          "p50": 56,
+          "p95": 126,
+          "p99": 197,
+          "max": 258
+        }
+      },
+      "overClientDeadline": {
+        "login": 0,
+        "submit": 0,
+        "restore": 0
+      },
+      "failures": {
+        "submit HTTP 503": 8832,
+        "submit HTTP 429": 168
+      }
+    },
+    {
+      "configuration": "benchmark-64-retry",
+      "startedAt": "2026-12-23T22:29:29.598Z",
+      "engine": "api",
+      "users": 10000,
+      "distinctTeams": 64,
+      "day": "2026-12-24",
+      "node": "v24.24.0",
+      "platform": "darwin",
+      "cpus": 8,
+      "memoryGiB": 8,
+      "replicas": 2,
+      "workersPerReplica": 2,
+      "quotaPerMinute": 12000,
+      "queueLimit": 10000,
+      "compactRuns": true,
+      "warmed": 10000,
+      "sent": 10000,
+      "peakOutstanding": 10000,
+      "burstMs": 27139,
+      "elapsedMs": 33088,
+      "persisted": 10000,
+      "boards": [
+        "daily",
+        "all"
+      ],
+      "latencyMs": {
+        "login": {
+          "success": 10000,
+          "p50": 10,
+          "p95": 20,
+          "p99": 29,
+          "max": 35
+        },
+        "submit": {
+          "success": 10000,
+          "p50": 14505,
+          "p95": 26187,
+          "p99": 26648,
+          "max": 26944
+        },
+        "restore": {
+          "success": 10000,
+          "p50": 37,
+          "p95": 78,
+          "p99": 98,
+          "max": 259
+        }
+      },
+      "overClientDeadline": {
+        "login": 0,
+        "submit": 0,
+        "restore": 0
+      },
+      "failures": {}
+    },
+    {
+      "configuration": "benchmark-distinct",
+      "startedAt": "2026-12-23T22:27:06.057Z",
+      "engine": "api",
+      "users": 10000,
+      "distinctTeams": 10000,
+      "day": "2026-12-24",
+      "node": "v24.24.0",
+      "platform": "darwin",
+      "cpus": 8,
+      "memoryGiB": 8,
+      "replicas": 2,
+      "workersPerReplica": 2,
+      "quotaPerMinute": 12000,
+      "queueLimit": 10000,
+      "compactRuns": true,
+      "warmed": 10000,
+      "sent": 10000,
+      "peakOutstanding": 10000,
+      "burstMs": 29377,
+      "elapsedMs": 37239,
+      "persisted": 10000,
+      "boards": [
+        "daily",
+        "all"
+      ],
+      "latencyMs": {
+        "login": {
+          "success": 10000,
+          "p50": 10,
+          "p95": 31,
+          "p99": 82,
+          "max": 98
+        },
+        "submit": {
+          "success": 10000,
+          "p50": 17879,
+          "p95": 28513,
+          "p99": 29002,
+          "max": 29124
+        },
+        "restore": {
+          "success": 10000,
+          "p50": 50,
+          "p95": 121,
+          "p99": 238,
+          "max": 389
+        }
+      },
+      "overClientDeadline": {
+        "login": 0,
+        "submit": 0,
+        "restore": 0
+      },
+      "failures": {}
+    },
+    {
+      "configuration": "incomplete-client-socket-shortage",
+      "startedAt": "2026-12-23T22:28:05.405Z",
+      "engine": "api",
+      "users": 10000,
+      "distinctTeams": 64,
+      "day": "2026-12-24",
+      "node": "v24.24.0",
+      "platform": "darwin",
+      "cpus": 8,
+      "memoryGiB": 8,
+      "replicas": 2,
+      "workersPerReplica": 2,
+      "quotaPerMinute": 12000,
+      "queueLimit": 10000,
+      "compactRuns": true,
+      "warmed": 6548,
+      "sent": 6548,
+      "peakOutstanding": 6548,
+      "burstMs": 11032,
+      "elapsedMs": 19785,
+      "persisted": 6548,
+      "boards": [
+        "daily",
+        "all"
+      ],
+      "latencyMs": {
+        "login": {
+          "success": 6548,
+          "p50": 8,
+          "p95": 18,
+          "p99": 2898,
+          "max": 2918
+        },
+        "submit": {
+          "success": 6548,
+          "p50": 5834,
+          "p95": 10665,
+          "p99": 10858,
+          "max": 10894
+        },
+        "restore": {
+          "success": 6548,
+          "p50": 71,
+          "p95": 123,
+          "p99": 201,
+          "max": 348
+        }
+      },
+      "overClientDeadline": {
+        "login": 0,
+        "submit": 0,
+        "restore": 0
+      },
+      "failures": {
+        "login connect EADDRNOTAVAIL 127.0.0.1:60379 - Local (0.0.0.0:0)": 1726,
+        "login connect EADDRNOTAVAIL 127.0.0.1:60373 - Local (0.0.0.0:0)": 1726
+      }
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-# 100xCricket
+# NotOut
 
 Roll historical IPL squads, draft a playing XI, and face 14 randomly drawn historical opponents. Eight wins earn a semifinal spot, followed by a final if you win your semifinal. Both knockout opponents come from the 90+/100 strength pool.
 
@@ -122,7 +122,7 @@ Deploy the new reader on **every replica** before enabling compact writes. Unset
 
 ### Single-instance development
 
-With no service URLs, SQLite defaults to `.local/100xcricket.sqlite`. Set `CRICKET_DB_PATH` to change it. Keep the WAL files on the same private persistent disk. The SQLite simulation limiter is local to one process. Use the shared services for multiple instances. Once PostgreSQL is configured, the application never silently switches to SQLite.
+With no service URLs, new installations use `.local/notout.sqlite`. If only the older SQLite database exists, NotOut continues to use it in place. Set `CRICKET_DB_PATH` to change it. Keep the WAL files on the same private persistent disk. The SQLite simulation limiter is local to one process. Use the shared services for multiple instances. Once PostgreSQL is configured, the application never silently switches to SQLite.
 
 ### Public host checks
 

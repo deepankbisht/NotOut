@@ -1,4 +1,4 @@
-# 100xCricket production readiness
+# NotOut production readiness
 
 **23 December 2026 · Private preview verified. Public launch pending.**
 
