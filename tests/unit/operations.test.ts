@@ -10,6 +10,8 @@ import {simulationSettings} from "../../lib/simulation-settings";
 import {stackSettings} from "../../scripts/stack-settings.mjs";
 import {supportLink} from "../../lib/support";
 import {checkConfig, warnings} from "../../ops/checks.mjs";
+import {applyCapacity, capacity} from "../../ops/capacity.mjs";
+import {retrySeconds} from "../../app/game-request";
 import {GameMetrics} from "../../lib/game-metrics";
 
 test("new installations use NotOut while existing SQLite leaderboards stay in place", t => {
@@ -22,6 +24,14 @@ test("new installations use NotOut while existing SQLite leaderboards stay in pl
   assert.equal(defaultDatabasePath(dir), original);
   writeFileSync(current, "");
   assert.equal(defaultDatabasePath(dir), current);
+});
+
+test("rate limit hints handle dates, seconds, missing headers and extreme values", () => {
+  assert.equal(retrySeconds("10"), 10);
+  assert.equal(retrySeconds("Thu, 01 Jan 1970 00:00:10 GMT", 4001), 6);
+  assert.equal(retrySeconds(null), 3);
+  assert.equal(retrySeconds("invalid"), 3);
+  assert.equal(retrySeconds("1000000"), 3600);
 });
 
 test("operator contact is optional and rejects script URLs, credentials and header injection", () => {
@@ -87,12 +97,19 @@ test("readiness and simulation use the same bounded worker settings", () => {
   }
 });
 
-test("only the isolated burst benchmark raises local queue and quota defaults", () => {
-  for (const mode of ["preview", "wifi", "test"]) {
+test("the deployment launcher rejects stale overrides and has room for a 10k peak across two replicas", () => {
+  const env = {};
+  applyCapacity(env);
+  const {threads, queue, limit} = simulationSettings(env);
+  assert.equal(threads, 2);
+  assert.ok(queue * 2 >= 10000 && limit >= 10000);
+  assert.equal(capacity.CRICKET_COMPACT_RUNS, "1");
+  for (const key of Object.keys(capacity)) assert.throws(() => applyCapacity({[key]: "0"}));
+});
+
+test("load does not inject benchmark-only settings", () => {
+  assert.deepEqual(stackSettings("load", {}), stackSettings("test", {}));
+  for (const mode of ["preview", "wifi", "test", "load"]) {
     assert.deepEqual(simulationSettings(stackSettings(mode, {})), simulationSettings({}));
   }
-  const config = stackSettings("load", {});
-  assert.equal(config.CRICKET_DISPOSABLE, "1");
-  assert.equal(simulationSettings(config).queue, 10_000);
-  assert.equal(simulationSettings(config).limit, 12_000);
 });

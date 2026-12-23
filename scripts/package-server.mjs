@@ -7,7 +7,7 @@ await access(join(root, "server.js"));
 await cp(".next/static", join(root, ".next/static"), {recursive: true});
 await cp("generated/simulation.cjs", join(root, "generated/simulation.cjs"));
 await cp("generated/api.cjs", join(root, "generated/api.cjs"));
-for (const file of ["start.mjs", "checks.mjs", "monitor.mjs", "backup.sh", "restore.sh"]) {
+for (const file of ["start.mjs", "capacity.mjs", "inbox.mjs", "checks.mjs", "monitor.mjs", "backup.sh", "restore.sh"]) {
   await cp(join("ops", file), join(root, "ops", file));
 }
 for (const entry of await readdir(root)) {
