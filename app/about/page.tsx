@@ -1,3 +1,5 @@
+import {ReportForm} from "./report-form";
+import {dayInIndia} from "../../lib/draft";
 import Link from "next/link";
 import {ArrowLeft} from "lucide-react";
 import {brandName} from "../../lib/brand";
@@ -34,16 +36,17 @@ export default function About() {
         <p>Anyone with an XI or challenge link can read and reuse the selected players, captain, keeper and bowling plan.
           The link leaves out your team name and browser cookie. Shared links can appear in browser history and server request logs.</p>
       </section>
-      <section id="support"><h2>Reports and removal requests</h2>
-        <p>Ranked entries stay on the all-time board indefinitely unless removed. To report an abusive name or request removal,
-          include the team name, date in India and leaderboard. Never send your cookie, password or session details.</p>
-        {support ? <p><a href={support} rel="noreferrer">Contact the game operator</a></p> :
-          <p>Contact the person hosting this game. A public support address has not been configured.</p>}
-      </section>
       <section><h2>Scores and ratings</h2>
         <p>The <Link href="/squads">IPL archive</Link> shows recorded matches. The games you play use simulated opponents and scores.</p>
         <p>{brandName} calculates its own ratings from each player’s season. Read
           {" "}<Link href="/how-to-play">How to play</Link> for the scoring rules and role weights.</p>
+      </section>
+      <section id="support" className="rules-points"><h2>Reports and removal requests</h2>
+        <p>For removals, use the browser you played in so we can match your entry. Never send your cookie, password or session details.</p>
+        <p>The operator sees the request, team name, board, date and whether your browser matches.
+          We keep the report and any matching browser identifier until the operator closes it. Encrypted backups may retain earlier copies.</p>
+        <ReportForm today={dayInIndia()} />
+        {support && <p><a href={support} rel="noreferrer">Contact the game operator</a></p>}
       </section>
       <section className="rules-points"><h2>Data credits</h2>
         <p>This game contains information from <a href="https://cricsheet.org/downloads/">Cricsheet</a> and the

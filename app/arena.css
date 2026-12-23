@@ -11,6 +11,13 @@
 .rules-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 26px; padding: 18px; margin-bottom: 14px; }
 .rules-grid p, .rules-grid ul { color: var(--muted); line-height: 1.52; margin: 6px 0 0; }
 .rules-grid ul { padding-left: 19px; }
+#support { scroll-margin-top: 80px; min-width: 0; }
+.report-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; margin-top: 16px; }
+.report-form label { display: grid; gap: 6px; min-width: 0; font-size: .9rem; font-weight: 650; }
+.report-form input, .report-form select { width: 100%; min-width: 0; min-height: 44px; padding: 8px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 1rem; }
+.report-form button, .report-form p { grid-column: 1 / -1; justify-self: start; }
+.report-form button { min-height: 44px; }
 .rules-points { grid-column: 1 / -1; border-top: 1px solid var(--line-soft); padding-top: 14px; }
 .rating-thresholds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 12px 0;
   padding: 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-dark); }

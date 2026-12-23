@@ -2,12 +2,17 @@ import {expect, test} from "@playwright/test";
 import {practiceLineup} from "./lineups";
 import {playersById} from "../lib/draft";
 
-test("the reporting link explains what to share when there is no configured address", async ({page}) => {
+test("the reporting link opens a private in-game form with a submission receipt", async ({page}) => {
   await page.goto("/rankings");
   await page.getByRole("link", {name: "Report a name or request removal"}).click();
   await expect(page).toHaveURL(/\/about#support$/);
   await expect(page.locator("#support")).toContainText("Never send your cookie");
-  await expect(page.locator("#support")).toContainText("Contact the person hosting");
+  await page.getByLabel("Ranked team name").fill("Example XI");
+  await page.getByRole("button", {name: "Send report"}).click();
+  await expect(page.locator("#support").getByRole("status")).toContainText("Sent for private review");
+  await expect(page.getByRole("button", {name: "Send report"})).toHaveCount(0);
+  await page.getByRole("button", {name: "Send another report"}).click();
+  await expect(page.getByLabel("Ranked team name")).toHaveValue("");
 });
 
 test("the home leaderboard fits five teams on a narrow phone and refreshes at the next draw", async ({page}) => {
