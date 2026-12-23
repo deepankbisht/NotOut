@@ -139,7 +139,7 @@ test("returning to Free Draft keeps the last squad and XI until refresh", async 
   await pick(page, "Rohit Sharma").click();
   await slot(page, "Rohit Sharma", 1).click();
   await selector.selectOption("rr-2026");
-  await page.getByRole("link", {name: "100xCricket home"}).click();
+  await page.getByRole("link", {name: "NotOut home"}).click();
   await page.getByRole("link", {name: /Free Draft Pick/}).click();
   await expect(page.getByRole("button", {name: "Appoint Rohit Sharma captain"})).toBeVisible();
   await expect(selector).toHaveValue("rr-2026");

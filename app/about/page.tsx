@@ -1,10 +1,11 @@
 import Link from "next/link";
 import {ArrowLeft} from "lucide-react";
+import {brandName} from "../../lib/brand";
 import {pageMetadata} from "../../lib/site-metadata";
 import {supportLink} from "../../lib/support";
 
 export function generateMetadata() {
-  return pageMetadata("/about", "About and privacy", "See how 100xCricket handles your team, Daily rankings, browser cookie and IPL data.");
+  return pageMetadata("/about", "About and privacy", `See how ${brandName} handles your team, Daily rankings, browser cookie and IPL data.`);
 }
 
 export default function About() {
@@ -12,7 +13,7 @@ export default function About() {
   return <main className="shell content-page">
     <Link className="quiet" href="/"><ArrowLeft size={15} /> Home</Link>
     <header className="section-heading">
-      <div><h1>About and privacy</h1><p>100xCricket is an independent fan game. It has no affiliation with the IPL or its teams.</p></div>
+      <div><h1>About and privacy</h1><p>{brandName} is an independent fan game. It has no affiliation with the IPL or its teams.</p></div>
     </header>
     <div className="panel rules-grid">
       <section><h2>What other players see</h2>
@@ -41,7 +42,7 @@ export default function About() {
       </section>
       <section><h2>Scores and ratings</h2>
         <p>The <Link href="/squads">IPL archive</Link> shows recorded matches. The games you play use simulated opponents and scores.</p>
-        <p>100xCricket calculates its own ratings from each player’s season. Read
+        <p>{brandName} calculates its own ratings from each player’s season. Read
           {" "}<Link href="/how-to-play">How to play</Link> for the scoring rules and role weights.</p>
       </section>
       <section className="rules-points"><h2>Data credits</h2>

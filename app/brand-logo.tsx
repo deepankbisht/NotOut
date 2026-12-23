@@ -1,3 +1,5 @@
+import {brandName} from "../lib/brand";
+
 export function BrandLogo() {
   return <>
     <svg className="brand-icon" viewBox="0 0 40 40" width="30" height="30" aria-hidden="true">
@@ -7,6 +9,6 @@ export function BrandLogo() {
           strokeWidth="1.6" fill="none" strokeDasharray="2.5 1.7" />
       </g>
     </svg>
-    <span>100xCricket</span>
+    <span>{brandName}</span>
   </>;
 }

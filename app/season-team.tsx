@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type {CSSProperties} from "react";
 import {Swords} from "lucide-react";
+import {brandName} from "../lib/brand";
 import {clubColors, playersById, seasonXI} from "../lib/draft";
 import {challengeLink, freeDraftLink} from "../lib/lineup-link";
 import {lineupRating} from "../lib/ratings";
@@ -11,7 +12,7 @@ export function SeasonTeam({year}: {year: number}) {
   if (!xi) return null;
   return <section id="season-xi" className="archive-section panel season-xi" aria-label={year + " Season XI"}>
     <header>
-      <div><span className="eyebrow">100xCricket selection</span><h2>IPL {year} Season XI</h2></div>
+      <div><span className="eyebrow">{brandName} selection</span><h2>IPL {year} Season XI</h2></div>
       <div className="season-strength"><b>{(teamScale * lineupRating(xi)).toFixed(1)}</b>XI strength</div>
     </header>
     <ol>{xi.ids.map((id, index) => {

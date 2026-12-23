@@ -4,6 +4,7 @@ import Link from "next/link";
 import {usePathname} from "next/navigation";
 import {useState} from "react";
 import {CircleHelp, Moon, Sun} from "lucide-react";
+import {brandName} from "../lib/brand";
 import {BrandLogo} from "./brand-logo";
 
 const links = [
@@ -32,7 +33,7 @@ export function SiteHeader({initialTheme}: {initialTheme: "pavilion" | "night"})
   }
   return <header className="site-header">
     <div className="header-inner">
-      <Link className="wordmark" href="/" aria-label="100xCricket home">
+      <Link className="wordmark" href="/" aria-label={`${brandName} home`}>
         <BrandLogo />
       </Link>
       <nav aria-label="Main navigation">
@@ -52,7 +53,7 @@ export function SiteHeader({initialTheme}: {initialTheme: "pavilion" | "night"})
 
 export function SiteFooter() {
   return <footer className="shell">
-    <span>100xCricket</span>
+    <span>{brandName}</span>
     <Link href="/about">About and privacy</Link>
     <span>Match data from <a href="https://cricsheet.org/downloads/" target="_blank" rel="noreferrer">Cricsheet</a>
       {" · "}<a href="https://opendatacommons.org/licenses/by/1-0/" target="_blank" rel="noreferrer">ODC Attribution License</a></span>

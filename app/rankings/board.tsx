@@ -5,6 +5,7 @@ import {useSearchParams} from "next/navigation";
 import {Fragment, useEffect, useState} from "react";
 import {ArrowRight, ChevronDown, Clock3, RefreshCw, Search, Trophy} from "lucide-react";
 import type {Challenge} from "../../lib/draft";
+import {brandName} from "../../lib/brand";
 import type {Board, Position, Ranking, RankingView} from "../../lib/leaderboard";
 import {challengeLink, freeDraftLink} from "../../lib/lineup-link";
 import {Countdown} from "../countdown";
@@ -99,7 +100,7 @@ export function Rankings({compact = false}: {compact?: boolean}) {
   const tab = compact ? preview : view === "all" || view === "previous" ? view : "daily";
   return <section className={compact ? "panel board-preview" : "rankings-page"} aria-label="IPL rankings">
     {!compact && <div className="board-hero">
-      <div><p className="eyebrow">100xCricket · Top 100</p><h1>Rankings</h1>
+      <div><p className="eyebrow">{brandName} · Top 100</p><h1>Rankings</h1>
         <p>Win the league matches, reach the final and climb the table.</p></div>
       <Link className="primary" href="/daily">Open Daily Draft <ArrowRight size={16} /></Link>
     </div>}

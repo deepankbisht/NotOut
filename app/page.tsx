@@ -1,5 +1,6 @@
 import Link from "next/link";
 import {ArrowRight} from "lucide-react";
+import {homeTitle} from "../lib/brand";
 import {archiveSeasons, archiveTeams} from "../lib/ipl-history";
 import {eliteOpponentStrength, leagueMatches, qualifyingWins} from "../lib/rules";
 import {pageMetadata} from "../lib/site-metadata";
@@ -9,7 +10,7 @@ import {WifiInvite} from "./share";
 import {SeasonTile} from "./season-tile";
 
 export function generateMetadata() {
-  return pageMetadata("/", "IPL Draft Challenge", "Build an IPL XI from 2008–2026, appoint a captain and play a simulated season. Try the Daily Draft or challenge a friend.");
+  return pageMetadata("/", homeTitle, "Build an IPL XI from 2008–2026, appoint a captain and play a simulated season. Try the Daily Draft or challenge a friend.");
 }
 
 export default function Page() {

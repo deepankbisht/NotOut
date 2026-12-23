@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import {createContext, useCallback, useContext, useEffect, useState} from "react";
 import {Check, Copy, Swords, Wifi} from "lucide-react";
+import {brandName} from "../lib/brand";
 
 const InviteCode = dynamic(() => import("qrcode.react").then(module => module.QRCodeSVG));
 export const WifiOrigin = createContext<string | null>(null);
@@ -90,7 +91,7 @@ export function ShareButton({path, kind}: {path: string; kind: "wifi" | "challen
     </button>
     {link === null && <p className="challenge-share" role="status">{wifiUnavailable}</p>}
     {link && <div className={wifi ? "challenge-share wifi-invite" : "challenge-share"}>
-      {wifi && <InviteCode value={link} size={148} level="M" marginSize={4} title="Scan to open 100xCricket" />}
+      {wifi && <InviteCode value={link} size={148} level="M" marginSize={4} title={`Scan to open ${brandName}`} />}
       <div>
         {wifi && <strong>Play on the same Wi-Fi</strong>}
         <p role="status">{copied ? "Link copied. " : ""}

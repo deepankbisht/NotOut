@@ -12,7 +12,7 @@ test("the Wi-Fi QR uses the current local address, even when the clipboard is bl
     await page.goto(url);
     await page.getByRole("button", {name: "Share Wi-Fi link"}).click();
     const link = page.getByLabel("Wi-Fi game link");
-    const qr = page.getByRole("img", {name: "Scan to open 100xCricket"});
+    const qr = page.getByRole("img", {name: "Scan to open NotOut"});
     await expect(link).toHaveValue("http://192.168.1.42:3000/");
     await expect(qr).toBeVisible();
     const pixels = qr.locator("path").last();

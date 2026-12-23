@@ -1,5 +1,6 @@
 import type {Metadata, Viewport} from "next";
 import {cookies} from "next/headers";
+import {brandName, homeTitle} from "../lib/brand";
 import "@fontsource/barlow-condensed/700.css";
 import "@fontsource/barlow-condensed/800.css";
 import "@fontsource-variable/dm-sans";
@@ -17,7 +18,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: {default: "100xCricket | IPL Draft Challenge", template: "%s | 100xCricket"},
+  applicationName: brandName,
+  title: {default: homeTitle, template: `%s | ${brandName}`},
   description: "Roll historical IPL squads, draft your XI, and see if your team can win the final.",
 };
 

@@ -3,15 +3,22 @@ import {archiveSeasons, archiveMatchHref} from "../lib/ipl-history";
 
 test("both appearances show the cricket field and switching keeps the draft intact", async ({page}) => {
   await page.goto("/");
+  await expect(page).toHaveTitle("IPL Draft Challenge | NotOut");
+  await expect(page.locator('meta[name="application-name"]')).toHaveAttribute("content", "NotOut");
+  await expect(page.getByRole("contentinfo")).toContainText("NotOut");
+  const logo = page.getByRole("link", {name: "NotOut home"});
+  await expect(logo).toHaveText("NotOut");
   const field = page.getByRole("img", {name: "Cricket field with eleven fielders"});
   const pavilion = page.getByRole("button", {name: "Switch to Pavilion"});
   const night = page.getByRole("button", {name: "Switch to Night Game"});
   await expect(pavilion).toBeVisible();
   for (const width of [1280, 320]) {
     await page.setViewportSize({width, height: 800});
+    await expect(logo).toBeInViewport({ratio: 1});
     await expect(field).toBeInViewport({ratio: 1});
     await expect(field.locator(".fielders circle")).toHaveCount(11);
     await pavilion.click();
+    await expect(logo).toBeInViewport({ratio: 1});
     await expect(night).toBeVisible();
     await expect(field).toBeInViewport({ratio: 1});
     await expect(page.getByRole("region", {name: "Game modes"}).getByRole("link")).toHaveCount(4);
