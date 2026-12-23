@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";
 import {execFileSync, spawn} from "node:child_process";
-import {mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync} from "node:fs";
 import {request} from "node:https";
 import {createServer} from "node:net";
 import {once} from "node:events";
@@ -8,6 +8,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
 import {setTimeout as delay} from "node:timers/promises";
+import {zstdDecompressSync} from "node:zlib";
+import {Client} from "pg";
 import {withServers} from "../scripts/local-servers";
 import {dailyLineup} from "./lineups";
 
@@ -35,9 +37,12 @@ test("local HTTPS edge serves the release and game, protects cookies and denies 
     return new Promise<{status: number; headers: import("node:http").IncomingHttpHeaders; body: string}>((resolve, reject) => {
       const req = request(origin + route, {ca, agent: false, signal: AbortSignal.timeout(8000),
         method: data ? "POST" : "GET", headers: {...headers, ...(data && {"Content-Type":"application/json"})}}, res => {
-        let body = "";
-        res.setEncoding("utf8").on("data", text => body += text).on("error", reject)
-          .on("end", () => resolve({status: res.statusCode!, headers: res.headers, body}));
+        const chunks: Buffer[] = [];
+        res.on("data", chunk => chunks.push(chunk)).on("error", reject).on("end", () => {
+          const bytes = Buffer.concat(chunks);
+          const body = (res.headers["content-encoding"] === "zstd" ? zstdDecompressSync(bytes) : bytes).toString();
+          resolve({status: res.statusCode!, headers: res.headers, body});
+        });
       });
       req.on("error", reject);
       req.end(data);
@@ -73,6 +78,16 @@ test("local HTTPS edge serves the release and game, protects cookies and denies 
       assert.equal((await call("/internal/metrics")).status, 404);
       assert.equal((await call("/api/game", {origin: "https://different.example"})).status, 403);
       assert.equal((await call("/api/game", {}, "x".repeat(8193))).status, 413);
+      // A stale backup should fail the health monitor even if every game process is ready.
+      const stamp = join(path, "last-success");
+      writeFileSync(stamp, "");
+      const monitor = () => execFileSync(process.execPath, ["ops/monitor.mjs"], {
+        encoding: "utf8", stdio: "pipe", env: {NODE_ENV: "production", NODE_EXTRA_CA_CERTS: join(path, "cert.pem"),
+          CRICKET_ORIGIN: origin, STATE_DIRECTORY: path, CRICKET_BACKUP_STAMP: stamp},
+      });
+      monitor();
+      utimesSync(stamp, 0, 0);
+      assert.throws(monitor, /backup-overdue/);
       const initial = await call("/api/game");
       const session = initial.headers["set-cookie"]![0];
       assert.match(session, /^__Host-cricket_browser=/);
@@ -87,15 +102,56 @@ test("local HTTPS edge serves the release and game, protects cookies and denies 
       assert.equal(JSON.parse(locked.body).result.name, "Proxy XI");
       const restored = await call("/api/game", {cookie});
       assert.deepEqual(JSON.parse(restored.body).result, JSON.parse(locked.body).result);
+      const report = JSON.stringify({kind: "remove", board: "daily", day, team: "Proxy XI"});
+      assert.equal((await call("/api/report", {cookie, origin}, report)).status, 202);
+      assert.equal((await call("/api/report", {cookie, origin}, report)).status, 202);
+      assert.equal((await call("/api/report")).status, 405);
+      assert.equal((await call("/api/report", {origin: "https://other.example"}, report)).status, 403);
+      assert.equal((await call("/api/inbox")).status, 404);
+      const runtime = new Client({connectionString: process.env.CRICKET_DATABASE_URL});
+      await runtime.connect();
+      try {
+        assert.equal((await runtime.query("SELECT current_user")).rows[0].current_user, "cricket_runtime");
+        for (const permission of ["SELECT", "DELETE", "UPDATE"]) {
+          const allowed = await runtime.query("SELECT has_table_privilege('cricket.reports', $1) AS granted", [permission]);
+          assert.equal(allowed.rows[0].granted, false);
+        }
+        await assert.rejects(runtime.query("SELECT * FROM cricket.reports LIMIT 1"), {code: "42501"});
+      } finally { await runtime.end(); }
+      // Keep each wave within the real per-IP quota. All clients share a single loopback IP.
+      for (let wave = 0; wave < 3; wave++) {
+        await delay(2200);
+        await Promise.all(Array.from({length: 5}, async (_, i) => {
+          const [daily, start] = await Promise.all([call("/daily"), call("/api/game")]);
+          assert.equal(daily.status, 200);
+          assert.equal(start.status, 200);
+          const headers = {"accept-encoding": i % 2 ? "gzip, br, zstd" : "zstd;q=0", cookie: start.headers["set-cookie"]![0].split(";")[0], origin};
+          const name = "HTTPS XI " + wave + "-" + i;
+          const lineup = dailyLineup(day, name, wave * 5 + i);
+          const play = await call("/api/game", headers, JSON.stringify({mode: "daily", day, lineup}));
+          assert.equal(play.status, 200);
+          assert.equal(play.headers["content-encoding"], i % 2 ? "zstd" : undefined);
+          const [reopen, rank] = await Promise.all([call("/api/game", headers), call("/api/game?rankings=all", headers)]);
+          assert.equal(reopen.status, 200);
+          assert.equal(rank.status, 200);
+          assert.equal(JSON.parse(reopen.body).result.name, name);
+          assert.deepEqual(JSON.parse(reopen.body).result, JSON.parse(play.body).result);
+          assert.equal(JSON.parse(rank.body).rankings.find((row: {mine: boolean}) => row.mine).name, name);
+        }));
+      }
       // Exercise the included per-client limit without sending a burst of real simulations.
       const limited = await Promise.all(Array.from({length: 48}, () => call("/api/game?rankings=daily&preview=1")));
-      assert.ok(limited.some(r => r.status === 429));
+      const rejection = limited.find(r => r.status === 429);
+      assert.ok(rejection);
+      assert.equal(rejection.headers["retry-after"], "3");
+      assert.equal(rejection.headers["cache-control"], "no-store");
+      assert.match(JSON.parse(rejection.body).error, /Too many requests/);
       assert.ok(limited.every(r => r.status === 200 || r.status === 429));
     } finally {
       child.kill("SIGTERM");
       await closed;
     }
-  }, "api"));
+  }, "production"), "production-web");
 });
 
 async function retry<T>(work: () => Promise<T>) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
-import {mkdtempSync, rmSync, writeFileSync} from "node:fs";
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {isDeepStrictEqual} from "node:util";
 import {Client} from "pg";
@@ -35,11 +35,16 @@ test("a fresh PostgreSQL import preserves signed sessions, old boards, NRR ties 
   const session = issueSession(sqlite.sessionKey(), "local");
   const run = simulateTournament(practiceLineup("Imported team"), day);
   sqlite.saveRun(day, session.id, run);
+  sqlite.saveReport({id: "be8441b6-d3a4-4d5c-92bb-08f962295921", kind: "remove", board: "daily", day,
+    team: run.name, created: Date.now(), version: "ipl-14-v1"}, session.id);
   sqlite.saveRun(day, "second", {...run, name: "Tie"});
   const db = new DatabaseSync(source);
   db.prepare("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?)").run(day, session.id, run.name, run.stage,
     3, 76, run.wins, JSON.stringify(run));
   db.close();
+  const readPending = () => JSON.parse(execFileSync(process.execPath, ["ops/inbox.mjs", "--sqlite", "list"],
+    {encoding: "utf8", env: {NODE_ENV: "test", CRICKET_DB_PATH: source}}));
+  assert.equal(readPending()[0].matched, true);
   assert.deepEqual(await migratePostgres(url, source), {initialized: true, runs: 2, previous: 1});
   assert.equal((await migratePostgres(url, source)).initialized, false);
   assert.equal(verifySession(await postgres.sessionKey(), "local", session.cookie), session.id);
@@ -63,10 +68,10 @@ test("a fresh PostgreSQL import preserves signed sessions, old boards, NRR ties 
   ]);
   assert.deepEqual(saved, [first.json, first.json, other.json, first.json]);
   // Cross more than one write batch. A repeated browser cannot receive another team's row.
-  const burst = Array.from({length: 97}, (_, i) => i % 2 ? first : other);
+  const burst = Array.from({length: 193}, (_, i) => i % 2 ? first : other);
   const persisted = await Promise.all(burst.map((run, i) => postgres.saveRun("2027-04-01", "batch-" + Math.floor(i / 2), run)));
   assert.ok(persisted.every(json => json === other.json || json === first.json));
-  for (let i = 0; i < 96; i += 2) assert.equal(persisted[i], persisted[i + 1]);
+  for (let i = 0; i < 192; i += 2) assert.equal(persisted[i], persisted[i + 1]);
   await postgres.saveRun(day, "a", other);
   const reads = await Promise.all(Array.from({length: 40}, (_, n) => {
     if (n % 4 === 0) return postgres.findRun(next, "a");
@@ -76,6 +81,31 @@ test("a fresh PostgreSQL import preserves signed sessions, old boards, NRR ties 
   }));
   assert.deepEqual(reads, Array.from({length: 10}, () => [first.json, other.json, other.json, null]).flat());
   assert.equal((await postgres.rankings(next, session.id, "daily")).total, 2);
+});
+
+test("an operator can remove only the matched entry and close unverified reports without deleting scores", async () => {
+  const run = (action: string, id?: string) => JSON.parse(execFileSync(process.execPath,
+    ["ops/inbox.mjs", action, ...(id ? [id] : [])], {encoding: "utf8", stdio: "pipe",
+      env: {NODE_ENV: "test", CRICKET_OPERATOR_DATABASE_URL: process.env.CRICKET_OPERATOR_DATABASE_URL}}));
+  const operator = new Client({connectionString: process.env.CRICKET_DATABASE_URL});
+  await operator.connect();
+  try {
+    await operator.query(readFileSync("ops/operator.sql", "utf8"));
+    const [report] = run("list");
+    assert.equal(report.matched, true);
+    assert.ok(!("matched_browser" in report));
+    const fakeId = "042cc01a-e57c-432b-b9c4-e8dcc946a83e";
+    await operator.query(`INSERT INTO cricket.reports SELECT $1,created,kind,board,version,day,team_name,'' FROM cricket.reports`, [fakeId]);
+    assert.throws(() => run("remove", fakeId));
+    assert.equal(run("resolve", fakeId).resolved, true);
+    await operator.query("UPDATE cricket.runs SET team_name=$1 WHERE browser='second'", [report.team_name]);
+    assert.equal(run("remove", report.id).removed, true);
+    assert.throws(() => run("remove", report.id));
+    const remaining = await operator.query("SELECT browser FROM cricket.runs WHERE team_name=$1 AND day=$2", [report.team_name, report.day]);
+    assert.equal(remaining.rowCount, 1);
+    assert.equal(remaining.rows[0].browser, "second");
+    await operator.query(`INSERT INTO cricket.reports VALUES ($1,1,'name','daily','test','2025-01-01','Example','')`, [fakeId]);
+  } finally { await operator.end(); }
 });
 
 test("two replicas share a signed session, one ranked insert, cache invalidation and one quota", async () => {
@@ -145,6 +175,8 @@ test("the dedicated game listener enforces the same boundaries and reports only 
     const metrics = await (await fetch(base + "/internal/metrics")).text();
     assert.match(metrics, /cricket_requests_total\{method="POST",status="200"\} 1\n/);
     assert.match(metrics, /cricket_request_duration_seconds_count\{method="POST"\} 3\n/);
+    assert.match(metrics, /cricket_simulations_total 1\n/);
+    assert.match(metrics, /cricket_worker_backlog 0\n/);
     assert.match(metrics, /cricket_postgres_waiting 0\n/);
     assert.ok(!metrics.includes(cookie));
     assert.doesNotMatch(metrics, /Private nickname|cricket_browser|postgresql:|unrelated\.example/);
@@ -187,6 +219,7 @@ test("a disposable PostgreSQL backup restores every leaderboard row, session key
     await client.connect();
     try {
       return {
+        reports: (await client.query("SELECT * FROM cricket.reports ORDER BY id")).rows,
         runs: (await client.query("SELECT * FROM cricket.runs ORDER BY id")).rows,
         previous: (await client.query("SELECT * FROM cricket.previous ORDER BY day, browser")).rows,
         key: (await client.query("SELECT signing_key FROM cricket.settings")).rows,
@@ -195,7 +228,7 @@ test("a disposable PostgreSQL backup restores every leaderboard row, session key
     } finally { await client.end(); }
   }
   const original = await snapshot(source);
-  assert.ok(original.runs.length && original.previous.length && original.key.length);
+  assert.ok(original.reports.length && original.runs.length && original.previous.length && original.key.length);
   // A failed equality assertion must not print the signing key or user records.
   assert.ok(isDeepStrictEqual(await snapshot(target), original), "Restored database differs from the source");
 });
