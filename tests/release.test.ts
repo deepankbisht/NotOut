@@ -44,7 +44,8 @@ test("a detached release serves its own assets and restores a ranked run after r
   await cp(".next/standalone", root, {recursive: true, verbatimSymlinks: true});
   const files = await readdir(root, {recursive: true});
   for (const file of files) assert.doesNotMatch(file, /(^|\/)(AGENTS\.md|\.env(\..*)?|.*\.sqlite(-wal|-shm)?)$/i);
-  for (const [file, message] of [["generated/api.cjs", "Configure a port"], ["ops/start.mjs", "Invalid production configuration"]]) {
+  for (const [file, message] of [["generated/api.cjs", "Configure a port"], ["ops/start.mjs", "Invalid production configuration"],
+    ["ops/inbox.mjs", "Usage:"]]) {
     const result = spawnSync(process.execPath, [file, "3101"], {
       cwd: root, env: {NODE_ENV: "production"}, encoding: "utf8", timeout: 10000,
     });

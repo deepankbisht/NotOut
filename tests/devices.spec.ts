@@ -1,6 +1,25 @@
 import {expect, test, type Page} from "@playwright/test";
 import {archiveMatchHref, archiveSeasons} from "../lib/ipl-history";
 
+test("private reports fit the viewport and preserve removal details on a failed send", async ({page}) => {
+  await page.goto("/about#support");
+  const section = page.locator("#support");
+  await section.getByRole("combobox", {name: "Request", exact: true}).selectOption("remove");
+  const name = section.getByLabel("Ranked team name");
+  await name.fill("Private XI");
+  await section.getByLabel("Leaderboard").selectOption("all");
+  const send = section.getByRole("button", {name: "Send report"});
+  await page.route("**/api/report", route => route.abort(), {times: 1});
+  await send.click();
+  await expect(section.getByRole("alert")).toContainText("safely retry");
+  await expect(name).toHaveValue("Private XI");
+  await expect(section.getByRole("combobox", {name: "Request", exact: true})).toHaveValue("remove");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await send.click();
+  await expect(section.getByRole("status")).toContainText("Sent for private review");
+  expect(page.url()).not.toContain("Private");
+});
+
 test("archive filters find head-to-head playoffs and survive reopening the season", async ({page}) => {
   await page.goto("/seasons/2008#matches");
   const matches = page.locator("#matches");
