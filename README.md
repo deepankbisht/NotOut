@@ -15,7 +15,7 @@ Open [localhost:3000](http://localhost:3000). Use `npm run check` for TypeScript
 
 ## Verify a change
 
-The [production readiness report](reports/production-readiness.md) records the checks performed, capacity measurements and remaining public launch requirements.
+The [NotOut production check](reports/notout-production-check.md) records the checks performed, capacity measurements and remaining public launch requirements.
 
 ```sh
 npx playwright install chromium webkit firefox
@@ -70,7 +70,7 @@ Build with `npm run build`. Put `initdb`, `pg_ctl` and `redis-server` on PATH. T
 | `npm run start:local` | Run a local production preview on 127.0.0.1:3000 with a persistent private PostgreSQL cluster under `.local/stack` and a temporary Redis server |
 | `npm run start:wifi` | Run the same preview on localhost and share it with devices on the Wi-Fi subnet |
 | `npm run test:scale` | Test migration, duplicate submissions, shared quotas and cache privacy across instances, restore a fresh backup into a second test database, then run the HTTP and 128-user suites |
-| `CRICKET_TEST_OPS=1 npm run test:scale` | Also exercise the Nginx HTTPS configuration and an encrypted backup and restore. Requires nginx, openssl, psql, age and age-keygen. |
+| `CRICKET_TEST_OPS=1 npm run test:scale` | Also exercise the Nginx HTTPS configuration and an encrypted backup and restore. Requires nginx, openssl, psql, age and age-keygen. Stop previews on ports 3000, 3101 and 3102 first. |
 | `npm run test:load -- 1000` | Run the smaller simultaneous submission test |
 | `npm run test:load -- 10000` | Run the full local burst. Allow enough RAM, CPU, disk and open files for 10,000 connections |
 | `CRICKET_DISTINCT_TEAMS=1 npm run test:load -- 10000` | Prepare a different legal XI for every simulated user before timing the burst |
@@ -85,11 +85,15 @@ If a device times out, run `CRICKET_WIFI_FALLBACK=1 CRICKET_WIFI_DEBUG=1 npm run
 
 The local launcher binds PostgreSQL and Redis to loopback with generated passwords. The preview imports the existing version 5 SQLite database on first startup. Stop other writers during that initial import. Plain `npm start` without service configuration still uses the independent SQLite development database. Ctrl+C stops the local services and Wi-Fi sharing.
 
-The load tests start isolated databases, two standalone Node instances and a load generator on the same machine. They accept no remote target URL. By default the two instances run the dedicated game listener from a temporary copy of the last build. Use `CRICKET_LOAD_ENGINE=next` to measure the Next.js handler instead. Each simulated player signs in and opens a connection before a common submission barrier. The default workload rotates captains across 64 legal XIs. The harness checks the player name, captain, innings and number of matches. It then reads every result through the other replica at a concurrency of 96 and compares SHA-256 digests, PostgreSQL totals, both top 100 boards and a personal ranking outside the top 100.
+The load tests start isolated databases, two standalone Node instances and a load generator on the same machine. They accept no remote target URL. The test starts the two packaged production game services on 127.0.0.1 ports 3101 and 3102 with the restricted database role. It checks each listener's effective capacity against the shipped profile, requires host-only secure session cookies, and fails on missing concurrency, errors, deadline misses or missing results. Keep those ports free. Each simulated player signs in and opens a connection before a common submission barrier. The default workload rotates captains across 64 legal XIs. The harness checks the player name, captain, innings and number of matches. It then reads every result through the other replica at a concurrency of 96 and compares SHA-256 digests, PostgreSQL totals, both top 100 boards and a personal ranking outside the top 100.
 
-Reports under `reports/load-*.json` show latency in milliseconds. Peak outstanding counts sent requests still awaiting a complete response at the client. The generator waits up to 90 seconds to distinguish slow responses from failures and counts responses beyond the browser's 30-second submission deadline separately. This is a local API workload with no TLS, page rendering, CDN or mobile network. Measure those costs and sustained traffic on staging before choosing production capacity.
+Reports under `reports/load-*.json` show latency in milliseconds. Peak outstanding counts sent requests still awaiting a complete response at the client. The generator asks for Zstandard, checks each decoded scorecard on two verifier threads and counts that processing time toward the submission latency. It waits up to 90 seconds to distinguish slow responses from failures and counts responses beyond the browser's 30-second submission deadline separately. This is a local API workload with no TLS, page rendering, CDN or mobile network. Measure those costs and sustained traffic on staging before choosing production capacity.
 
 See the [Daily Draft performance report](reports/daily-draft-performance.md) for timings and browser deadline misses across repeated 10,000-player bursts.
+
+## Player support
+
+The [in-game form](app/about/report-form.tsx) is available from Rankings → Report a name or request removal. On the computer running `npm run start:local` or `npm run start:wifi`, use `npm run inbox -- --local list`. See the [operator instructions](ops/README.md#private-inbox) for review, removal and setup on other databases.
 
 ## Deployment
 
@@ -112,13 +116,13 @@ node ops/start.mjs 3102
 
 Each Node process can open 12 PostgreSQL connections per pool. Size the pool budget across all replicas, including health probes. Daily and all-time indexes support ordered top 100 and individual ranks. Redis caches shared rows for up to ten seconds. Committed changes advance the cache generation. Ownership and personal ranks are applied after reading the common rows. Redis also enforces the shared minute budget and the 20-per-browser limit atomically. If Redis is down, new simulations fail closed and board reads fall back to PostgreSQL. Use a dedicated, monitored Redis instance with no eviction.
 
-The default queue limit is 512, the default shared quota is 1,000 simulations per minute, and workers default to at most four per instance. Use `CRICKET_QUEUE_LIMIT`, `CRICKET_RUNS_PER_MINUTE` and `CRICKET_WORKERS` to tune these limits after measuring latency. Large queues increase wait times. Monitor 429, 503 and database latency. After a connection interruption, ambiguous server failure or the 30-second submission deadline, the browser can check for an already saved Daily result for up to 16 more seconds. It retries reads only and stops when the challenge changes.
+The production launcher uses [the release profile](ops/capacity.mjs) with two workers and a bounded 6,000-job queue per game service. Redis allows 12,000 simulations per minute across both processes and 20 per browser. Other launchers retain smaller default limits. Remove any legacy capacity overrides from app.env before deployment. To change production capacity, edit the profile, build and repeat the tests. Large queues increase wait times. Monitor 429, 503 and database latency. After a connection interruption, ambiguous server failure or the 30-second submission deadline, the browser can check for an already saved Daily result for up to 16 more seconds. It retries reads only and stops when the challenge changes.
 
-### Optional compact PostgreSQL writes
+### Compact PostgreSQL writes
 
-Set `CRICKET_COMPACT_RUNS=1` to compress new Daily scorecards in the simulation worker before sending them to PostgreSQL. The result column accepts plain JSON or gzip data encoded as base64 with a `gzip1:` prefix. The API and SQLite still use JSON. Runs larger than 1 MiB stay plain. The database schema, existing rows and public XI fields are unchanged. The server uses [asynchronous decompression with a size limit](https://nodejs.org/api/zlib.html#zlibgunzipbuffer-options-callback) when reading packed rows.
+Set `CRICKET_COMPACT_RUNS=1` to compress new Daily scorecards in the simulation worker before sending them to PostgreSQL. The result column accepts plain JSON, legacy gzip (`gzip1:`) or checksummed Zstandard (`zstd2:` with a reader for `zstd1:`) encoded as base64. The worker compresses the Daily response once. When a client advertises Zstandard, the service can send those same bytes for a freshly committed result. Clients without support receive uncompressed JSON. SQLite still uses JSON. Runs larger than 1 MiB stay plain. The database schema, existing rows and public XI fields are unchanged. The server uses [asynchronous decompression with a size limit](https://nodejs.org/api/zlib.html#zlibgunzipbuffer-options-callback) when reading packed rows.
 
-Deploy the new reader on **every replica** before enabling compact writes. Unset the flag to stop writing packed rows. Old binaries cannot read packed rows, so keep a compatible reader for rollback. The local preview and normal deployments default to plain writes. Disposable scale and load tests default to compact writes. Set `CRICKET_COMPACT_RUNS=0` for comparison.
+Deploy the new reader on **every replica** before enabling Zstandard writes. For an existing release first stage the reader with the previous writer or stop all previous services during the upgrade. Old binaries cannot read packed rows, so keep a compatible reader for rollback. The production launcher and production load test use compact writes. The local preview defaults to plain writes.
 
 ### Single-instance development
 
