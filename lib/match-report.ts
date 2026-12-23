@@ -1,4 +1,5 @@
 import {bowlingPlans, scheduledOvers} from "./bowling-plan";
+import {brandName} from "./brand";
 import {formatOvers, runRate} from "./match-playback";
 import type {Match, Performance, RunResult, SuperOver} from "./simulation";
 import {hasBatted, hasBowled} from "./tournament-stats";
@@ -14,7 +15,7 @@ export function matchMargin(match: Match) {
 // draft seed, share code or other match results.
 export function matchReport(result: RunResult, match: Match) {
   const label = match.stage === "League stage" ? `League match ${result.matches.indexOf(match) + 1}` : match.stage;
-  const lines = [`100xCricket · ${label}`, `${result.name} vs ${match.opponent}`, `${result.name} · ${matchMargin(match)}`];
+  const lines = [`${brandName} · ${label}`, `${result.name} vs ${match.opponent}`, `${result.name} · ${matchMargin(match)}`];
   function pair(round: SuperOver, tieBreak: boolean) {
     const order = round.battingFirst === "theirs" ? ["theirs", "ours"] as const : ["ours", "theirs"] as const;
     for (const side of order) {

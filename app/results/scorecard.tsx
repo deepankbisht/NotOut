@@ -1,6 +1,7 @@
 import {useState} from "react";
 import {ChevronDown, CircleDot, Download} from "lucide-react";
 import {matchMargin, matchReport} from "../../lib/match-report";
+import {brandSlug} from "../../lib/brand";
 import {roleNames} from "../../lib/draft";
 import {formatOvers as overs} from "../../lib/match-playback";
 import {seasonRatingDetails} from "../../lib/ratings";
@@ -31,7 +32,7 @@ export function Scorecard({result, match}: {result: RunResult; match: Match}) {
     try {
       const file = new Blob([matchReport(result, match)], {type: "text/plain;charset=utf-8"});
       const link = document.createElement("a");
-      link.download = `100xcricket-match-${result.matches.indexOf(match) + 1}.txt`;
+      link.download = `${brandSlug}-match-${result.matches.indexOf(match) + 1}.txt`;
       link.href = URL.createObjectURL(file);
       setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
       link.click();

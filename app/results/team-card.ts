@@ -1,4 +1,5 @@
 import {bowlingPlans} from "../../lib/bowling-plan";
+import {brandName, brandSlug} from "../../lib/brand";
 import {clubColors, playersById} from "../../lib/draft";
 import type {RunResult} from "../../lib/simulation";
 
@@ -41,7 +42,7 @@ export async function downloadTeamCard(run: RunResult) {
   context.ellipse(0, 0, 5, 26, 0, 0, Math.PI * 2);
   context.stroke();
   context.restore();
-  text("100xCricket", 125, 96, "bold 53px Georgia, serif", white, 350);
+  text(brandName, 125, 96, "bold 53px Georgia, serif", white, 350);
   text("IPL   /   PLAYING XI", 1020, 86, label, sage, 420, true);
   text(run.name, 56, 194, '800 82px "Barlow Condensed", sans-serif', white, 960);
   const nrr = run.standings.find((row) => row.yours)?.nrr;
@@ -89,7 +90,7 @@ export async function downloadTeamCard(run: RunResult) {
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "100xcricket-xi.png";
+  link.download = `${brandSlug}-xi.png`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }

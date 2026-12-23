@@ -27,6 +27,7 @@ test("download covers the current XIs and both tie-break rounds, with old saves 
   const result = simulateTournament(practiceLineup(), "tie-check-99");
   const match = result.matches.find((m) => m.superOvers?.length === 2)!;
   const text = matchReport(result, match);
+  assert.match(text, /^NotOut · /);
   for (const p of [...match.stats, ...match.opponentStats!]) {
     assert.ok(text.includes(p.name));
     assert.ok(!text.includes(p.id));

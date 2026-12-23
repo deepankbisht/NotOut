@@ -6,6 +6,7 @@ import {useCallback, useEffect, useMemo, useState} from "react";
 import {BarChart3, ChevronDown, Copy, Download, Flag, Link2, Play, RotateCcw, Trophy} from "lucide-react";
 import {playersById, preferredRatedPlayer, roleNames, roles, type Mode} from "../../lib/draft";
 import {seasonRatingDetails} from "../../lib/ratings";
+import {brandName} from "../../lib/brand";
 import {bowlingPlans, scheduledOvers} from "../../lib/bowling-plan";
 import {matchMargin} from "../../lib/match-report";
 import {ChallengeButton} from "../challenge";
@@ -149,7 +150,7 @@ function Tournament({saved, mode, summary}: {saved: SavedRun; mode: Mode; summar
 
   async function copyResult(linkOnly = false) {
     const text = linkOnly ? await shareLink(freeDraftLink(result.lineup)) : [
-        `100xCricket · ${result.name}`, `${result.stage} · ${result.wins}/${result.matches.length} wins`,
+        `${brandName} · ${result.name}`, `${result.stage} · ${result.wins}/${result.matches.length} wins`,
         result.teamRating === undefined ? `${result.averagePoints?.toFixed(1) ?? "–"} avg pts` : `Team rating ${result.teamRating.toFixed(1)}/${teamScale}`,
         ...result.matches.flatMap((match) => [
           `${match.stage} vs ${match.opponent}${match.opponentStrength === undefined ? "" : ` (${match.opponentStrength}/${teamScale} strength)`}: ${match.ours.runs}/${match.ours.wickets} – ${match.theirs.runs}/${match.theirs.wickets} (${match.result})`,

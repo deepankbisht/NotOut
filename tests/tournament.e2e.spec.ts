@@ -34,7 +34,7 @@ test("Ultra fast finishes a full tournament with the chosen rotation, then repla
   const [report] = await Promise.all([
     page.waitForEvent("download"), current.getByRole("button", {name: "Download scorecard"}).click(),
   ]);
-  expect(report.suggestedFilename()).toBe(`100xcricket-match-${result.matches.length}.txt`);
+  expect(report.suggestedFilename()).toBe(`notout-match-${result.matches.length}.txt`);
   const text = await readFile(await report.path(), "utf8");
   expect(text).toContain(`${last.opponent} · Bowling`);
   for (const p of [...last.stats, ...last.opponentStats!]) expect(text).toContain(p.name);
@@ -54,7 +54,7 @@ test("Ultra fast finishes a full tournament with the chosen rotation, then repla
     page.waitForEvent("download"),
     page.getByRole("button", {name: "Download team card"}).click(),
   ]);
-  expect(download.suggestedFilename()).toBe("100xcricket-xi.png");
+  expect(download.suggestedFilename()).toBe("notout-xi.png");
   const png = await readFile(await download.path());
   expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1350]);
