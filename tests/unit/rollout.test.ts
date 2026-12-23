@@ -23,7 +23,7 @@ test("rollout refuses invalid builds, restores the previous link on probe failur
   for (const name of ["v1", "v2"]) {
     const path = join(root, "releases", name);
     for (const sub of ["ops", "generated", ".next"]) await mkdir(join(path, sub), {recursive: true});
-    for (const file of ["server.js","generated/api.cjs","generated/simulation.cjs","ops/start.mjs",".next/BUILD_ID"]) {
+    for (const file of ["server.js","generated/api.cjs","generated/simulation.cjs","ops/start.mjs","ops/checks.mjs","ops/capacity.mjs","ops/inbox.mjs","ops/monitor.mjs",".next/BUILD_ID"]) {
       await writeFile(join(path, file), name);
     }
   }

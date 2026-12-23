@@ -6,7 +6,8 @@ export async function activate(root, version, restart, stop) {
   const target = "releases/" + version;
   const dir = join(root, target);
   if (!(await lstat(dir)).isDirectory()) throw new Error("Expected a release directory");
-  for (const name of ["server.js","generated/api.cjs","generated/simulation.cjs","ops/start.mjs",".next/BUILD_ID"]) {
+  for (const name of ["server.js","generated/api.cjs","generated/simulation.cjs","ops/start.mjs",
+    "ops/checks.mjs","ops/capacity.mjs","ops/inbox.mjs","ops/monitor.mjs",".next/BUILD_ID"]) {
     const file = await lstat(join(dir, name));
     if (!file.isFile() || !file.size) throw new Error("Incomplete release");
   }

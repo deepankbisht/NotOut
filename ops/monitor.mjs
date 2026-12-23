@@ -1,11 +1,12 @@
-import {readFile, writeFile, rename, statfs} from "node:fs/promises";
+import {readFile, writeFile, rename, stat, statfs} from "node:fs/promises";
 import {join} from "node:path";
+import {capacity as profile} from "./capacity.mjs";
 import {warnings} from "./checks.mjs";
 
 const site = URL.parse(process.env.CRICKET_ORIGIN);
 if (!site || site.protocol !== "https:" || site.origin !== process.env.CRICKET_ORIGIN ||
     !process.env.STATE_DIRECTORY) throw new Error("Missing monitor configuration");
-const capacity = Number(process.env.CRICKET_QUEUE_LIMIT || "512");
+const capacity = Number(profile.CRICKET_QUEUE_LIMIT);
 const alerts = [];
 async function read(url) {
   const res = await fetch(url, {redirect: "error", signal: AbortSignal.timeout(8000)});
@@ -35,6 +36,14 @@ async function edge() {
 }
 const probes = [3000, 3101, 3102].map(port => check(port).catch(() => alerts.push({port, message: "unavailable"})));
 await Promise.all([...probes, edge().catch(() => alerts.push({message: "https-unavailable"}))]);
+// A successful encrypted dump, not a timer invocation, updates this metadata-only marker.
+try {
+  const stamp = await stat(process.env.CRICKET_BACKUP_STAMP || "/var/lib/notout-backup/last-success");
+  const age = Date.now() - stamp.mtimeMs;
+  if (!stamp.isFile() || age < -60_000 || age > 26 * 60 * 60 * 1000) alerts.push({message: "backup-overdue"});
+} catch {
+  alerts.push({message: "backup-status-missing"});
+}
 const disk = await statfs(".");
 if (disk.bavail < disk.blocks * 0.1) alerts.push({message: "low-disk"});
 if (alerts.length) {
