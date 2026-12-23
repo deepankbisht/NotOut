@@ -6,6 +6,27 @@ import {dailyLineup, practiceLineup} from "./lineups";
 
 const game = "/api/game";
 
+test("report intake rejects invalid submissions and never serves the private inbox", async ({request, baseURL}) => {
+  const route = "/api/report";
+  const headers = {Origin: baseURL!};
+  const data = {kind: "name", team: "Private XI", board: "all", day: "2026-01-01"};
+  expect((await request.get(route)).status()).toBe(405);
+  expect((await request.post(route, {data, headers: {Origin: "https://other.example"}})).status()).toBe(403);
+  expect((await request.post(route, {data, headers: {...headers, "sec-fetch-site": "cross-site"}})).status()).toBe(403);
+  expect((await request.post(route, {data: "{}", headers})).status()).toBe(415);
+  expect((await request.post(route, {data: {...data, team: "x".repeat(9000)}, headers})).status()).toBe(413);
+  for (const invalid of [{kind: "delete"}, {team: " "}, {team: "a\u0000b"},
+    {team: "x".repeat(33)}, {day: "2025-02-29"}, {day: "2999-01-01"}, {board: "unknown"}, {owner: "forged"}]) {
+    expect((await request.post(route, {data: {...data, ...invalid}, headers})).status()).toBe(400);
+  }
+  const sent = await Promise.all([1,2].map(() => request.post(route, {data, headers})));
+  for (const reply of sent) {
+    expect(reply.status()).toBe(202);
+    expect(reply.headers()["cache-control"]).toContain("no-store");
+    expect(await reply.json()).toEqual({accepted: true});
+  }
+});
+
 test("daily entries require a server-issued, unmodified cookie", async ({request}) => {
   const initial = await request.get(game);
   const {challenge: {day}} = await initial.json();

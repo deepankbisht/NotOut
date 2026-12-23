@@ -32,7 +32,7 @@ const reserve = `
   local total = tonumber(redis.call('GET', KEYS[1]) or '0')
   local mine = tonumber(redis.call('GET', KEYS[2]) or '0')
   if total >= tonumber(ARGV[1]) then return math.max(1, redis.call('TTL', KEYS[1])) end
-  if mine >= 20 then return math.max(1, redis.call('TTL', KEYS[2])) end
+  if mine >= tonumber(ARGV[2]) then return math.max(1, redis.call('TTL', KEYS[2])) end
   if redis.call('INCR', KEYS[1]) == 1 then redis.call('EXPIRE', KEYS[1], 60) end
   if redis.call('INCR', KEYS[2]) == 1 then redis.call('EXPIRE', KEYS[2], 60) end
   return 0
@@ -41,7 +41,13 @@ const reserve = `
 export async function reserveShared(browser: string) {
   const {limit} = simulationSettings();
   return Number(await (await shared()).eval(reserve, {
-    keys: [prefix + "runs", prefix + "browser:" + browser], arguments: [String(limit)],
+    keys: [prefix + "runs", prefix + "browser:" + browser], arguments: [String(limit), "20"],
+  }));
+}
+
+export async function reserveReport(browser: string) {
+  return Number(await (await shared()).eval(reserve, {
+    keys: [prefix + "reports", prefix + "reporter:" + browser], arguments: ["120", "5"],
   }));
 }
 

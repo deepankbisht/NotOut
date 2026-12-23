@@ -1,3 +1,4 @@
+import type {Report} from "./reports";
 import {Pool} from "pg";
 import {browserId} from "./browser-session";
 import type {Board, Position, Ranking, RankingView} from "./leaderboard";
@@ -33,7 +34,19 @@ export function sessionKey() {
   }).catch((error) => {key = undefined; throw error;});
 }
 
+export async function saveReport(report: Report, browser: string) {
+  const {id, created, kind, board, version, day, team} = report;
+  await database().query(`INSERT INTO cricket.reports (id, created, kind, board, version, day, team_name, matched_browser)
+    VALUES ($1,$2,$3,$4,$5,$6,$7, CASE
+      WHEN $8::text = '' THEN ''
+      WHEN $4::text = 'previous' AND EXISTS (SELECT 1 FROM cricket.previous WHERE day=$6 AND team_name=$7 AND browser=$8) THEN $8
+      WHEN $4::text <> 'previous' AND EXISTS (SELECT 1 FROM cricket.runs WHERE version=$5 AND day=$6 AND team_name=$7 AND browser=$8) THEN $8
+      ELSE '' END) ON CONFLICT DO NOTHING`, [id, created, kind, board, version, day, team, browser]);
+}
+
 export async function checkLeaderboard() {
+  const check = await database().query("SELECT has_table_privilege('cricket.reports', 'INSERT') AS writable");
+  if (!check.rows[0]?.writable) throw new Error("Report inbox unavailable");
   await database().query("SELECT nrr, public_xi IS NOT NULL FROM cricket.runs LIMIT 1");
   await sessionKey();
 }
@@ -66,8 +79,8 @@ export function saveRun(day: string, browser: string, result: StoredRun) {
   // Coalesce a burst into short commits without holding a transaction during simulation.
   return new Promise<string>((resolve, reject) => {
     waiting.push({day, browser, result, resolve, reject});
-    if (waiting.length >= 32) void flush();
-    else flushTimer ??= setTimeout(flush, 12);
+    if (waiting.length >= 64) void flush();
+    else flushTimer ??= setTimeout(flush, 32);
   });
 }
 

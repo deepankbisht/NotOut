@@ -1,3 +1,4 @@
+import type {Report} from "./reports";
 import {randomBytes} from "node:crypto";
 import {chmodSync, closeSync, constants, lstatSync, mkdirSync, openSync} from "node:fs";
 import {dirname, resolve} from "node:path";
@@ -31,6 +32,11 @@ function store() {
   connection.exec(`
     PRAGMA busy_timeout=5000;
     PRAGMA journal_mode=WAL;
+    CREATE TABLE IF NOT EXISTS reports (
+      id TEXT PRIMARY KEY, created INTEGER NOT NULL, kind TEXT NOT NULL, board TEXT NOT NULL,
+      version TEXT NOT NULL, day TEXT NOT NULL, team_name TEXT NOT NULL, matched_browser TEXT NOT NULL,
+      UNIQUE (kind, board, version, day, team_name, matched_browser)
+    );
     CREATE TABLE IF NOT EXISTS entries (
       day TEXT NOT NULL,
       browser TEXT NOT NULL,
@@ -58,6 +64,17 @@ function store() {
   migrate(connection);
   database = connection;
   return connection;
+}
+
+export function saveReport(report: Report, browser: string) {
+  const {id, created, kind, board, version, day, team} = report;
+  const db = store();
+  const matched = browser && (board === "previous"
+    ? db.prepare("SELECT 1 FROM entries WHERE day=? AND team_name=? AND browser=?").get(day, team, browser)
+    : db.prepare("SELECT 1 FROM league_entries WHERE version=? AND day=? AND team_name=? AND browser=?")
+      .get(version, day, team, browser));
+  db.prepare("INSERT INTO reports VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING")
+    .run(id, created, kind, board, version, day, team, matched ? browser : "");
 }
 
 export function checkLeaderboard() {

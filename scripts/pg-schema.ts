@@ -10,6 +10,12 @@ const schema = `
   CREATE TABLE IF NOT EXISTS cricket.settings (
     id integer PRIMARY KEY CHECK(id=1), signing_key bytea NOT NULL CHECK(octet_length(signing_key)=32)
   );
+  CREATE TABLE IF NOT EXISTS cricket.reports (
+    id uuid PRIMARY KEY, created bigint NOT NULL, kind text NOT NULL, board text NOT NULL,
+    version text NOT NULL, day text NOT NULL, team_name text NOT NULL, matched_browser text NOT NULL,
+    UNIQUE (kind, board, version, day, team_name, matched_browser)
+  );
+  CREATE INDEX IF NOT EXISTS reports_pending ON cricket.reports (created, id);
   CREATE TABLE IF NOT EXISTS cricket.runs (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     version text NOT NULL, day text NOT NULL, browser text NOT NULL, team_name text COLLATE "C" NOT NULL,
@@ -57,6 +63,12 @@ export async function migratePostgres(connectionString: string, source?: string)
     if (!current) {
       await db.query("INSERT INTO cricket.settings VALUES (1,$1)", [sourceKey ?? randomBytes(32)]);
       if (sqlite) {
+        if (sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='reports'").get()) {
+          for (const row of sqlite.prepare("SELECT * FROM reports").iterate()) {
+            await db.query("INSERT INTO cricket.reports VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+              [row.id,row.created,row.kind,row.board,row.version,row.day,row.team_name,row.matched_browser]);
+          }
+        }
         // Keep at most one complete scorecard in memory. Any failure rolls back the entire import.
         for (const row of sqlite.prepare("SELECT * FROM league_entries ORDER BY rowid").iterate()) {
           await db.query(`INSERT INTO cricket.runs

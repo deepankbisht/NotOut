@@ -1,7 +1,7 @@
 import * as sqlite from "./leaderboard";
 import * as postgres from "./postgres";
 import type {StoredRun} from "./ranking-data";
-import {checkCache, reserveShared} from "./shared-cache";
+import {checkCache, reserveReport, reserveShared} from "./shared-cache";
 import {simulationLimiter} from "./simulation-limit";
 import {simulationSettings, workerPath} from "./simulation-settings";
 import {access, constants, stat} from "node:fs/promises";
@@ -34,6 +34,11 @@ async function checkServices() {
 let probing: Promise<void> | undefined;
 export function readiness() {
   return probing ??= checkServices().finally(() => { probing = undefined; });
+}
+
+const localReports = simulationLimiter(120, 5);
+export function reportWait(browser: string) {
+  return scaled ? reserveReport(browser) : localReports(browser);
 }
 
 let localLimit: ReturnType<typeof simulationLimiter> | undefined;

@@ -9,7 +9,7 @@ const oversizedSubmission = {status: 413, error: "The draft request is too large
 type GameSubmission = {mode: Mode; day?: string; lineup: Lineup; rival?: Lineup};
 type SubmissionError = {status: 400 | 408 | 413 | 415; error: string};
 
-export async function readGameSubmission(request: Request): Promise<GameSubmission | SubmissionError> {
+export async function readBoundedJson(request: Request): Promise<{value: object} | SubmissionError> {
   const mediaType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
   if (mediaType !== "application/json") return {status: 415, error: "Send the draft as JSON."};
   if (Number(request.headers.get("content-length")) > maxBodyBytes) return oversizedSubmission;
@@ -37,23 +37,29 @@ export async function readGameSubmission(request: Request): Promise<GameSubmissi
     }
     const value: unknown = JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(buffer.subarray(0, length)));
     if (!value || typeof value !== "object") return invalidSubmission;
-    const {day, mode, lineup: draft, challenge} = value as Partial<GameSubmission> & {challenge?: unknown};
-    if (mode !== "practice" && mode !== "solo" && mode !== "daily") return invalidSubmission;
-    const lineup = parseLineup(draft);
-    if (!lineup) return invalidSubmission;
-    if (challenge !== undefined) {
-      if (mode !== "practice" || lineup.draft) return invalidSubmission;
-      const rival = readChallengeXI(challenge);
-      if (!rival) return {status: 400, error: "This challenge XI is invalid. Ask for a new link."};
-      return {mode, lineup, rival};
-    }
-    return {mode, day: typeof day === "string" ? day : undefined, lineup};
+    return {value};
   } catch {
     return invalidSubmission;
   } finally {
     clearTimeout(timeout);
     reader.releaseLock();
   }
+}
+
+export async function readGameSubmission(request: Request): Promise<GameSubmission | SubmissionError> {
+  const input = await readBoundedJson(request);
+  if ("status" in input) return input;
+  const {day, mode, lineup: draft, challenge} = input.value as Partial<GameSubmission> & {challenge?: unknown};
+  if (mode !== "practice" && mode !== "solo" && mode !== "daily") return invalidSubmission;
+  const lineup = parseLineup(draft);
+  if (!lineup) return invalidSubmission;
+  if (challenge !== undefined) {
+    if (mode !== "practice" || lineup.draft) return invalidSubmission;
+    const rival = readChallengeXI(challenge);
+    if (!rival) return {status: 400, error: "This challenge XI is invalid. Ask for a new link."};
+    return {mode, lineup, rival};
+  }
+  return {mode, day: typeof day === "string" ? day : undefined, lineup};
 }
 
 function isPlayerId(value: unknown): value is string {
