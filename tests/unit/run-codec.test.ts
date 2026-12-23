@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {gzipSync, zstdCompressSync} from "node:zlib";
 import {packRun, unpackRun} from "../../lib/run-codec";
 import {simulate} from "../../lib/simulation-worker";
 import {practiceLineup} from "../lineups";
@@ -8,6 +9,10 @@ test("packed and plain results round-trip exactly, including UTF-8 names and Sup
   const lineup = practiceLineup("दिल्ली XI 🏆");
   const result = simulate({lineup, seed: "tie-check-99", compact: true});
   assert.ok(result.packed);
+  assert.ok(result.packed.startsWith("zstd1:"));
+  const legacy = "gzip1:" + gzipSync(result.json).toString("base64");
+  assert.equal(await unpackRun(legacy), result.json);
+  await assert.rejects(unpackRun("zstd1:" + zstdCompressSync("X".repeat(1024 * 1024 + 1)).toString("base64")));
   assert.ok(result.packed.length < result.json.length / 2);
   assert.equal(await unpackRun(result.packed), result.json);
   assert.equal(await unpackRun(result.json), result.json);
