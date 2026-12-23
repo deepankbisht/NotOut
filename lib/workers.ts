@@ -28,14 +28,18 @@ export function admission(capacity: number, backlog: number) {
 }
 
 let enter: ReturnType<typeof admission> | undefined;
+export const workerStats = () => ({
+  backlog: workers?.queueSize ?? 0, completed: workers?.completed ?? 0,
+});
 export const queueDepth = () => (enter?.depth() ?? 0) + (workers?.queueSize ?? 0);
 export function withCapacity<T>(work: () => Promise<T>) {
-  // Allow a batch to commit while workers are preparing the next batch.
-  enter ??= admission(process.env.CRICKET_DATABASE_URL ? 72 : 24, simulationSettings().queue);
+  // Bound the entire pipeline while leaving room for two committing batches
+  // and a new batch being prepared. One job can retain a complete scorecard.
+  enter ??= admission(process.env.CRICKET_DATABASE_URL ? 160 : 24, simulationSettings().queue);
   return enter(work);
 }
 
-type Submission = {json: string; wait?: never} | {wait: number; json?: never};
+type Submission = {json: string; packed?: string; wait?: never} | {wait: number; json?: never};
 const pendingDaily = new Map<string, Promise<Submission>>();
 
 // Same-day retries on this replica share one queue slot and one quota debit.
@@ -54,7 +58,7 @@ export async function runTournament(job: Job) {
   if (!workers) {
     workers = new Piscina<Job, StoredRun>({
       filename: workerPath,
-      name: "simulate", maxQueue, minThreads: 1, maxThreads, idleTimeout: 60_000,
+      name: "simulate", maxQueue, minThreads: maxThreads, maxThreads, idleTimeout: 60_000,
       execArgv: [], env: {NODE_ENV: process.env.NODE_ENV || "production"},
     });
   }

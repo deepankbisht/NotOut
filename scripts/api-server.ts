@@ -7,7 +7,7 @@ import {GET as health} from "../app/api/health/route";
 import {GET as live} from "../app/api/live/route";
 import {publicOrigin} from "../lib/game-origin";
 import {simulationSettings} from "../lib/simulation-settings";
-import {closeWorkers, queueDepth} from "../lib/workers";
+import {closeWorkers, queueDepth, workerStats} from "../lib/workers";
 import {closeDatabase, pendingConnections} from "../lib/postgres";
 import {closeCache} from "../lib/shared-cache";
 import {serviceFailure} from "../lib/service-failure";
@@ -20,7 +20,14 @@ if (!Number.isInteger(port) || port < 1 || port > 65535 ||
     !process.env.CRICKET_DATABASE_URL || !process.env.CRICKET_REDIS_URL) {
   throw new Error("Configure a port, HTTPS origin, PostgreSQL and Redis for the game listener");
 }
-simulationSettings();
+const settings = simulationSettings();
+const gauges = [
+  "cricket_worker_threads " + settings.threads,
+  "cricket_queue_limit " + settings.queue,
+  "cricket_minute_limit " + settings.limit,
+  "cricket_compact_runs " + Number(process.env.CRICKET_COMPACT_RUNS === "1"),
+  "cricket_production " + Number(Boolean(origin) && process.env.NODE_ENV === "production" && process.env.CRICKET_DISPOSABLE !== "1"),
+].join("\n") + "\n";
 const metrics = new GameMetrics();
 const server = createServer({headersTimeout: 10_000, requestTimeout: 12_000, maxHeaderSize: 16384}, (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -40,7 +47,9 @@ async function dispatch(req: IncomingMessage, res: ServerResponse) {
   const path = req.url?.split("?", 1)[0];
   if (path === "/internal/metrics" && req.method === "GET") {
     res.setHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
-    res.end(metrics.text(queueDepth(), pendingConnections()));
+    const stats = workerStats();
+    res.end(gauges + "cricket_simulations_total " + stats.completed + "\ncricket_worker_backlog " + stats.backlog + "\n" +
+      metrics.text(queueDepth(), pendingConnections()));
     return;
   }
   let reply: Response;
@@ -55,7 +64,7 @@ async function dispatch(req: IncomingMessage, res: ServerResponse) {
     const observe = metrics.begin(method);
     res.once("close", () => observe(res.writableFinished ? res.statusCode : 499));
     const headers = new Headers();
-    for (const key of ["host","origin","sec-fetch-site","cookie","content-type","content-length"]) {
+    for (const key of ["host","origin","sec-fetch-site","cookie","accept-encoding","content-type","content-length"]) {
       const value = req.headers[key];
       if (typeof value === "string") headers.set(key, value);
     }

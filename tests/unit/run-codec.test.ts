@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {gzipSync, zstdCompressSync} from "node:zlib";
-import {packRun, unpackRun} from "../../lib/run-codec";
+import {gzipSync, zstdCompressSync, zstdDecompressSync} from "node:zlib";
+import {packRun, packedResponse, unpackRun} from "../../lib/run-codec";
 import {simulate} from "../../lib/simulation-worker";
 import {practiceLineup} from "../lineups";
 
@@ -9,7 +9,12 @@ test("packed and plain results round-trip exactly, including UTF-8 names and Sup
   const lineup = practiceLineup("दिल्ली XI 🏆");
   const result = simulate({lineup, seed: "tie-check-99", compact: true});
   assert.ok(result.packed);
-  assert.ok(result.packed.startsWith("zstd1:"));
+  assert.ok(result.packed.startsWith("zstd2:"));
+  const body = packedResponse(result.packed, "gzip, deflate, br, zstd");
+  assert.ok(body);
+  assert.equal(zstdDecompressSync(body).toString(), '{"result":' + result.json + "}");
+  for (const value of [null, "gzip", "zstd;q=0", "notzstd"]) assert.equal(packedResponse(result.packed, value), undefined);
+  assert.equal(await unpackRun("zstd1:" + zstdCompressSync(result.json).toString("base64")), result.json);
   const legacy = "gzip1:" + gzipSync(result.json).toString("base64");
   assert.equal(await unpackRun(legacy), result.json);
   await assert.rejects(unpackRun("zstd1:" + zstdCompressSync("X".repeat(1024 * 1024 + 1)).toString("base64")));

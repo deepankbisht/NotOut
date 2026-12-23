@@ -5,6 +5,7 @@ import {getChallenge, validateLineup} from "../../../lib/draft";
 import {gameOrigin, publicOrigin} from "../../../lib/game-origin";
 import {readGameSubmission} from "../../../lib/game-submission";
 import {store, reserve} from "../../../lib/game-store";
+import {packedResponse} from "../../../lib/run-codec";
 import {serviceFailure} from "../../../lib/service-failure";
 import {dailySubmission, QueueFull, runTournament, withCapacity} from "../../../lib/workers";
 
@@ -32,14 +33,15 @@ async function browserFor(request: NextRequest, origin: URL) {
   return {...session, isNew: !migrated, secure, name};
 }
 
-function respond(payload: object, status: number, browser?: Awaited<ReturnType<typeof browserFor>>, result?: string | null) {
+function respond(payload: object, status: number, browser?: Awaited<ReturnType<typeof browserFor>>, result?: string | null, compressed?: Uint8Array<ArrayBuffer>) {
   // Workers serialize the large scorecard once. Only server-generated JSON enters this response.
   const metadata = JSON.stringify(payload);
-  const body = result === undefined ? metadata :
-    metadata.slice(0, -1) + (metadata.length > 2 ? "," : "") + '"result":' + (result ?? "null") + "}";
+  const body = compressed ?? (result === undefined ? metadata :
+    metadata.slice(0, -1) + (metadata.length > 2 ? "," : "") + '"result":' + (result ?? "null") + "}");
   const response = new NextResponse(body, {status, headers: {
     "Content-Type": "application/json",
-    "Cache-Control": "no-store", "Vary": "Origin, Sec-Fetch-Site, Cookie",
+    "Cache-Control": "no-store", "Vary": "Origin, Sec-Fetch-Site, Cookie, Accept-Encoding",
+    ...(compressed && {"Content-Encoding": "zstd"}),
   }});
   if (browser?.cookie) {
     response.cookies.set(browser.name, browser.cookie, {
@@ -100,7 +102,8 @@ export async function POST(request: NextRequest) {
       const result = await runTournament({lineup, rival, seed: mode === "daily" ? challenge.day : randomUUID(),
         compact: mode === "daily" && Boolean(process.env.CRICKET_DATABASE_URL) && process.env.CRICKET_COMPACT_RUNS === "1"});
       const json = mode === "daily" ? await store.saveRun(challenge.day, browser.id, result) : result.json;
-      return {json};
+      // A competing replica may have won this browser's Daily lock with a different XI.
+      return {json, packed: json === result.json ? result.packed : undefined};
     };
     const outcome = mode === "daily" ? await dailySubmission(challenge.day, browser.id, simulate)
       : await withCapacity(simulate);
@@ -110,7 +113,8 @@ export async function POST(request: NextRequest) {
       return limited;
     }
     // Each HTTP caller needs its own response stream and cookie headers.
-    return respond({}, 200, browser, outcome.json);
+    const body = packedResponse("packed" in outcome ? outcome.packed : undefined, request.headers.get("accept-encoding"));
+    return respond({}, 200, browser, outcome.json, body);
   } catch (error) {
     if (error instanceof QueueFull) {
       const busy = respond({error: "All simulators are busy. Try again shortly."}, 503);
