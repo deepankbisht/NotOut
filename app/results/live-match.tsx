@@ -67,7 +67,7 @@ export function LiveMatch({match, stage, team, tempo, ultraFast, strength, initi
       {needed !== undefined && needed > 0 && !frame.complete && <span>Required <b>{runRate(needed, frame.ballsLeft)}</b></span>}
       {frame.recent && <ol aria-label="Last six deliveries">
         {frame.recent.map((ball, index) => <li key={index} data-ball={ball}
-          aria-label={ball === "wide" ? "Wide" : ball === "wicket" ? "Wicket" : ball === 0 ? "Dot ball" : `${ball} runs`}>
+          aria-label={ball === "wide" ? "Wide" : ball === "wicket" ? "Wicket" : ball === 0 ? "Dot ball" : ball === 1 ? "1 run" : `${ball} runs`}>
           {ball === "wide" ? "Wd" : ball === "wicket" ? "W" : ball === 0 ? "•" : ball}
         </li>)}
       </ol>}

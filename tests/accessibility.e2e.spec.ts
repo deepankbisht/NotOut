@@ -2,7 +2,32 @@ import AxeBuilder from "@axe-core/playwright";
 import {expect, test} from "@playwright/test";
 import {archiveMatchHref, archiveSeasons} from "../lib/ipl-history";
 
-test("main pages and an unranked tournament meet automated accessibility checks", async ({page}) => {
+test("phone footer links have room to tap and formation closes back to its trigger", async ({page}) => {
+  await page.setViewportSize({width: 320, height: 704});
+  await page.goto("/free");
+  const form = page.getByRole("button", {name: "Set formation"});
+  await form.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(form).toBeFocused();
+  const footer = page.getByRole("contentinfo");
+  for (const link of await footer.getByRole("link").all()) {
+    const box = await link.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(24);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+  }
+});
+
+test("live delivery history announces a single as one run", async ({page}) => {
+  await page.goto("/free");
+  await page.getByRole("button", {name: "Quick fill"}).click();
+  await page.getByRole("button", {name: /^Appoint .+ captain$/}).first().click();
+  await page.getByRole("button", {name: "Play tournament"}).click();
+  const recent = page.getByRole("list", {name: "Last six deliveries"});
+  await expect(recent.getByRole("listitem", {name: "1 run", exact: true}).first()).toBeVisible({timeout: 20000});
+});
+
+test("main pages and an unranked tournament meet automated accessibility checks", async ({page}, info) => {
   test.setTimeout(120_000);
   const issues: string[] = [];
   async function check(screen: string) {
@@ -21,7 +46,7 @@ test("main pages and an unranked tournament meet automated accessibility checks"
     await page.goto(path);
     await expect(page.getByRole("heading", {level: 1})).toBeVisible();
     await check(path);
-    if (path === "/") {
+    if (path === "/" && info.project.name === "e2e") {
       const desktop = page.viewportSize()!;
       await page.getByRole("button", {name: "Switch to Pavilion"}).click();
       await check("Pavilion homepage");
@@ -32,7 +57,7 @@ test("main pages and an unranked tournament meet automated accessibility checks"
       await page.setViewportSize(desktop);
     }
   }
-  await page.setViewportSize({width: 375, height: 812});
+  if (info.project.name === "e2e") await page.setViewportSize({width: 375, height: 812});
   await page.getByRole("button", {name: "Quick fill"}).click();
   await page.getByRole("button", {name: /^Appoint .+ captain$/}).first().click();
   await check("Playing XI");
