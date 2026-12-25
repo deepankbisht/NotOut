@@ -1,30 +1,22 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {formatOvers, matchPlayback, nextOverStep} from "../../lib/match-playback";
-import {scoreTournament, simulateTournament, type Innings, type Match, type Performance} from "../../lib/simulation";
+import {scoreTournament, simulateTournament, type Match, type Performance} from "../../lib/simulation";
+import {verifyInnings} from "../verify-innings";
 import {practiceLineup} from "../lineups";
+import {qualificationStatus} from "../../lib/rules";
+
+test("qualification follows completed matches and stops asking for impossible wins", () => {
+  assert.equal(qualificationStatus(0, 0), "Need 8 wins from 14 matches");
+  assert.equal(qualificationStatus(11, 6), "Need 2 wins from 3 matches");
+  assert.equal(qualificationStatus(13, 7), "Need 1 win from 1 match");
+  assert.equal(qualificationStatus(7, 0), "Out of semifinal contention");
+  assert.equal(qualificationStatus(14, 7), "Out of semifinal contention");
+  assert.equal(qualificationStatus(8, 8), "Semifinal qualified");
+  assert.equal(qualificationStatus(14, 11), "Semifinal qualified");
+});
 
 const seed = "19d47426-8e19-483e-81df-d57bfe8e9ce8";
-
-function total(rows: Performance[], field: "faced" | "runs" | "balls" | "conceded" | "wickets" | "runOuts" | "fours" | "sixes" | "wides" | "maidens") {
-  return rows.reduce((sum, player) => sum + (player[field] ?? 0), 0);
-}
-
-function verifyInnings(innings: Innings, batting: Performance[], bowling: Performance[]) {
-  const deliveries = innings.deliveries!;
-  const wides = deliveries.filter((delivery) => delivery === "wide").length;
-  assert.equal(total(batting, "runs") + wides, innings.runs);
-  assert.equal(total(batting, "faced"), innings.balls);
-  assert.equal(batting.filter((player) => player.out && player.dismissal).length, innings.wickets);
-  assert.equal(total(batting, "fours"), deliveries.filter((delivery) => delivery === 4).length);
-  assert.equal(total(batting, "sixes"), deliveries.filter((delivery) => delivery === 6).length);
-  assert.equal(total(bowling, "conceded"), innings.runs);
-  assert.equal(total(bowling, "balls"), innings.balls);
-  assert.equal(total(bowling, "wickets") + total(bowling, "runOuts"), innings.wickets);
-  assert.equal(total(bowling, "wides"), wides);
-  const maidens = innings.overs.filter((runs, index) => runs === 0 && (index + 1) * 6 <= innings.balls).length;
-  assert.equal(total(bowling, "maidens"), maidens);
-}
 
 test("both XIs' figures reconcile with every match in the known winning tournament", () => {
   const lineup = practiceLineup();
