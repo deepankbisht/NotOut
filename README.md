@@ -29,6 +29,10 @@ npm test
 
 To run one application suite, use `npm run test:app -- --project=integration` or substitute `e2e`, `android`, `iphone`, `laptop`, or `load`. The application suites start a production build on `127.0.0.1:3210` with a disposable SQLite database. Device tests use Chromium with Pixel touch settings, WebKit with iPhone touch settings and desktop Firefox. Each device runs in Night Game and Pavilion. Append `-pavilion` to a device project name to run that theme alone, for example `--project=iphone-pavilion`. Check a real phone on staging as well, particularly file downloads, clipboard permissions and keyboard interactions.
 
+Run `npm run test:app -- --config=playwright.matrix.config.ts --workers=3` to repeat the draft, tournament, recovery, rankings, archive and accessibility tests in both themes on the phone profiles and on desktop Firefox and Chromium. This longer suite starts the site with a disposable database at `127.0.0.1:3220`.
+
+Run `npm run test:seasons` to play every Season XI pairing and a full year of simulated Daily Drafts. It checks both teams’ scorecards, Super Overs, Ultra fast playback, qualification and playoff strength without saving any results.
+
 The Chromium suite includes automated axe accessibility checks on navigation, drafting, live play and results. Manually check focus order, zoom and screen readers before a public release.
 
 `npm run test:release` copies the standalone build to a separate directory, checks its assets and historical scorecards, submits a Daily Draft and verifies that it survives a server restart. It checks cookies and search metadata with a configured HTTPS origin over internal HTTP. Missing simulation code and unavailable storage are tested only in this disposable copy. It requires an existing build and runs automatically as part of `npm test`.
