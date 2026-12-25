@@ -1,6 +1,32 @@
 import {expect, test, type Page} from "@playwright/test";
 import {archiveMatchHref, archiveSeasons} from "../lib/ipl-history";
 
+test("every home mode opens in the chosen theme and switching keeps the XI", async ({page}, info) => {
+  const theme = info.project.name.endsWith("-pavilion") ? "pavilion" : "night";
+  const other = theme === "night" ? "pavilion" : "night";
+  const html = page.locator("html");
+  await page.goto("/");
+  const modes = page.getByRole("region", {name: "Game modes"});
+  for (const target of ["/play", "/daily", "/free?invite=1", "/free"]) {
+    await expect(html).toHaveAttribute("data-theme", theme);
+    await modes.locator(`a[href="${target}"]`).click();
+    await expect(page).toHaveURL(target);
+    await expect(page.getByRole("heading", {level: 1})).toBeVisible();
+    await expect(html).toHaveAttribute("data-theme", theme);
+    if (target !== "/free") await page.getByRole("link", {name: "NotOut home"}).click();
+  }
+  await page.getByRole("button", {name: "Quick fill"}).click();
+  const pitch = page.getByRole("group", {name: "Playing XI batting order"});
+  await expect(pitch.getByRole("listitem")).toHaveCount(11);
+  const lineup = await pitch.innerText();
+  await page.getByRole("button", {name: /^Switch to (Pavilion|Night Game)$/}).click();
+  await expect(html).toHaveAttribute("data-theme", other);
+  await expect(pitch).toHaveText(lineup, {useInnerText: true});
+  await page.reload();
+  await expect(html).toHaveAttribute("data-theme", other);
+  await expect(page.getByRole("button", {name: "1 Open batting slot", exact: true})).toBeVisible();
+});
+
 test("private reports fit the viewport and preserve removal details on a failed send", async ({page}) => {
   await page.goto("/about#support");
   const section = page.locator("#support");
@@ -161,7 +187,10 @@ test("archive records fit a small phone and squad ratings stay beside their play
   await page.goto("/seasons/2026#teams");
   await checkTables(page, ".archive-record");
   await page.goto("/squads/mi-2020");
-  const table = page.locator(".archive-table");
+  const table = page.getByRole("region", {name: "Season squad"});
+  await expect(table).toHaveAttribute("tabindex", "0");
+  await table.focus();
+  await expect(table).toBeFocused();
   const player = table.getByRole("rowheader").first();
   const left = (await player.boundingBox())!.x;
   await table.evaluate(el => { el.scrollLeft = el.scrollWidth; });
