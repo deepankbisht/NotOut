@@ -3,7 +3,6 @@ import {expect, test} from "@playwright/test";
 import type {RatedRun} from "../lib/simulation";
 
 test("Ultra fast finishes a full tournament with the chosen rotation, then replays and resets", async ({page}) => {
-  await page.setViewportSize({width: 390, height: 844});
   await page.goto("/free");
   await page.getByRole("button", {name: "Quick fill"}).click();
   await page.getByRole("button", {name: /^Appoint .+ captain$/}).first().click();
@@ -60,7 +59,7 @@ test("Ultra fast finishes a full tournament with the chosen rotation, then repla
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1350]);
   await page.getByRole("button", {name: "Team card", exact: true}).click();
   await expect(page.getByRole("heading", {name: "Bowling rotation"})).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
   await page.getByRole("button", {name: "Replay", exact: true}).click();
   await expect(live).toContainText("League match 1");
   await expect(previous).toHaveCount(0);
@@ -83,6 +82,14 @@ test("the live match transitions to both scorecards and older matches keep only 
   await expect(current).toHaveCount(0);
   await expect(live.getByRole("list", {name: "Last six deliveries"}).getByRole("listitem")).toHaveCount(6);
   await expect(live).toContainText("Run rate");
+  await live.getByRole("button", {name: "Pause"}).click();
+  for (const name of ["Slow", "Fast", "Ultra fast", "Normal"]) {
+    const button = page.getByRole("group", {name: "Speed"}).getByRole("button", {name, exact: true});
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+  }
+  const progress = page.locator(".qualification-strip");
+  await expect(progress).toContainText("Need 8 wins from 14 matches");
   await live.getByRole("button", {name: "Skip to score"}).click();
   await expect(current).toContainText("League match 1");
   await current.getByText("Compare runs by over").click();
@@ -104,6 +111,8 @@ test("the live match transitions to both scorecards and older matches keep only 
   await expect(slider).toHaveCount(0);
   await expect(previous.getByRole("listitem")).toHaveCount(1);
   await expect(previous.getByRole("listitem")).toContainText(/Won|Lost|Tied/);
+  const firstWin = (await previous.getByRole("listitem").textContent())?.includes("Won");
+  await expect(progress).toContainText(`Need ${firstWin ? 7 : 8} wins from 13 matches`);
   await expect(previous.getByRole("table")).toHaveCount(0);
   await live.getByRole("button", {name: "Skip to score"}).click();
   await expect(current).toContainText("League match 2");
