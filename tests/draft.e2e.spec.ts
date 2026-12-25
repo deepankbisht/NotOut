@@ -133,6 +133,21 @@ test("the pitch offers exactly the legal batting positions and a placed player c
   await expect(page.getByRole("complementary").getByRole("status")).toContainText("did not bat at No. 3");
 });
 
+test("Restart XI clears the current search, suggestions and open-slot filter", async ({page}) => {
+  await page.goto("/free");
+  await pick(page, "Rohit Sharma").click();
+  await slot(page, "Rohit Sharma", 1).click();
+  await page.getByLabel("Filter by batting slot").selectOption("2");
+  const search = page.getByRole("searchbox", {name: "Search all IPL players"});
+  await search.fill("Kohli 2016");
+  await expect(page.locator(".player-hits")).toBeVisible();
+  await page.getByRole("button", {name: "Restart XI"}).click();
+  await expect(search).toHaveValue("");
+  await expect(page.locator(".player-hits")).toHaveCount(0);
+  await expect(page.getByLabel("Filter by batting slot")).toHaveValue("0");
+  await expect(pick(page, "Rohit Sharma")).toBeEnabled();
+});
+
 test("returning to Free Draft keeps the last squad and XI until refresh", async ({page}) => {
   await page.goto("/free");
   const selector = page.getByRole("combobox", {name: "Franchise and season"});
@@ -202,20 +217,20 @@ test("a complete Solo draft supports undo, re-rolls, captain selection and submi
   await expect(page.getByRole("region", {name: "Match in progress"})).toBeVisible();
 });
 
-test("an HTML rate limit preserves the Daily XI and only retries on request", async ({page}) => {
+for (const status of [429, 503]) test(`HTML ${status} preserves the Daily XI and only retries on request`, async ({page}) => {
   await page.goto("/daily");
   const play = await draftXI(page);
   await page.getByLabel("Team name").fill("Patient XI");
   const requests: string[] = [];
   await page.route("**/api/game", route => {
     requests.push(route.request().method());
-    if (requests.length === 1) return route.fulfill({status: 429, headers: {"Retry-After": "2"},
-      contentType: "text/html", body: "<h1>Too many requests</h1>"});
+    if (requests.length === 1) return route.fulfill({status, headers: {"Retry-After": "2"},
+      contentType: "text/html", body: "<h1>Please wait</h1>"});
     return route.continue();
   });
   await play.click();
   await page.getByRole("button", {name: "Lock and play"}).click();
-  await expect(page.locator(".lineup-submit").getByRole("alert")).toContainText("Too many requests");
+  await expect(page.locator(".lineup-submit").getByRole("alert")).toContainText(status === 429 ? "Too many requests" : "busy");
   await expect(play).toBeDisabled();
   await expect(play).toBeEnabled();
   await expect(page.getByLabel("Team name")).toHaveValue("Patient XI");
@@ -269,12 +284,17 @@ test("Daily Draft recovers a committed run after a JSON gateway timeout", async 
 });
 
 test("Daily Draft confirms once, ranks the team and restores its scorecard after reload", async ({page}) => {
-  await page.setViewportSize({width: 390, height: 844});
   await page.goto("/daily");
   const play = await draftXI(page);
   await page.getByLabel("Team name").fill("Daily browser XI");
   await play.click();
   await page.getByRole("button", {name: "Edit XI"}).click();
+  await play.click();
+  await page.route("**/api/game", route => route.abort(), {times: 1});
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true})));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", {name: "Retry connection"}).click();
+  await expect(page.getByLabel("Team name")).toHaveValue("Daily browser XI");
   await play.click();
   await page.getByRole("button", {name: "Lock and play"}).click();
   await page.getByRole("button", {name: "Skip to score"}).click();
@@ -287,9 +307,9 @@ test("Daily Draft confirms once, ranks the team and restores its scorecard after
   const scorecard = page.getByRole("region", {name: "Current match scorecard"});
   const result = await scorecard.innerText();
   await page.getByRole("navigation").getByRole("link", {name: "Rankings"}).click();
-  await expect(page.getByRole("row", {name: /Daily browser XI/})).toContainText("Your XI");
+  await expect(page.getByRole("row", {name: /Daily browser XI/}).filter({hasText: "Your XI"})).toHaveCount(1);
   await page.getByRole("button", {name: "All-time"}).click();
-  await expect(page.getByRole("row", {name: /Daily browser XI/})).toContainText("Your XI");
+  await expect(page.getByRole("row", {name: /Daily browser XI/}).filter({hasText: "Your XI"})).toHaveCount(1);
   await expect(page.getByRole("button", {name: /View lineup/})).toHaveCount(0);
   await page.getByRole("button", {name: "Previous format"}).click();
   await expect(page.getByRole("heading", {name: "No previous-format teams"})).toBeVisible();
