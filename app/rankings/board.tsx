@@ -9,7 +9,8 @@ import {brandName} from "../../lib/brand";
 import type {Board, Position, Ranking, RankingView} from "../../lib/leaderboard";
 import {challengeLink, freeDraftLink} from "../../lib/lineup-link";
 import {Countdown} from "../countdown";
-import {gameRequest} from "../game-request";
+import {gameRequest, RetryLater} from "../game-request";
+import {useRetryDelay} from "../use-retry-delay";
 
 const dateLabel = new Intl.DateTimeFormat("en-IN", {dateStyle: "medium", timeZone: "Asia/Kolkata"});
 const formatDay = (day: string) => dateLabel.format(new Date(`${day}T12:00:00+05:30`));
@@ -23,7 +24,9 @@ function useRankings<Input extends {challenge: Challenge}, Output>(query: string
   const [feed, setFeed] = useState<Output>();
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const {retry: backoff, waitForRetry} = useRetryDelay();
   useEffect(() => {
+    if (backoff) return;
     const controller = new AbortController();
     let timer: number;
     let loading = false;
@@ -39,28 +42,38 @@ function useRankings<Input extends {challenge: Challenge}, Output>(query: string
         setFeed(select(data));
         setError(false);
         delay = Math.max(1000, Math.min(delay, data.challenge.closesAt - data.challenge.serverTime + 500));
-      } catch {
+      } catch (error) {
         if (controller.signal.aborted) return;
         setError(true);
+        if (error instanceof RetryLater) {
+          waitForRetry(error);
+          return;
+        }
       } finally {
         loading = false;
       }
       timer = window.setTimeout(refresh, delay);
     }
+    function restored(event: PageTransitionEvent) {
+      if (event.persisted) void refresh();
+    }
     void refresh();
     document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("pageshow", restored);
     window.addEventListener("online", refresh);
     return () => {
       document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("pageshow", restored);
       window.removeEventListener("online", refresh);
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [query, retry, select]);
+  }, [query, retry, select, backoff, waitForRetry]);
 
   return {feed, recovery: error && <div className="board-error" role="alert">
     <span>{feed ? "Showing the last available rankings." : "Rankings couldn’t load."}</span>
-    <button className="quiet" onClick={() => setRetry((n) => n + 1)}><RefreshCw size={14} /> Retry</button>
+    {backoff && <span>Retrying at {new Date(backoff.until).toLocaleTimeString()}.</span>}
+    <button className="quiet" disabled={Boolean(backoff)} onClick={() => setRetry((n) => n + 1)}><RefreshCw size={14} /> Retry</button>
   </div>};
 }
 
