@@ -11,12 +11,12 @@ export async function downloadTeamCard(run: RunResult) {
   if (!context) throw new Error("Canvas unavailable");
   await document.fonts.ready;
 
-  const sage = "#b8d8b7";
+  const accent = "#78b7ff";
   const white = "#ffffff";
-  const muted = "#c8d6ce";
+  const muted = "#b8b8b8";
   const body = '700 32px "DM Sans Variable", sans-serif';
   const label = '700 24px "DM Sans Variable", sans-serif';
-  const display = '800 54px "Barlow Condensed", sans-serif';
+  const display = '800 54px "DM Sans Variable", sans-serif';
   function text(value: string, x: number, y: number, font: string, color: string, width: number, right = false) {
     context!.font = font;
     context!.fillStyle = color;
@@ -24,42 +24,35 @@ export async function downloadTeamCard(run: RunResult) {
     context!.fillText(value, x, y, width);
   }
 
-  context.fillStyle = "#151919";
+  context.fillStyle = "#101010";
   context.fillRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = sage;
+  context.fillStyle = accent;
   context.fillRect(0, 0, canvas.width, 12);
-  context.save();
-  context.translate(80, 78);
-  context.rotate(Math.PI / 5);
-  context.fillStyle = "#b8d8b7";
-  context.beginPath();
-  context.arc(0, 0, 28, 0, Math.PI * 2);
-  context.fill();
-  context.strokeStyle = "#151919";
-  context.lineWidth = 2;
-  context.setLineDash([4, 3]);
-  context.beginPath();
-  context.ellipse(0, 0, 5, 26, 0, 0, Math.PI * 2);
-  context.stroke();
-  context.restore();
-  text(brandName, 125, 96, "bold 53px Georgia, serif", white, 350);
-  text("IPL   /   PLAYING XI", 1020, 86, label, sage, 420, true);
-  text(run.name, 56, 194, '800 82px "Barlow Condensed", sans-serif', white, 960);
+  context.strokeStyle = accent;
+  context.lineWidth = 6;
+  for (const x of [64, 80, 96]) {
+    context.beginPath(); context.moveTo(x, 61); context.lineTo(x, 100); context.stroke();
+  }
+  context.beginPath(); context.moveTo(59, 53); context.lineTo(76, 53);
+  context.moveTo(84, 53); context.lineTo(102, 53); context.stroke();
+  text(brandName.toUpperCase(), 125, 96, '900 53px "DM Sans Variable", sans-serif', white, 350);
+  text("IPL   /   PLAYING XI", 1020, 86, label, accent, 420, true);
+  text(run.name, 56, 194, '800 82px "DM Sans Variable", sans-serif', white, 960);
   const nrr = run.standings.find((row) => row.yours)?.nrr;
   const {ours, theirs, result} = run.matches[0];
   const metrics = run.rival ? [
     ["T20 FRIENDLY", result], ["YOUR XI", ours.runs + "/" + ours.wickets],
-    ["RIVAL", theirs.runs + "/" + theirs.wickets], ["RATING", run.teamRating?.toFixed(1) ?? "—"],
+    ["RIVAL", theirs.runs + "/" + theirs.wickets], ["RATING", run.teamRating?.toFixed(1) ?? "–"],
   ] : [
     ["FINISH", run.stage],
     ["WINS", run.wins + " / " + run.matches.length],
-    ["RATING", run.teamRating?.toFixed(1) ?? "—"],
-    ["LEAGUE NRR", nrr?.toFixed(3) ?? "—"],
+    ["RATING", run.teamRating?.toFixed(1) ?? "–"],
+    ["LEAGUE NRR", nrr?.toFixed(3) ?? "–"],
   ];
   metrics.forEach(([title, value], i) => {
     const x = [60, 435, 640, 835][i];
     text(title, x, 259, label, muted, 190);
-    text(value, x, 318, display, sage, i === 0 ? 344 : 185);
+    text(value, x, 318, display, accent, i === 0 ? 344 : 185);
   });
 
   text("NO.", 60, 389, label, muted, 70);
@@ -70,20 +63,20 @@ export async function downloadTeamCard(run: RunResult) {
   run.lineup.ids.forEach((id, i) => {
     const player = playersById.get(id);
     const entry = run.playerRatings?.find((rated) => rated.id === id);
-    const name = player?.name ?? entry?.name ?? run.matches[0]?.stats.find((s) => s.id === id)?.name ?? "—";
+    const name = player?.name ?? entry?.name ?? run.matches[0]?.stats.find((s) => s.id === id)?.name ?? "–";
     const captain = id === run.lineup.captain;
     const y = 410 + i * 78;
-    context.fillStyle = i % 2 ? "#1d2322" : "#26332e";
+    context.fillStyle = i % 2 ? "#191919" : "#222222";
     context.fillRect(44, y, 992, 76);
     text(String(i + 1).padStart(2, "0"), 60, y + 49, label, muted, 57);
     text(name + (captain ? " (C)" : "") + (id === run.lineup.keeper ? " (WK)" : ""),
-      145, y + 49, body, captain ? sage : white, 456);
-    text(player ? player.club + " " + player.year : "—", 633, y + 49, label, player ? clubColors[player.club] : muted, 177);
-    text(player?.role ?? "—", 833, y + 49, label, muted, 92);
-    text(String(entry?.rating?.overall ?? "—"), 1018, y + 49, body, white, 80, true);
+      145, y + 49, body, captain ? accent : white, 456);
+    text(player ? player.club + " " + player.year : "–", 633, y + 49, label, player ? clubColors[player.club] : muted, 177);
+    text(player?.role ?? "–", 833, y + 49, label, muted, 92);
+    text(String(entry?.rating?.overall ?? "–"), 1018, y + 49, body, white, 80, true);
   });
   text("C   Captain      /      WK   Wicketkeeper", 60, 1320, label, muted, 660);
-  text(bowlingPlans[run.lineup.bowlingPlan ?? "balanced"].label + "  /  IPL", 1018, 1320, label, sage, 315, true);
+  text(bowlingPlans[run.lineup.bowlingPlan ?? "balanced"].label + "  /  IPL", 1018, 1320, label, accent, 315, true);
 
   const file = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!file) throw new Error("PNG unavailable");

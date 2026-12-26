@@ -1,6 +1,5 @@
 import type {CSSProperties} from "react";
 import {clubColors, type Player} from "../lib/draft";
-import {CricketField} from "./cricket-field";
 
 export function Pitch({players, captain, placement, filter}: {
   players: readonly (Player | undefined)[];
@@ -9,7 +8,7 @@ export function Pitch({players, captain, placement, filter}: {
   filter?: {position: number; onChange: (position: number) => void};
 }) {
   return <div className="xi-pitch" role="group" aria-label="Playing XI batting order">
-    <CricketField lineup />
+    <div className="lineup-map-heading" aria-hidden="true"><span>BATTING CARD</span><span>01 / 11</span></div>
     <ol>
       {Array.from({length: 11}, (_, position) => {
         const player = players[position];
@@ -23,7 +22,7 @@ export function Pitch({players, captain, placement, filter}: {
               aria-pressed={filter.position === position + 1}
               onClick={() => filter.onChange(filter.position === position + 1 ? 0 : position + 1)}>{position + 1}</button>
             : <span className="pitch-slot" title={player?.name}>{position + 1}{player?.id === captain && <b>C</b>}</span>}
-          {player && <span className="pitch-name">{player.name.split(" ").at(-1)}</span>}
+          <span className="pitch-name"><strong>{player ? player.name : "Open place"}</strong><small>{player ? `${player.club} / ${player.year}` : "Choose a player"}</small></span>
         </li>;
       })}
     </ol>

@@ -12,7 +12,7 @@ export default async function ArchivePage({searchParams}: {searchParams: Promise
   if (season && archiveByYear.has(season)) redirect(`/seasons/${season}`);
 
   return <main className="shell content-page">
-    <header className="section-heading">
+    <header className="section-heading archive-cover">
       <div><p className="eyebrow">2008–2026</p><h1>IPL archive</h1>
         <p>{archiveSeasons.length} seasons · {archiveMatchCount.toLocaleString("en-IN")} recorded matches</p></div>
     </header>

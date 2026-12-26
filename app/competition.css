@@ -84,7 +84,7 @@
   position: fixed; z-index: 8; left: 50%; transform: translateX(-50%);
   bottom: calc(14px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100% - 28px);
   display: flex; align-items: center; gap: 10px; padding: 12px 16px;
-  color: white; background: var(--header); box-shadow: 0 3px 15px #0a251d30;
+  color: white; background: var(--header); box-shadow: 0 3px 15px #00000030;
   border-radius: 6px; font-size: .87rem; font-weight: 650; pointer-events: none;
 }
 .submission-status svg { color: var(--highlight); }
@@ -99,11 +99,11 @@
 .xi-strength { background: var(--header); color: #fff; border-radius: 9px; margin: 7px 0 10px; padding: 9px 12px; }
 .strength-total { justify-content: space-between; font-weight: 750; font-size: .9rem; }
 .strength-total strong { font: 800 1.62rem/1 var(--heading); color: var(--highlight); }
-.strength-total small { font: 600 .8rem var(--body); color: #c8d6ce; }
+.strength-total small { font: 600 .8rem var(--body); color: #bfbfbf; }
 .role-strength { padding-top: 7px; margin-top: 7px; border-top: 1px solid #ffffff38; }
-.role-strength div { display: grid; font-size: .73rem; font-weight: 650; color: #c8d6ce; gap: 2px; flex: 1; }
+.role-strength div { display: grid; font-size: .73rem; font-weight: 650; color: #bfbfbf; gap: 2px; flex: 1; }
 .role-strength b { font-size: .97rem; color: #fff; }
-.xi-strength p { color: #c8d6ce; font-size: .72rem; margin-top: 5px; }
+.xi-strength p { color: #bfbfbf; font-size: .72rem; margin-top: 5px; }
 @media (max-width: 760px) {
   .draft-column { display: contents; }
   .draft-rankings { order: 3; min-width: 0; }
@@ -138,7 +138,7 @@
 .rival-preview { padding: 16px 20px; background: var(--header); color: white; border-left-color: var(--accent); }
 .rival-preview .rival-kicker { display: flex; align-items: center; gap: 6px; margin-bottom: 4px;
   color: var(--highlight); font-size: .78rem; font-weight: 750; text-transform: uppercase; letter-spacing: .07em; }
-.rival-preview p, .rival-preview ol { color: #e4f0e5; }
+.rival-preview p, .rival-preview ol { color: #d5d5d5; }
 .rival-preview summary { color: var(--highlight); }
 .rival-preview .rival-strength { display: grid; font-size: .8rem; text-align: center; margin: 0 12px 0 0; }
 .rival-strength strong { font: 800 2rem/1.1 var(--heading); color: var(--highlight); }
@@ -167,7 +167,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; column-gap: 12px; }
 .season-xi li { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line-soft); }
 .season-xi .season-number { min-width: 28px; text-align: center; padding: 4px 0; border-radius: 50%;
-  font-size: .86rem; font-weight: 800; color: #15291e; background: color-mix(in srgb, var(--club) 60%, white); }
+  font-size: .86rem; font-weight: 800; color: #101010; background: color-mix(in srgb, var(--club) 60%, white); }
 .season-player { display: grid; gap: 1px; flex: 1; text-decoration: none; font-size: .9rem; color: var(--text); }
 .season-player:hover strong { text-decoration: underline; }
 .season-player small, .season-xi p, .season-picker p { color: var(--muted); }
@@ -186,7 +186,7 @@
 
 /* Role mix and remaining places in the draft */
 .formation-picker { margin: 0 0 13px; }
-.formation-picker [data-role="BAT"] { --role-color: #16745f; }
+.formation-picker [data-role="BAT"] { --role-color: #8b8b8b; }
 .formation-picker [data-role="WK"] { --role-color: #d59126; }
 .formation-picker [data-role="AR"] { --role-color: #6454a4; }
 .formation-picker [data-role="BOWL"] { --role-color: #b45039; }

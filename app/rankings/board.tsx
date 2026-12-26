@@ -145,6 +145,7 @@ function Standings({feed, tab, compact}: {feed: Feed; tab: RankingView; compact:
   const [open, setOpen] = useState<string>();
   const {total, rankings, deadline, day} = feed;
   const previous = tab === "previous";
+  const EmptyTitle = compact ? "h3" : "h2";
   const mine = rankings.find((row) => row.mine);
   const rows = rankings.filter((row) => (!personal || !mine || row.mine) &&
     row.name.toLowerCase().includes(query.trim().toLowerCase()));
@@ -155,8 +156,8 @@ function Standings({feed, tab, compact}: {feed: Feed; tab: RankingView; compact:
       {mine && <div className="personal-place">{tab === "all" ? "Your best rank" : "Your rank"} <b>#{mine.rank}</b></div>}
     </div>}
     {!total ? <div className="ranking-empty">
-      <Trophy className="empty-cup" size={37} strokeWidth={1.35} aria-hidden="true" />
-      <h3>{previous ? "No previous-format teams" : tab === "all" ? "No ranked teams yet" : "The first spot is open"}</h3>
+      <span className="empty-place" aria-hidden="true">01</span>
+      <EmptyTitle>{previous ? "No previous-format teams" : tab === "all" ? "No ranked teams yet" : "The first spot is open"}</EmptyTitle>
       <p>{previous ? "Only tournaments from the five-match league appear here." :
         "Finish a Daily Draft to put your XI on the board."}</p>
       {compact && <Link className="quiet" href="/daily">Play Daily Draft <ArrowRight size={15} /></Link>}

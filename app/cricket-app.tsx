@@ -394,6 +394,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   return <main className="shell draft-page">
     <div className="draft-masthead">
       <div>
+        <p className="eyebrow">THE DRAFT ROOM / {mode === "daily" ? "DAILY" : mode === "practice" ? "FREE" : "SOLO"}</p>
         <h1>{rival ? "Head-to-head" : inviting ? "Challenge a friend" : headings[mode]}</h1>
         <p>{rival ? "Build your XI to face the challenger in one match." : inviting ?
           "Build your XI, appoint a captain and copy the challenge link. Your friend can play whenever they like." : mode === "daily" ? "Same squads and rolls for everyone." : fieldMode ? "Roll a squad. Pick one player. Build your playing XI." : "Mix players from any IPL season."}</p></div>
@@ -475,7 +476,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
             <>Win {qualifyingWins} of {leagueMatches} league matches to reach the semifinal.</>}</p>
           <button className="primary" onClick={reviewLineup}><ListOrdered size={17} /> Review playing XI</button>
         </div> : !squad ? <div className="roll-stage">
-          <div className="brand-ball roll-ball" aria-hidden />
+          <div className="roll-prompt" aria-hidden="true"><Dices size={32} /></div>
           <h3>{picked.length ? "Roll for your next pick" : "Draw your first squad"}</h3>
           <p>Each roll reveals one IPL franchise and season.</p>
           <button className="primary" onClick={() => openDraw()}><Dices size={19} /> Roll squad</button>
@@ -695,7 +696,7 @@ function PlayerRow({player, added, removable, selected, unavailable, onSelect, b
     <td>{player.wickets}</td>
     <td className="draft-rating">{rating ? <span title={seasonRatingDetails(rating)}
       aria-label={`Season rating ${rating.overall}`}><strong>{rating.overall}</strong></span>
-      : <span aria-label="Unrated">—</span>}</td></>}
+      : <span aria-label="Unrated">–</span>}</td></>}
     <td className="draft-action">
       <button className="pick-button" disabled={Boolean(blocked)} onClick={onSelect}
         title={removable ? "Remove from XI" : blocked ?? "Select player"}
