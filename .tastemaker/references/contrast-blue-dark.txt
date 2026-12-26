@@ -1,0 +1,21 @@
+== Contrast matrix (6 roles, 15 pairs) ==
+  text         x on-primary    17.30  text-safe (>=4.5)
+  text         x bg            17.05  text-safe (>=4.5)
+  text         x surface       15.04  text-safe (>=4.5)
+  muted        x on-primary     9.59  text-safe (>=4.5)
+  bg           x muted          9.45  text-safe (>=4.5)
+  primary      x on-primary     9.08  text-safe (>=4.5)
+  bg           x primary        8.94  text-safe (>=4.5)
+  surface      x muted          8.34  text-safe (>=4.5)
+  surface      x primary        7.89  text-safe (>=4.5)
+  text         x primary        1.91  decorative (<3.0)
+  text         x muted          1.80  decorative (<3.0)
+  surface      x on-primary     1.15  decorative (<3.0)
+  bg           x surface        1.13  decorative (<3.0)
+  primary      x muted          1.06  decorative (<3.0)
+  bg           x on-primary     1.01  decorative (<3.0)
+
+== Legal pairings (record these in the style lock) ==
+  Text-safe   (body text, links, button labels on a fill; >=4.5): text/on-primary, text/bg, text/surface, muted/on-primary, bg/muted, primary/on-primary, bg/primary, surface/muted, surface/primary
+  UI-safe     (large text, icons, and borders that convey state; >=3.0 and <4.5): none
+  Decorative  (below 3.0; fine as a subtle hairline, must NOT be the only thing conveying state): text/primary, text/muted, surface/on-primary, bg/surface, primary/muted, bg/on-primary

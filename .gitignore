@@ -20,3 +20,7 @@ next-env.d.ts
 .DS_Store
 test-results/
 playwright-report/
+
+# Local design review material
+.tastemaker/decisions.log
+.tastemaker/references/video-*.png
