@@ -1,17 +1,19 @@
 "use client";
 
 import {useRef, useState, type FormEvent} from "react";
-import {retrySeconds} from "../game-request";
+import {retryInstruction} from "../game-request";
+import {useRetryDelay} from "../use-retry-delay";
 
 export function ReportForm({today}: {today: string}) {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const {waiting, retry, waitForRetry} = useRetryDelay();
   const sending = useRef(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending.current) return;
+    if (sending.current || waiting) return;
     const data = Object.fromEntries(new FormData(event.currentTarget));
     if (!String(data.team).trim()) {
       setError("Enter the team name as it appears in the rankings.");
@@ -23,8 +25,9 @@ export function ReportForm({today}: {today: string}) {
     try {
       const res = await fetch("/api/report", {method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify(data), signal: AbortSignal.timeout(12000)});
-      if (res.status === 429) {
-        setError(`Please wait ${retrySeconds(res.headers.get("Retry-After"))} seconds before sending another report.`);
+      const instruction = retryInstruction(res);
+      if (instruction) {
+        waitForRetry(instruction);
       } else if (res.status === 400) {
         setError("Check the name and ranking date in India, then try again.");
       } else if (res.status === 202 && (await res.json()).accepted === true) {
@@ -64,6 +67,7 @@ export function ReportForm({today}: {today: string}) {
       <input name="day" type="date" required defaultValue={today} min="2008-01-01" disabled={busy} />
     </label>
     {error && <p role="alert">{error}</p>}
-    <button className="primary" type="submit" disabled={busy}>{busy ? "Sending…" : "Send report"}</button>
+    {retry && <p role="alert">{retry.message} Please wait until {new Date(retry.until).toLocaleTimeString()} to send another report.</p>}
+    <button className="primary" type="submit" disabled={busy || waiting}>{busy ? "Sending…" : "Send report"}</button>
   </form>;
 }

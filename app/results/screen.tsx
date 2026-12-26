@@ -12,7 +12,7 @@ import {matchMargin} from "../../lib/match-report";
 import {ChallengeButton} from "../challenge";
 import {useShareLink, wifiUnavailable} from "../share";
 import {challengeLink, freeDraftLink} from "../../lib/lineup-link";
-import {eliteOpponentStrength, leagueMatches, minimumBowlingOptions, qualifyingWins, teamScale} from "../../lib/rules";
+import {eliteOpponentStrength, leagueMatches, minimumBowlingOptions, qualificationStatus, teamScale} from "../../lib/rules";
 import type {Match} from "../../lib/simulation";
 import {clearDraft} from "../draft-session";
 import {MyRanks} from "../rankings/board";
@@ -204,8 +204,7 @@ function Tournament({saved, mode, summary}: {saved: SavedRun; mode: Mode; summar
     </div>}
     {!finished && !rival && result.teamRating !== undefined && <div className="qualification-strip">
       <Flag size={16} /><strong>{shownLeague.length}/{leagueLength} league matches</strong>
-      <span>{shownLeagueWins} win{shownLeagueWins === 1 ? "" : "s"} · {shownLeagueWins >= qualifyingWins
-        ? "Semifinal qualified" : shownLeague.length === leagueLength ? "League stage complete" : `${qualifyingWins} wins to qualify`}</span>
+      <span>{shownLeagueWins} win{shownLeagueWins === 1 ? "" : "s"} · {qualificationStatus(shownLeague.length, shownLeagueWins)}</span>
     </div>}
     {live && <LiveMatch key={revealed} match={live} stage={fixtureLabel(live, revealed)} team={result.name}
       initial={initial?.revealed === revealed ? initial.live : undefined} onProgress={saveProgress}

@@ -11,7 +11,7 @@ import {stackSettings} from "../../scripts/stack-settings.mjs";
 import {supportLink} from "../../lib/support";
 import {checkConfig, warnings} from "../../ops/checks.mjs";
 import {applyCapacity, capacity} from "../../ops/capacity.mjs";
-import {retrySeconds} from "../../app/game-request";
+import {retryInstruction, retrySeconds} from "../../app/game-request";
 import {GameMetrics} from "../../lib/game-metrics";
 
 test("new installations use NotOut while existing SQLite leaderboards stay in place", t => {
@@ -24,6 +24,14 @@ test("new installations use NotOut while existing SQLite leaderboards stay in pl
   assert.equal(defaultDatabasePath(dir), original);
   writeFileSync(current, "");
   assert.equal(defaultDatabasePath(dir), current);
+});
+
+test("explicit busy responses defer retries while ambiguous failures still allow Daily recovery", () => {
+  const headers = {"Retry-After": "3"};
+  assert.match(retryInstruction(new Response(null, {status: 503, headers}))!.message, /busy/);
+  assert.match(retryInstruction(new Response(null, {status: 429}))!.message, /Too many/);
+  assert.equal(retryInstruction(new Response(null, {status: 503})), undefined);
+  assert.equal(retryInstruction(new Response(null, {status: 200, headers})), undefined);
 });
 
 test("rate limit hints handle dates, seconds, missing headers and extreme values", () => {

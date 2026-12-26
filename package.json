@@ -27,6 +27,7 @@
     "check": "tsc --noEmit",
     "test": "npm run test:unit && npm run test:app && npm run test:release",
     "test:release": "node --import tsx --test tests/release.test.ts",
+    "test:seasons": "node --import tsx scripts/prepare-draft.ts && node --import tsx --test tests/seasons.test.ts",
     "pretest:unit": "node --import tsx scripts/prepare-draft.ts",
     "test:unit": "node --import tsx --test tests/unit/*.test.ts",
     "test:app": "npm run build && playwright test",

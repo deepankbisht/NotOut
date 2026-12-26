@@ -39,9 +39,9 @@ export default async function SquadPage({params}: {params: Promise<{id: string}>
     </dl>
 
     <section className="archive-section">
-      <div className="section-heading"><div><h2>Season squad</h2>
+      <div className="section-heading"><div><h2 id="squad-heading">Season squad</h2>
         <p>{team.players} players across the published squad list and match records.</p></div></div>
-      <div className="panel table-scroll archive-table">
+      <div className="panel table-scroll archive-table" role="region" aria-labelledby="squad-heading" tabIndex={0}>
         <table className="performance-table">
           <thead><tr><th scope="col">Player</th><th scope="col">Role</th>
             <th scope="col">Mat</th><th scope="col">Runs</th><th scope="col">High</th><th scope="col"><abbr title="Batting strike rate">SR</abbr></th>

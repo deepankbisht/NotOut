@@ -1,9 +1,18 @@
 import type {Challenge} from "../lib/draft";
 import type {RunResult} from "../lib/simulation";
 
-export class RateLimited extends Error {
-  constructor(readonly seconds: number) {
-    super(`Too many requests. Wait ${seconds}s before trying again. Your picks are safe.`);
+export class RetryLater extends Error {
+  readonly until: number;
+  constructor(status: number, seconds: number) {
+    super(status === 429 ? "Too many requests." : "The service is busy.");
+    this.until = Date.now() + seconds * 1000;
+  }
+}
+
+export function retryInstruction(response: Response) {
+  const header = response.headers.get("Retry-After");
+  if (response.status === 429 || (response.status === 503 && header !== null)) {
+    return new RetryLater(response.status, retrySeconds(header));
   }
 }
 
@@ -26,14 +35,16 @@ export async function gameRequest<T>(parent: AbortSignal, query = "", submission
       signal: request.signal,
       ...(submission && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(submission)}),
     });
-    if (response.status === 429) {
+    // A busy proxy can send HTML. Read the retry instruction before parsing JSON.
+    const retry = retryInstruction(response);
+    if (retry) {
       void response.body?.cancel().catch(() => {});
-      throw new RateLimited(retrySeconds(response.headers.get("Retry-After")));
+      throw retry;
     }
     const data: T = await response.json();
     return {response, data};
   } catch (error) {
-    if (error instanceof RateLimited) throw error;
+    if (error instanceof RetryLater) throw error;
     throw new Error("Connection interrupted. Your picks are safe. Try again.");
   } finally {
     parent.removeEventListener("abort", cancel);
@@ -66,7 +77,7 @@ export async function recoverDaily(signal: AbortSignal, day: string) {
       if (!response.ok || data.challenge.day !== day) return;
       if (data.result) return data.result;
     } catch (error) {
-      if (error instanceof RateLimited) throw error;
+      if (error instanceof RetryLater) throw error;
       if (signal.aborted) return;
     }
   }

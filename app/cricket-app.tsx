@@ -19,7 +19,8 @@ import {readDraft, rememberDraft, type DraftState} from "./draft-session";
 import {clearRun, readRun, rememberRun, type SavedRun} from "./results/run-storage";
 import {PlayerOrder} from "./player-order";
 import {Countdown} from "./countdown";
-import {gameRequest, RateLimited, recoverDaily} from "./game-request";
+import {gameRequest, RetryLater, recoverDaily} from "./game-request";
+import {useRetryDelay} from "./use-retry-delay";
 import {DraftSummary, PlayerSearch, Strength} from "./draft-tools";
 import {Rankings, MyRanks} from "./rankings/board";
 import {bowlingPlans, scheduledOvers, type BowlingPlan} from "../lib/bowling-plan";
@@ -61,12 +62,9 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   const [ready, setReady] = useState(mode !== "daily");
   const [dailyUnavailable, setDailyUnavailable] = useState(false);
   const [dailyRequest, setDailyRequest] = useState(0);
-  const [retryAt, setRetryAt] = useState(0);
-  useEffect(() => {
-    if (!retryAt) return;
-    const timer = window.setTimeout(() => setRetryAt(0), Math.max(0, retryAt - Date.now()));
-    return () => window.clearTimeout(timer);
-  }, [retryAt]);
+  const {retry: dailyRetry, waitForRetry: delayDaily} = useRetryDelay();
+  const {waiting, retry: playRetry, waitForRetry} = useRetryDelay();
+  const [searchVersion, setSearchVersion] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState("");
@@ -94,16 +92,30 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   useEffect(() => () => submission.current?.abort(), [mode, day]);
 
   useEffect(() => {
-    if (mode !== "daily") return;
+    if (mode !== "daily" || dailyRetry) return;
     setReady(false);
     const controller = new AbortController();
     let retry: ReturnType<typeof setTimeout> | undefined;
+    // Reconcile a suspended tab with the server without resending a daily entry.
+    let loading = true;
+    function recheck() {
+      if (loading || document.hidden || submission.current) return;
+      loading = true;
+      setDailyRequest((request) => request + 1);
+    }
+    function restored(event: PageTransitionEvent) {
+      if (event.persisted) recheck();
+    }
+    document.addEventListener("visibilitychange", recheck);
+    window.addEventListener("pageshow", restored);
+    window.addEventListener("online", recheck);
     gameRequest<{challenge: Challenge; result: RunResult | null}>(controller.signal).then(({response, data}) => {
       if (!response.ok) throw new Error("Daily challenge unavailable");
       if (controller.signal.aborted) return;
       const {day, closesAt, serverTime} = data.challenge;
       setDeadline(performance.now() + closesAt - serverTime);
       setDailyResult(data.result);
+      if (data.result || day !== activeDay.current) confirmation.current?.close();
       if (day !== activeDay.current) {
         activeDay.current = day;
         setDay(day);
@@ -114,20 +126,27 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
         setEligibleOnly(false);
         setOrderTab("batting");
         setMessage("");
-        confirmation.current?.close();
       }
       setDailyUnavailable(false);
       setReady(true);
-    }).catch(() => {
+    }).catch((error) => {
       if (controller.signal.aborted) return;
+      // Keep the retry control reachable if the tab woke with the lock dialog open.
+      confirmation.current?.close();
       setDailyUnavailable(true);
-      retry = setTimeout(() => setDailyRequest((request) => request + 1), 30_000);
+      if (error instanceof RetryLater) delayDaily(error);
+      else retry = setTimeout(() => setDailyRequest((request) => request + 1), 30_000);
+    }).finally(() => {
+      loading = false;
     });
     return () => {
+      document.removeEventListener("visibilitychange", recheck);
+      window.removeEventListener("pageshow", restored);
+      window.removeEventListener("online", recheck);
       controller.abort();
       clearTimeout(retry);
     };
-  }, [mode, initialChallenge.day, dailyRequest]);
+  }, [mode, initialChallenge.day, dailyRequest, dailyRetry, delayDaily]);
 
   useEffect(() => {
     if (mode !== "daily" || deadline === undefined) return;
@@ -328,7 +347,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   }
 
   async function simulate() {
-    if (retryAt || issue || submission.current || !ready || locked) return;
+    if (waiting || issue || submission.current || !ready || locked) return;
     const controller = new AbortController();
     submission.current = controller;
     confirmation.current?.close();
@@ -346,7 +365,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
         return reply;
       }
       const submitted = await submit().catch(async (error) => {
-        if (error instanceof RateLimited || mode !== "daily" || controller.signal.aborted) throw error;
+        if (error instanceof RetryLater || mode !== "daily" || controller.signal.aborted) throw error;
         setChecking(true);
         const result = await recoverDaily(controller.signal, day);
         if (!result) throw error;
@@ -367,7 +386,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
       if (mode === "daily") setDailyResult(data.result);
       openResult(data.result, false);
     } catch (error) {
-      if (!controller.signal.aborted && error instanceof RateLimited) setRetryAt(Date.now() + error.seconds * 1000);
+      if (!controller.signal.aborted && error instanceof RetryLater) waitForRetry(error);
       else if (!controller.signal.aborted) setMessage(error instanceof Error ? error.message : "The simulation couldn’t finish.");
     } finally {
       submission.current = null;
@@ -428,8 +447,10 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
       <button className="outline" onClick={() => closeOffer()}>Dismiss</button>
     </section>}
     {dailyUnavailable && <section className="panel daily-reconnect">
-      <p className="error" role="alert">The Daily Draft couldn’t connect. Retry to continue with your picks.</p>
-      <button className="outline" onClick={() => {
+      <p className="error" role="alert">{dailyRetry
+        ? `${dailyRetry.message} Daily Draft will reconnect at ${new Date(dailyRetry.until).toLocaleTimeString()}.`
+        : "The Daily Draft couldn’t connect. Retry to continue with your picks."}</p>
+      <button className="outline" disabled={Boolean(dailyRetry)} onClick={() => {
         setDailyUnavailable(false);
         setDailyRequest((request) => request + 1);
       }}>Retry connection</button>
@@ -464,7 +485,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
           <p>{blind ? "Draft from memory. Season stats and ratings unlock after you play." :
             "Compare ratings and season stats as you draft."}</p>
         </div>}
-        {!fieldMode && !full && <PlayerSearch slots={slots} formation={lineup.formation} position={battingSlot} onChoose={(player) => {
+        {!fieldMode && !full && <PlayerSearch key={searchVersion} slots={slots} formation={lineup.formation} position={battingSlot} onChoose={(player) => {
           save({...draft, squadId: player.squad});
           setRole("all");
           setOrderTab("batting");
@@ -637,13 +658,13 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
             <input maxLength={32} value={lineup.name} onChange={(event) => updateLineup({...lineup, name: event.target.value})} />
           </label>}
           {message && <p className="error" role="alert">{message}</p>}
-          {retryAt > 0 && <p className="error" role="alert">Too many requests. Your XI is safe. Try again when the play button is enabled.</p>}
+          {playRetry && <p className="error" role="alert">{playRetry.message} Your XI is safe. Try again at {new Date(playRetry.until).toLocaleTimeString()}.</p>}
           {full && issue && <p className="lineup-hint">{issue}</p>}
           {mode === "practice" && !rival && !issue && <div className="draft-invite">
             <ChallengeButton key={lineupCode(lineup)} lineup={lineup} />
           </div>}
           <button className="primary simulate" onClick={() => mode === "daily" ? confirmation.current?.showModal() : void simulate()}
-            disabled={Boolean(issue) || retryAt > 0 || playing || !ready}><Trophy size={17} /> {checking ? "Checking result…" : playing ? "Simulating…" : rival ? "Play head-to-head" : "Play tournament"}</button>
+            disabled={Boolean(issue) || waiting || playing || !ready}><Trophy size={17} /> {checking ? "Checking result…" : playing ? "Simulating…" : rival ? "Play head-to-head" : "Play tournament"}</button>
         </div>
         <div className="lineup-actions">
           {lastPick && <button className="quiet" onClick={() => removePlayer(lastPick.id, lastPick.draw)}><Undo2 size={15} /> Undo last pick</button>}
@@ -651,6 +672,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
             clearRun(mode);
             setLastRun(undefined);
             save(newDraft(mode, day, draft.squadId));
+            setSearchVersion((version) => version + 1);
             setEligibleOnly(false);
             setPending(undefined);
             setRole("all");
@@ -663,7 +685,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
       <div className="dialog-header"><h2 id="lock-title">Lock your daily XI?</h2><form method="dialog"><button className="icon-action" aria-label="Cancel"><X size={20} /></button></form></div>
       <p>You get one ranked run today. The boards will show <strong>{lineup.name}</strong> and your result immediately. Your XI becomes public at midnight IST. Leave personal details out of your team name.</p>
       <div className="confirm-actions"><form method="dialog"><button className="outline">Edit XI</button></form>
-        <button className="primary" onClick={() => void simulate()}><Trophy size={17} /> Lock and play</button></div>
+        <button className="primary" disabled={!ready || playing || locked || waiting} onClick={() => void simulate()}><Trophy size={17} /> Lock and play</button></div>
     </dialog>
   </main>;
 }

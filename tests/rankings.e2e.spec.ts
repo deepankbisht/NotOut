@@ -59,6 +59,21 @@ test("a personal result outside the top 100 is easy to find and filters reset on
   await expect(page.getByRole("searchbox", {name: "Find a team"})).toHaveValue("");
 });
 
+test("returning from the back-forward cache updates rankings without waiting for the next poll", async ({page}) => {
+  let updated = false;
+  await page.route("**/api/game?rankings=daily", route => {
+    const day = updated ? "2026-10-13" : "2026-10-12";
+    const rankings = updated ? [] : [{day, name: "Yesterday XI", rank: 1, wins: 9, teamRating: 85}];
+    return route.fulfill({json: {challenge: {day, closesAt: 86_400_000, serverTime: 1}, rankings, total: rankings.length}});
+  });
+  await page.goto("/rankings");
+  await expect(page.getByRole("rowheader")).toContainText("Yesterday XI");
+  updated = true;
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true})));
+  await expect(page.getByText("The first spot is open")).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
+});
+
 test("the Rankings navigation link always reopens the daily board", async ({page}) => {
   await page.goto("/rankings");
   const periods = page.getByRole("group", {name: "Leaderboard period"});
