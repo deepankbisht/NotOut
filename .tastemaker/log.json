@@ -1,0 +1,25 @@
+[
+  {
+    "id": "notout-full-redesign-2026-12-25",
+    "date": "2026-12-25",
+    "project": "notout",
+    "page": "full-site",
+    "macrostructure": "Poster Fold",
+    "nav": "N5 app rail / N2 home",
+    "hero": "H3",
+    "footer": "Ft1",
+    "outcome": "pending",
+    "variation": "full site, graphite instead of cream/green, batting-card lineup, new wicket identity"
+  },
+  {
+    "id": "notout-home-2026-12-25",
+    "date": "2026-12-25",
+    "project": "notout",
+    "page": "home",
+    "macrostructure": "Poster Fold",
+    "nav": "N2",
+    "hero": "H3",
+    "footer": "Ft2",
+    "outcome": "pending"
+  }
+]

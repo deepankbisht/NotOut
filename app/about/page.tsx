@@ -27,7 +27,7 @@ export default function About() {
       <section><h2>Your browser</h2>
         <p>A first-party cookie identifies this browser to the game for up to one year. The server stores a hashed identifier with your ranked entry.</p>
         <p>Clearing cookies removes your access to saved results from that browser. It does not delete existing rankings.</p>
-        <p>If you switch between Pavilion and Night Game, a separate cookie remembers that choice for up to one year.</p>
+        <p>If you switch between light and dark mode, a separate cookie remembers that choice for up to one year.</p>
         <p>Unfinished drafts and playback progress live in the current tab. Refreshing clears them. You can reopen a submitted result from
           {" "}<Link href="/daily">Daily Draft</Link> until the draw closes.</p>
       </section>

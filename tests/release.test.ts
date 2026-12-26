@@ -84,6 +84,12 @@ test("a detached release serves its own assets and restores a ranked run after r
     const asset = html.match(/src="(\/_next\/static\/[^"]+\.js)"/)?.[1];
     assert.ok(asset);
     assert.equal((await fetch(url + asset)).status, 200);
+    for (const image of ["cricket-hero.webp", "cricket-stadium-1.jpg"]) {
+      const response = await fetch(url + "/images/" + image);
+      assert.equal(response.status, 200, image);
+      assert.match(response.headers.get("content-type") ?? "", /^image\//, image);
+      assert.ok((await response.arrayBuffer()).byteLength > 1000, image);
+    }
     const season = archiveSeasons.at(-1)!;
     const match = season.matches.find((entry) => entry.id === season.final)!;
     const archive = await fetch(url + archiveMatchHref(season.year, match));

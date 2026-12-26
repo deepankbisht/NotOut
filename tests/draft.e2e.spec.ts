@@ -117,9 +117,9 @@ test("the pitch offers exactly the legal batting positions and a placed player c
   const targets = pitch.getByRole("button", {disabled: false});
   await expect(targets).toHaveCount(2);
   await targets.first().click();
-  const surname = pitch.getByText("Sharma", {exact: true});
-  await expect(surname).toBeVisible();
-  expect(await surname.evaluate((label) => label.scrollHeight - label.clientHeight)).toBeLessThanOrEqual(1);
+  const playerName = pitch.getByText("Rohit Sharma", {exact: true});
+  await expect(playerName).toBeVisible();
+  expect(await playerName.evaluate((label) => label.scrollHeight - label.clientHeight)).toBeLessThanOrEqual(1);
   const order = page.getByRole("list", {name: "Batting order", exact: true});
   await order.getByRole("button", {name: /^1 Rohit Sharma/}).click();
   await order.getByRole("button", {name: "2 Open batting slot", exact: true}).click();

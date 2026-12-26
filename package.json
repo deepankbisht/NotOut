@@ -1,8 +1,8 @@
 {
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
-    "@fontsource/barlow-condensed": "^5.3.1",
     "@redis/client": "^6.4.0",
+    "gsap": "^3.15.1",
     "lucide-react": "^1.91.0",
     "next": "^16.5.3",
     "pg": "^8.23.1",

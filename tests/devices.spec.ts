@@ -19,7 +19,7 @@ test("every home mode opens in the chosen theme and switching keeps the XI", asy
   const pitch = page.getByRole("group", {name: "Playing XI batting order"});
   await expect(pitch.getByRole("listitem")).toHaveCount(11);
   const lineup = await pitch.innerText();
-  await page.getByRole("button", {name: /^Switch to (Pavilion|Night Game)$/}).click();
+  await page.getByRole("button", {name: /^Switch to (Light|Dark) mode$/}).click();
   await expect(html).toHaveAttribute("data-theme", other);
   await expect(pitch).toHaveText(lineup, {useInnerText: true});
   await page.reload();

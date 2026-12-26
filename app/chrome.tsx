@@ -19,7 +19,7 @@ const links = [
 export function SiteHeader({initialTheme}: {initialTheme: "pavilion" | "night"}) {
   const path = usePathname();
   const [theme, setTheme] = useState(initialTheme);
-  const target = theme === "night" ? "Pavilion" : "Night Game";
+  const target = theme === "night" ? "Light mode" : "Dark mode";
   function switchTheme() {
     const next = theme === "night" ? "pavilion" : "night";
     document.documentElement.dataset.theme = next;
@@ -37,9 +37,9 @@ export function SiteHeader({initialTheme}: {initialTheme: "pavilion" | "night"})
         <BrandLogo />
       </Link>
       <nav aria-label="Main navigation">
-        {links.map(({href, label}) => <Link key={href} href={href}
+        {links.map(({href, label}, index) => <Link key={href} href={href}
           aria-current={path === href || path.startsWith(href + "/")
-            || (href === "/squads" && path.startsWith("/seasons/")) ? "page" : undefined}>{label}</Link>)}
+            || (href === "/squads" && path.startsWith("/seasons/")) ? "page" : undefined}><span className="nav-index" aria-hidden="true">0{index + 1}</span>{label}<span className="nav-indicator" aria-hidden="true">↗</span></Link>)}
       </nav>
       <div className="header-tools">
         <Link href="/how-to-play" className="quiet help-button" aria-label="How to play"><CircleHelp size={17} /><span>How to play</span></Link>
@@ -53,7 +53,7 @@ export function SiteHeader({initialTheme}: {initialTheme: "pavilion" | "night"})
 
 export function SiteFooter() {
   return <footer className="shell">
-    <span>{brandName}</span>
+    <span className="footer-brand">{brandName}<small>HISTORY IN YOUR HANDS.</small></span>
     <Link href="/about">About and privacy</Link>
     <span>Match data from <a href="https://cricsheet.org/downloads/" target="_blank" rel="noreferrer">Cricsheet</a>
       {" · "}<a href="https://opendatacommons.org/licenses/by/1-0/" target="_blank" rel="noreferrer">ODC Attribution License</a></span>

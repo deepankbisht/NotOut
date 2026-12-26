@@ -1,0 +1,89 @@
+{
+  "images": [
+    {
+      "file": ".tastemaker/references/video-accent.png",
+      "dominant_colors": [
+        {
+          "hex": "#131515",
+          "rgb": [
+            19,
+            21,
+            21
+          ],
+          "share": 0.42,
+          "hue_deg": 180.0,
+          "saturation": 0.1,
+          "value": 0.08
+        },
+        {
+          "hex": "#ffc520",
+          "rgb": [
+            255,
+            197,
+            32
+          ],
+          "share": 0.347,
+          "hue_deg": 44.4,
+          "saturation": 0.87,
+          "value": 1.0
+        },
+        {
+          "hex": "#ffc61e",
+          "rgb": [
+            255,
+            198,
+            30
+          ],
+          "share": 0.069,
+          "hue_deg": 44.8,
+          "saturation": 0.88,
+          "value": 1.0
+        },
+        {
+          "hex": "#f4bd29",
+          "rgb": [
+            244,
+            189,
+            41
+          ],
+          "share": 0.067,
+          "hue_deg": 43.7,
+          "saturation": 0.83,
+          "value": 0.96
+        },
+        {
+          "hex": "#322c1b",
+          "rgb": [
+            50,
+            44,
+            27
+          ],
+          "share": 0.051,
+          "hue_deg": 44.3,
+          "saturation": 0.46,
+          "value": 0.2
+        },
+        {
+          "hex": "#ffc625",
+          "rgb": [
+            255,
+            198,
+            37
+          ],
+          "share": 0.046,
+          "hue_deg": 44.3,
+          "saturation": 0.85,
+          "value": 1.0
+        }
+      ],
+      "likely_background": "#ffc520",
+      "likely_foreground_text": "#131515",
+      "background_text_contrast_ratio": 11.57,
+      "wcag_aa_normal_text_pass": true,
+      "mood_notes": [
+        "vivid/saturated",
+        "mid-tone"
+      ]
+    }
+  ]
+}

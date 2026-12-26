@@ -1,26 +1,29 @@
 import {expect, test} from "@playwright/test";
 import {archiveSeasons, archiveMatchHref} from "../lib/ipl-history";
 
-test("both appearances show the cricket field and switching keeps the draft intact", async ({page}) => {
+test("both appearances show the cricket hero and XI builder, and switching keeps the draft intact", async ({page}) => {
   await page.goto("/");
   await expect(page).toHaveTitle("IPL Draft Challenge | NotOut");
   await expect(page.locator('meta[name="application-name"]')).toHaveAttribute("content", "NotOut");
   await expect(page.getByRole("contentinfo")).toContainText("NotOut");
   const logo = page.getByRole("link", {name: "NotOut home"});
   await expect(logo).toHaveText("NotOut");
-  const field = page.getByRole("img", {name: "Cricket field with eleven fielders"});
-  const pavilion = page.getByRole("button", {name: "Switch to Pavilion"});
-  const night = page.getByRole("button", {name: "Switch to Night Game"});
+  const field = page.getByRole("img", {name: "Eleven places in your playing XI"});
+  const hero = page.getByRole("img", {name: "A cricket batter follows through under the stadium floodlights"});
+  await expect(hero).toBeVisible();
+  await expect.poll(() => hero.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
+  const pavilion = page.getByRole("button", {name: "Switch to Light mode"});
+  const night = page.getByRole("button", {name: "Switch to Dark mode"});
   await expect(pavilion).toBeVisible();
   for (const width of [1280, 320]) {
     await page.setViewportSize({width, height: 800});
     await expect(logo).toBeInViewport({ratio: 1});
-    await expect(field).toBeInViewport({ratio: 1});
-    await expect(field.locator(".fielders circle")).toHaveCount(11);
+    await expect(field).toBeVisible();
+    await expect(field.locator(".blueprint-slots span")).toHaveCount(11);
     await pavilion.click();
     await expect(logo).toBeInViewport({ratio: 1});
     await expect(night).toBeVisible();
-    await expect(field).toBeInViewport({ratio: 1});
+    await expect(field).toBeVisible();
     await expect(page.getByRole("region", {name: "Game modes"}).getByRole("link")).toHaveCount(4);
     await night.click();
   }
@@ -40,7 +43,7 @@ test("both appearances show the cricket field and switching keeps the draft inta
   await expect(page.getByRole("button", {name: /^Appoint .+ captain$/}).first()).toBeVisible();
 });
 
-test("Night Game previews the focused or hovered mode and starts the matching draft", async ({page}) => {
+test("Dark mode previews the focused or hovered mode and starts the matching draft", async ({page}) => {
   await page.goto("/");
   const modes = page.getByRole("region", {name: "Game modes"}).getByRole("link");
   await expect(page.getByRole("link", {name: "Start solo draft", exact: true})).toBeVisible();
@@ -51,20 +54,21 @@ test("Night Game previews the focused or hovered mode and starts the matching dr
   await expect(page).toHaveURL(/\/free$/);
 });
 
-test("Night Game keeps the selected draft while crossing another row to its start button", async ({page}) => {
+test("Dark mode keeps the selected draft while crossing another row to its start button", async ({page}) => {
   await page.setViewportSize({width: 1366, height: 768});
   await page.goto("/");
   const solo = page.getByRole("region", {name: "Game modes"}).getByRole("link").first();
   await solo.hover();
   const start = page.locator(".mode-detail a");
   await expect(start).toHaveAttribute("href", "/play");
-  const box = (await start.boundingBox())!;
+  await page.locator(".draft-selection-grid").scrollIntoViewIfNeeded();
   for (const steps of [10, 60]) {
     await solo.hover();
+    const box = (await start.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {steps});
     expect(await start.getAttribute("href")).toBe("/play");
   }
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await start.click();
   await expect(page).toHaveURL(/\/play$/);
 });
 

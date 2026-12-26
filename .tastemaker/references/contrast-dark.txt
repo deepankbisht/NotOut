@@ -1,0 +1,34 @@
+== Contrast matrix (8 roles, 28 pairs) ==
+  text         x bg            17.30  text-safe (>=4.5)
+  text         x on-primary    17.30  text-safe (>=4.5)
+  text         x surface       16.14  text-safe (>=4.5)
+  text         x card          14.11  text-safe (>=4.5)
+  bg           x primary       12.01  text-safe (>=4.5)
+  primary      x on-primary    12.01  text-safe (>=4.5)
+  surface      x primary       11.21  text-safe (>=4.5)
+  card         x primary        9.80  text-safe (>=4.5)
+  bg           x muted          9.59  text-safe (>=4.5)
+  muted        x on-primary     9.59  text-safe (>=4.5)
+  surface      x muted          8.95  text-safe (>=4.5)
+  card         x muted          7.83  text-safe (>=4.5)
+  bg           x border         4.50  UI-safe  (>=3.0)
+  border       x on-primary     4.50  UI-safe  (>=3.0)
+  surface      x border         4.20  UI-safe  (>=3.0)
+  text         x border         3.85  UI-safe  (>=3.0)
+  card         x border         3.67  UI-safe  (>=3.0)
+  primary      x border         2.67  decorative (<3.0)
+  muted        x border         2.13  decorative (<3.0)
+  text         x muted          1.80  decorative (<3.0)
+  text         x primary        1.44  decorative (<3.0)
+  primary      x muted          1.25  decorative (<3.0)
+  bg           x card           1.23  decorative (<3.0)
+  card         x on-primary     1.23  decorative (<3.0)
+  surface      x card           1.14  decorative (<3.0)
+  bg           x surface        1.07  decorative (<3.0)
+  surface      x on-primary     1.07  decorative (<3.0)
+  bg           x on-primary     1.00  decorative (<3.0)
+
+== Legal pairings (record these in the style lock) ==
+  Text-safe   (body text, links, button labels on a fill; >=4.5): text/bg, text/on-primary, text/surface, text/card, bg/primary, primary/on-primary, surface/primary, card/primary, bg/muted, muted/on-primary, surface/muted, card/muted
+  UI-safe     (large text, icons, and borders that convey state; >=3.0 and <4.5): bg/border, border/on-primary, surface/border, text/border, card/border
+  Decorative  (below 3.0; fine as a subtle hairline, must NOT be the only thing conveying state): primary/border, muted/border, text/muted, text/primary, primary/muted, bg/card, card/on-primary, surface/card, bg/surface, surface/on-primary, bg/on-primary

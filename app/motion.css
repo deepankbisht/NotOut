@@ -1,0 +1,83 @@
+/* Reference-led choreography: masked type, curved handoff, horizontal innings story.
+ * Long durations belong to the campaign narrative; cricket controls remain immediate. */
+.motion-line { display: block; overflow: clip; padding-bottom: .06em; margin-bottom: -.06em; }
+.motion-line > span { display: block; transform-origin: left bottom; }
+.draft-selection { position: relative; isolation: isolate; }
+.draft-journey { background: var(--bg); color: var(--text); border-bottom: 1px solid var(--line); }
+.journey-stage { padding: 64px var(--home-space) 32px; }
+.journey-header { display: flex; align-items: start; justify-content: space-between; gap: 32px; margin-bottom: 48px; }
+.home .journey-header h2 { font-size: clamp(32px, 4vw, 56px); line-height: 1.05; font-weight: 750; }
+.journey-header > span, .journey-step, .journey-footer, .journey-photo figcaption { font-size: .6rem; font-weight: 650; letter-spacing: .1em; }
+.journey-header > span { color: var(--muted); padding-top: 8px; }
+.journey-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: center; gap: 64px; padding-block: 40px; border-top: 1px solid var(--line); }
+.journey-step { color: var(--accent); }
+.home .journey-copy h3 { font-size: clamp(32px, 4vw, 62px); line-height: 1.05; font-weight: 800; margin-block: 24px; }
+.journey-copy p { max-width: 36ch; font-size: .95rem; color: var(--muted); line-height: 1.6; }
+.journey-photo { position: relative; height: clamp(240px, 30vw, 430px); overflow: clip; }
+.journey-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 70% center; }
+.journey-photo figcaption { position: absolute; bottom: 16px; left: 16px; color: #f4f4f4; background: #101010; padding: 8px 12px; }
+.journey-captain, .journey-trophy { display: flex; align-items: center; justify-content: center; flex-direction: column; min-height: 300px; background: var(--surface); padding: 32px; color: var(--accent); }
+.journey-captain > span { font: 850 140px/1 var(--heading); letter-spacing: -.08em; }
+.journey-lineup { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); width: 100%; gap: 4px; margin-block: 24px; }
+.journey-lineup b { display: grid; place-items: center; min-height: 36px; border-bottom: 1px solid var(--line); font-size: .6rem; color: var(--muted); }
+.journey-lineup b[data-captain="true"] { color: var(--on-accent); background: var(--accent); }
+.journey-captain small { font-size: .55rem; letter-spacing: .1em; color: var(--muted); }
+.journey-trophy > div { display: flex; align-items: center; gap: 16px; margin-top: 32px; }
+.journey-trophy strong { font: 750 48px/1 var(--heading); letter-spacing: -.06em; }
+.journey-trophy span { max-width: 8ch; font-size: .55rem; color: var(--muted); }
+.journey-trophy i { height: 40px; width: 1px; margin-inline: 8px; background: var(--line); }
+.journey-footer { display: none; }
+@media (min-width: 1000px) and (min-height: 650px) and (prefers-reduced-motion: no-preference) {
+  [data-story-motion="true"] .journey-stage { height: 100svh; min-height: 650px; display: flex; flex-direction: column; justify-content: center; overflow: clip; }
+  [data-story-motion="true"] .journey-header { margin-bottom: 24px; }
+  [data-story-motion="true"] .journey-window { overflow: clip; }
+  [data-story-motion="true"] .journey-track { display: flex; width: 300%; }
+  [data-story-motion="true"] .journey-panel { width: calc(100% / 3); flex: 0 0 calc(100% / 3); padding: 24px 48px 24px 0; border-top: 0; }
+  [data-story-motion="true"] .journey-footer { display: flex; justify-content: space-between; align-items: center; gap: 32px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--muted); }
+  [data-story-motion="true"] .journey-footer > span:first-child { display: flex; gap: 12px; align-items: center; }
+  [data-story-motion="true"] .journey-meter { height: 2px; flex: 1; max-width: 300px; background: var(--line); overflow: clip; }
+  [data-story-motion="true"] .journey-meter i { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left center; }
+}
+@media (max-width: 760px) {
+  .journey-stage { padding-block: 64px; }
+  .journey-header { margin-bottom: 32px; }
+  .journey-header > span { display: none; }
+  .journey-panel { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-block: 40px; }
+  .home .journey-copy h3 { font-size: 36px; margin-block: 20px; }
+  .journey-copy p { font-size: .85rem; }
+  .journey-captain, .journey-trophy { min-height: 280px; padding: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-line > span { transform: none !important; }
+}
+
+/* Keyboard navigation must never wait on an offscreen reveal. */
+[data-home-reveal]:focus-within, .mode-row:focus-visible { opacity: 1 !important; }
+/* Blue campaign layer: visible flight, moving type and a user-controlled pause. */
+.hero-flight { position: absolute; right: 0; bottom: 7%; width: 58%; height: 75%; pointer-events: none; z-index: 0; color: var(--home-blue); }
+.flight-guide { fill: none; stroke: currentColor; stroke-width: 1; stroke-dasharray: 3 9; opacity: .4; }
+.flight-trace { fill: none; stroke: currentColor; stroke-width: 2; }
+.flight-ball { opacity: 0; }
+.flight-ball circle { fill: var(--home-blue); }
+.flight-ball path { fill: none; stroke: var(--home-ink); stroke-width: 1; }
+.hero-flight text { fill: currentColor; font: 550 10px var(--body); letter-spacing: 2px; }
+.hero-copy { z-index: 1; }
+.cricket-ribbon { position: relative; overflow: clip; padding-block: 22px; background: var(--home-blue); color: #081222; }
+.ribbon-track { display: flex; width: max-content; }
+.ribbon-track > span { flex: none; font: 800 clamp(20px, 2.5vw, 36px)/1 var(--heading); letter-spacing: -.04em; white-space: nowrap; }
+.ribbon-track b { display: inline-block; padding-inline: 36px; font-weight: 400; }
+.home-field { background: #0a172b; }
+.motion-toggle { position: fixed; z-index: 9; bottom: 20px; right: 20px; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 10px 14px; border: 1px solid #78b7ff; border-radius: 3px; background: #0a172b; color: #dcecff; font-size: .65rem; }
+.motion-toggle:hover { background: #183554; }
+[data-animations-paused="true"] .hero-flight { display: none; }
+@media (max-width: 760px) {
+  .hero-flight { width: 80%; height: 50%; bottom: 5%; right: -15%; }
+  .hero-flight text { display: none; }
+  .cricket-ribbon { padding-block: 18px; }
+  .motion-toggle span { display: none; }
+  .motion-toggle { bottom: 12px; right: 12px; padding: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-flight, .motion-toggle { display: none; }
+  .ribbon-track { transform: none !important; }
+}

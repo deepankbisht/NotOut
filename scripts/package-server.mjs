@@ -3,8 +3,9 @@ import {join} from "node:path";
 
 const root = ".next/standalone";
 await access(join(root, "server.js"));
-// Only ship generated static assets. The application icon is built by Next.
+// Ship static application assets with the standalone server. The icon is built by Next.
 await cp(".next/static", join(root, ".next/static"), {recursive: true});
+await cp("public/images", join(root, "public/images"), {recursive: true});
 await cp("generated/simulation.cjs", join(root, "generated/simulation.cjs"));
 await cp("generated/api.cjs", join(root, "generated/api.cjs"));
 for (const file of ["start.mjs", "capacity.mjs", "inbox.mjs", "checks.mjs", "monitor.mjs", "backup.sh", "restore.sh"]) {
