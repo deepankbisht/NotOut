@@ -23,11 +23,11 @@ test("main pages and an unranked tournament meet automated accessibility checks"
     await check(path);
     if (path === "/") {
       const desktop = page.viewportSize()!;
-      await page.getByRole("button", {name: "Switch to Pavilion"}).click();
+      await page.getByRole("button", {name: "Switch to Light mode"}).click();
       await check("Pavilion homepage");
       await page.setViewportSize({width: 375, height: 812});
       await check("Pavilion phone homepage");
-      await page.getByRole("button", {name: "Switch to Night Game"}).click();
+      await page.getByRole("button", {name: "Switch to Dark mode"}).click();
       await check("Night Game phone homepage");
       await page.setViewportSize(desktop);
     }
