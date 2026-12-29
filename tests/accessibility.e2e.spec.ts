@@ -41,7 +41,7 @@ test("main pages and an unranked tournament meet automated accessibility checks"
   }
   const season = archiveSeasons[0];
   const final = season.matches.find(({id}) => id === season.final)!;
-  for (const path of ["/", "/play", "/daily", "/rankings", "/how-to-play", "/about", "/squads",
+  for (const path of ["/", "/play", "/daily", "/multiplayer", "/rankings", "/how-to-play", "/about", "/squads",
     `/seasons/${season.year}`, `/squads/${season.champion}`, archiveMatchHref(season.year, final), "/free"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", {level: 1})).toBeVisible();
