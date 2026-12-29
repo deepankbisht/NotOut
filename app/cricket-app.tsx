@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import {
   battingBands, battingPositions, battingSlotIssue, canBowl, canCompleteDraft, clubColors, completeDraft, defaultBowlingOrder,
-  draftAvailability, lowerOrderStart, maxOverseas, playersById, playsAt, rerollLimit, roleNames, roles, rollDeck, squads, squadsById, validateLineup,
+  draftAvailability, lowerOrderStart, maxOverseas, nextPlayableRoll, playersById, playsAt, rerollLimit, roleNames, roles, rollDeck, squads, squadsById, validateLineup,
   type Challenge, type Formation, type Lineup, type Mode, type Player, type Role,
 } from "../lib/draft";
 import type {RunResult} from "../lib/simulation";
@@ -38,6 +38,7 @@ function newDraft(mode: Mode, day: string, squadId?: string): DraftState {
     lineup: {...blank, draft: mode === "practice" ? undefined : {seed: mode === "daily" ? day : "", picks: []}},
     squadId,
     draw: 0,
+    rerollsLeft: rerollLimit,
     revealed: mode === "practice",
   };
 }
@@ -156,18 +157,23 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
 
   const seed = lineup.draft?.seed ?? "";
   const deck = useMemo(() => mode === "practice" ? [] : rollDeck(mode, day, seed), [mode, day, seed]);
-  const squad = mode === "practice" ? squadsById.get(draft.squadId ?? "mi-2020")! : draft.revealed ? deck[draft.draw] : undefined;
   const slots = useMemo(() => lineup.ids.map((id) => playersById.get(id)), [lineup.ids]);
   const picked = slots.filter((player) => player !== undefined);
-  const available = useMemo(() => squad && draftAvailability(slots, squad.players, fieldMode ? deck.slice(draft.draw + 1) : undefined, lineup.formation),
-    [slots, squad, fieldMode, deck, draft.draw, lineup.formation]);
+  const current = useMemo(() => {
+    if (mode === "practice") {
+      const squad = squadsById.get(draft.squadId ?? "mi-2020")!;
+      return {draw: draft.draw, squad, available: draftAvailability(slots, squad.players, undefined, lineup.formation)};
+    }
+    if (draft.revealed) return nextPlayableRoll(slots, deck, draft.draw, lineup.formation);
+  }, [mode, draft.squadId, draft.revealed, draft.draw, deck, slots, lineup.formation]);
+  const {squad, available, draw = draft.draw} = current ?? {};
   const bowlers = lineup.bowlingOrder?.map((id) => playersById.get(id)!) ?? defaultBowlingOrder(picked.filter(canBowl));
   const bowlingOptions = bowlers.length;
   const overseas = picked.filter((player) => player.overseas).length;
   const issue = validateLineup(lineup, mode, day);
   const locked = mode === "daily" && Boolean(dailyResult);
   const full = picked.length === 11;
-  const rerolls = rerollLimit - (draft.draw - picked.length);
+  const rerolls = draft.rerollsLeft;
   const canReroll = rerolls > 0 && Boolean(available?.canReroll);
   const selected = pending ? playersById.get(pending) : undefined;
   const placements = selected ? (available?.placements.get(selected.id) ?? [])
@@ -198,7 +204,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   }
 
   function updateLineup(next: Lineup) {
-    save({...draft, lineup: next});
+    save({...draft, draw, lineup: next});
   }
 
   function focusDraft() {
@@ -222,7 +228,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
     // Fix the solo deck before checking feasibility so the first roll uses that same draw.
     const roll = formation && mode === "solo" && lineup.draft && !lineup.draft.seed
       ? {...lineup.draft, seed: newSoloSeed()} : lineup.draft;
-    const remaining = mode === "practice" ? undefined : rollDeck(mode, day, roll!.seed).slice(draft.draw);
+    const remaining = mode === "practice" ? undefined : rollDeck(mode, day, roll!.seed).slice(draw);
     if (formation && !canCompleteDraft(slots, remaining, formation)) {
       return fieldMode ? "The remaining rolls can’t fill this formation. Try another mix or use a flexible XI."
         : "This mix can’t fill the open batting slots with five bowling options. Adjust the counts or your picks.";
@@ -239,7 +245,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
     setPending(undefined);
     setRole("all");
     const seed = lineup.draft?.seed || (mode === "daily" ? day : newSoloSeed());
-    const next = {...draft, draw: draft.draw + Number(reroll), revealed: true};
+    const next = {...draft, draw: draw + Number(reroll), rerollsLeft: rerolls - Number(reroll), revealed: true};
     save({...next, lineup: {...lineup, draft: {seed, picks: lineup.draft?.picks ?? []}}});
   }
 
@@ -279,8 +285,8 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
     }
     if (!draft.revealed || !lineup.draft || player.squad !== squad?.id) return;
     save({
-      ...draft, draw: draft.draw + 1, revealed: false,
-      lineup: {...next, draft: {...lineup.draft, picks: [...lineup.draft.picks, {draw: draft.draw, id: player.id}]}},
+      ...draft, draw: draw + 1, revealed: false,
+      lineup: {...next, draft: {...lineup.draft, picks: [...lineup.draft.picks, {draw, id: player.id}]}},
     });
     setRole("all");
     if (ids.every(Boolean)) requestAnimationFrame(reviewLineup);
@@ -302,8 +308,12 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
     if (mismatch) return battingSlotIssue(mismatch.player, mismatch.position);
     const next = [...slots];
     [next[from], next[to]] = [next[to], next[from]];
-    if (!other && !canCompleteDraft(next, fieldMode ? deck.slice(draft.draw) : undefined, lineup.formation)) {
+    if (!other && !canCompleteDraft(next, fieldMode ? deck.slice(draw) : undefined, lineup.formation)) {
       return "That move would leave an open batting slot you can’t fill.";
+    }
+    if (fieldMode && !other) {
+      setPending(undefined);
+      setRole("all");
     }
     updateLineup({...lineup, ids: next.map((player) => player?.id ?? "")});
   }
@@ -416,7 +426,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
         <p className="eyebrow">THE DRAFT ROOM / {mode === "daily" ? "DAILY" : mode === "practice" ? "FREE" : "SOLO"}</p>
         <h1>{rival ? "Head-to-head" : inviting ? "Challenge a friend" : headings[mode]}</h1>
         <p>{rival ? "Build your XI to face the challenger in one match." : inviting ?
-          "Build your XI, appoint a captain and copy the challenge link. Your friend can play whenever they like." : mode === "daily" ? "Same squads and rolls for everyone." : fieldMode ? "Roll a squad. Pick one player. Build your playing XI." : "Mix players from any IPL season."}</p></div>
+          "Build your XI, appoint a captain and copy the challenge link. Your friend can play whenever they like." : mode === "daily" ? "Same squad order for everyone. Squads that can’t fit your XI are skipped." : fieldMode ? "Roll a squad. Pick one player. Build your playing XI." : "Mix players from any IPL season."}</p></div>
       {mode === "daily" ? <div className="deadline"><Clock3 size={17} /> Resets in <Countdown until={deadline} /></div>
         : <Link className="outline" href={fieldMode ? "/free" : "/play"}>{fieldMode ? "Free draft" : "Solo draft"}</Link>}
     </div>
@@ -496,7 +506,9 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
           <p>{rival ? "One T20. A tie goes to a Super Over." : inviting ? "Copy the link below your XI once you’ve named a captain." :
             <>Win {qualifyingWins} of {leagueMatches} league matches to reach the semifinal.</>}</p>
           <button className="primary" onClick={reviewLineup}><ListOrdered size={17} /> Review playing XI</button>
-        </div> : !squad ? <div className="roll-stage">
+        </div> : !squad && draft.revealed ? <p className="lineup-hint" role="alert">
+          No remaining squad can complete this XI. Adjust your formation or restart the draft.
+        </p> : !squad ? <div className="roll-stage">
           <div className="roll-prompt" aria-hidden="true"><Dices size={32} /></div>
           <h3>{picked.length ? "Roll for your next pick" : "Draw your first squad"}</h3>
           <p>Each roll reveals one IPL franchise and season.</p>
@@ -556,10 +568,10 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
           </div>
           {battingSlot >= lowerOrderStart && <p className="lineup-hint">Nos. 8–11 accept any bowler or all-rounder who played that season.</p>}
           {picked.length === 10 && <p className="lineup-hint">Pick {finalRole} who can bat at No. {slots.findIndex((player) => !player) + 1}.</p>}
-          {!full && !canPick && <p className="lineup-hint">
-            {fieldMode ? canReroll ? "Re-roll for a squad that can complete your XI." : "Undo your last pick to leave room for a valid XI."
-              : "Try another squad or replace an earlier pick to complete your XI."}
+          {fieldMode && rerolls > 0 && !canReroll && <p className="lineup-hint">
+            No other squad can complete your XI from here.
           </p>}
+          {!fieldMode && !canPick && <p className="lineup-hint">Try another squad or replace an earlier pick to complete your XI.</p>}
           {!full && canPick && !eligibleCount && !battingSlot && <p className="lineup-hint">Switch to All players to see eligible picks.</p>}
           {roster.length ? <div className="table-scroll roster-scroll">
             <table className="draft-table" aria-label={`${squad.club} ${squad.year} player roster`}>
