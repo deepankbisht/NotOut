@@ -158,6 +158,32 @@ test("two replicas share a signed session, one ranked insert, cache invalidation
   });
 });
 
+test("a multiplayer room follows signed browser seats across two web replicas", async () => {
+  await withServers(2, async ([first,second]) => {
+    const post = (origin:string, data:object, cookie="") => fetch(origin+"/api/rooms", {
+      method:"POST",headers:{"content-type":"application/json",cookie},body:JSON.stringify(data),
+    });
+    const created = await post(first,{action:"create",size:2,seconds:30,blind:false,name:"One"});
+    assert.equal(created.status,201);
+    const cookie = created.headers.get("set-cookie")!.split(";")[0];
+    const {room:{code}} = await created.json();
+    const joined = await post(second,{action:"join",code,name:"Two"});
+    assert.equal(joined.status,200);
+    const other = joined.headers.get("set-cookie")!.split(";")[0];
+    const responses = await Promise.all([post(first,{action:"ready",code,plan:"balanced",revision:2},other),
+      post(second,{action:"ready",code,plan:"death",revision:2},cookie)]);
+    assert.deepEqual(responses.map(res=>res.status),[200,200]);
+    const started = await post(second,{action:"start",revision:4,code},cookie);
+    assert.equal(started.status,200);
+    const rolls = await Promise.all([first,second].map(url=>post(url,{action:"roll",code,revision:5},cookie)));
+    assert.deepEqual(rolls.map(res=>res.status).sort(),[200,409]);
+    const state = await (await fetch(first+"/api/rooms?code="+code,{headers:{cookie:other}})).json();
+    assert.equal(state.room.me,1);
+    assert.equal(state.room.revision,6);
+    assert.ok(Object.keys(state.room.options).length);
+  });
+});
+
 test("the dedicated game listener enforces the same boundaries and reports only aggregate metrics", async () => {
   await withServers(1, async ([base]) => {
     const api = base + "/api/game";
