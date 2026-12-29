@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import {useEffect, useRef, useState} from "react";
-import {ArrowDown, ArrowRight, ArrowUpRight, CalendarDays, Dices, Swords, UsersRound} from "lucide-react";
+import {ArrowDown, ArrowRight, ArrowUpRight, CalendarDays, Dices, Swords, Trophy, UsersRound} from "lucide-react";
 
 export function GameModes({seasons, squads}: {seasons: number; squads: number}) {
   const modes = [
@@ -14,6 +14,8 @@ export function GameModes({seasons, squads}: {seasons: number; squads: number}) 
       text: `Pick any player from ${squads} IPL squads.`, detail: "Choose a franchise and season for each pick."},
     {href: "/free?invite=1", name: "Challenge a friend", Icon: Swords, action: "Build your XI", tag: "SETTLE IT ON THE PITCH",
       text: "Play a single T20 against their XI.", detail: "Pick your team and send a challenge link to a friend."},
+    {href: "/multiplayer", name: "Multiplayer", Icon: Trophy, action: "Open multiplayer", tag: "ONE ROOM. ONE CUP.",
+      text: "Draft live with friends.", detail: "Play a final or a knockout cup with up to 16 teams."},
   ];
   const [preview, setPreview] = useState(0);
   const hoverTimer = useRef<number>(undefined);

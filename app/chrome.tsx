@@ -12,6 +12,7 @@ const links = [
   {href: "/play", label: "Solo"},
   {href: "/daily", label: "Daily"},
   {href: "/free", label: "Free"},
+  {href: "/multiplayer", label: "Multiplayer"},
   {href: "/rankings", label: "Rankings"},
   {href: "/squads", label: "Archive"},
 ];

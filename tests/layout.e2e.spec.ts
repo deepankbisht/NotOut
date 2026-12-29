@@ -24,7 +24,7 @@ test("both appearances show the cricket hero and XI builder, and switching keeps
     await expect(logo).toBeInViewport({ratio: 1});
     await expect(night).toBeVisible();
     await expect(field).toBeVisible();
-    await expect(page.getByRole("region", {name: "Game modes"}).getByRole("link")).toHaveCount(4);
+    await expect(page.getByRole("region", {name: "Game modes"}).getByRole("link")).toHaveCount(5);
     await night.click();
   }
   await pavilion.click();
@@ -90,14 +90,14 @@ test("roster actions stay on one line and inside their cell", async ({page}) => 
   }
 });
 
-test("the home page offers four game modes and a link to the selected leaderboard", async ({page}) => {
+test("the home page offers five game modes and a link to the selected leaderboard", async ({page}) => {
   await page.setViewportSize({width: 360, height: 780});
   await page.goto("/");
   const modes = page.getByRole("region", {name: "Game modes"});
   const choices = modes.getByRole("link");
-  await expect(choices).toHaveCount(4);
+  await expect(choices).toHaveCount(5);
   expect(await choices.evaluateAll(items => items.map(item => item.getAttribute("href"))))
-    .toEqual(["/play", "/daily", "/free", "/free?invite=1"]);
+    .toEqual(["/play", "/daily", "/free", "/free?invite=1", "/multiplayer"]);
   const board = page.getByRole("region", {name: "IPL rankings"});
   await board.getByRole("button", {name: "All-time"}).click();
   await board.getByRole("link", {name: /View full rankings/}).click();
@@ -108,7 +108,7 @@ test("the home page offers four game modes and a link to the selected leaderboar
 test("navigation, archive and draft pages fit phone and tablet viewports", async ({page}) => {
   const season = archiveSeasons[0];
   const final = season.matches.find(({id}) => id === season.final)!;
-  const paths = ["/", "/play", "/free", "/daily", "/how-to-play", "/about", "/rankings", "/squads",
+  const paths = ["/", "/play", "/free", "/daily", "/multiplayer", "/how-to-play", "/about", "/rankings", "/squads",
     `/seasons/${season.year}`, `/squads/${season.champion}`, archiveMatchHref(season.year, final)];
   const failures: string[] = [];
   page.on("pageerror", (error) => failures.push(error.message));

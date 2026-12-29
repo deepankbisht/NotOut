@@ -7,7 +7,7 @@ test("every home mode opens in the chosen theme and switching keeps the XI", asy
   const html = page.locator("html");
   await page.goto("/");
   const modes = page.getByRole("region", {name: "Game modes"});
-  for (const target of ["/play", "/daily", "/free?invite=1", "/free"]) {
+  for (const target of ["/play", "/daily", "/free?invite=1", "/multiplayer", "/free"]) {
     await expect(html).toHaveAttribute("data-theme", theme);
     await modes.locator(`a[href="${target}"]`).click();
     await expect(page).toHaveURL(target);
