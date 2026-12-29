@@ -32,6 +32,8 @@ export default function About() {
           {" "}<Link href="/daily">Daily Draft</Link> until the draw closes.</p>
       </section>
       <section><h2>Unranked play</h2>
+        <p>In <Link href="/multiplayer">Multiplayer</Link>, other room members see your team name, picks and results. The server associates your seat with your browser cookie. Rooms expire after four hours. This tab remembers your last room code so you can rejoin.</p>
+        <p>Share the room link only with friends. If you set a room password, send it separately and use a new one just for this game.</p>
         <p>The server simulates Solo, Free and head-to-head games without saving them on the rankings.</p>
         <p>Anyone with an XI or challenge link can read and reuse the selected players, captain, keeper and bowling plan.
           The link leaves out your team name and browser cookie. Shared links can appear in browser history and server request logs.</p>
