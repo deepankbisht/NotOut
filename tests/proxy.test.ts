@@ -76,6 +76,8 @@ test("local HTTPS edge serves the release and game, protects cookies and denies 
       assert.match(String(page.headers["content-security-policy"]), /nonce-/);
       assert.match(String(page.headers["cache-control"]), /no-store/);
       assert.equal((await call("/internal/metrics")).status, 404);
+      assert.equal((await call("/api/rooms?code=invalid")).status, 400);
+      assert.equal((await call("/api/rooms?code=ABCDEFG", {origin: "https://different.example"})).status, 403);
       assert.equal((await call("/api/game", {origin: "https://different.example"})).status, 403);
       assert.equal((await call("/api/game", {}, "x".repeat(8193))).status, 413);
       // A stale backup should fail the health monitor even if every game process is ready.
