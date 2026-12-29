@@ -126,6 +126,22 @@ test("a practice submission returns scorecards for both XIs without saving a ran
   expect((await daily.json()).result).toBeNull();
 });
 
+test("a full tournament carries Warner's 2023 rating into every scorecard", async ({request}) => {
+  const lineup = practiceLineup();
+  const warner = "dc-2023-dcce6f09";
+  lineup.ids[2] = lineup.ids[0];
+  lineup.ids[0] = warner;
+  const response = await request.post(game, {data: {mode: "practice", lineup}});
+  expect(response.ok()).toBe(true);
+  const {result}: {result: RunResult} = await response.json();
+  const rating = {role: "BAT", performance: 88, impact: 80, overall: 86};
+  expect(result.playerRatings?.find(p => p.id === warner)).toMatchObject({gamesRated: 14, rating});
+  expect(result.matches.length).toBeGreaterThanOrEqual(14);
+  for (const match of result.matches) {
+    expect(match.stats.find(p => p.id === warner)?.rating).toEqual(rating);
+  }
+});
+
 test("a six-match season is capped in every match and the tournament summary", async ({request}) => {
   const lineup = practiceLineup();
   const pathirana = "csk-2024-64839cb3";

@@ -38,10 +38,11 @@ export default function HowToPlayPage() {
         <p>Each board shows the top 100 and your best position. At midnight IST, the daily draw resets and the previous day’s lineups become public. Open a past team to try its XI.</p></section>
       <section className="rules-points"><h2>Player ratings</h2>
         <p>Each role uses {performanceWeight * 100}% season performance and {impactWeight * 100}% season impact.</p>
-        <ul><li><strong>Batters</strong> earn their rating through runs and scoring rate relative to the season and innings phase.</li>
-          <li><strong>Bowlers</strong> earn their rating through wickets and runs saved relative to the season and innings phase.</li>
-          <li><strong>All-rounders</strong> get equal weight for batting and bowling.</li>
-          <li><strong>Wicketkeepers</strong> get 75% from batting and 25% from catches and stumpings.</li></ul>
+        <ul><li><strong>Batters</strong> earn points for total runs, runs per match, scoring rate and protecting their wicket.</li>
+          <li><strong>Bowlers</strong> earn points for total wickets, wickets per match and runs saved.</li>
+          <li><strong>All-rounders</strong> keep the score from their stronger skill and earn extra credit for contributions with the other.</li>
+          <li><strong>Wicketkeepers</strong> build on their batting score with catches and stumpings.</li></ul>
+        <p>We compare scoring rates and dismissals with the same phase of that IPL season. Impact gives extra weight to the powerplay and death overs.</p>
         <p>Higher ratings require a minimum number of matches in the same IPL season.</p>
         <dl className="rating-thresholds" aria-label="Minimum matches for each rating">
           {ratingThresholds.map(({rating, matches}) => <div key={rating}>

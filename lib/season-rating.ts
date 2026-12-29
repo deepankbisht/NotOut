@@ -42,45 +42,76 @@ const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 const runTotal = (counts: number[]) => sum(counts.map((count, i) => count * ballValues[i]));
 
-function battingRating(player: SeasonProfile, phaseRuns: number[]): Components {
-  if (!player.balls) return {performance: 0, impact: 0};
-  const batSurplus = player.batting.map((counts, phase) => runTotal(counts) - sum(counts) * phaseRuns[phase]);
+type Phase = {runsPerBall: number; wicketsPerBall: number};
+const weighted = (values: number[]) => sum(values.map((value, i) => value * phaseWeights[i]));
+const limit = (value: number, bound: number) => Math.max(-bound, Math.min(bound, value));
+
+// Leave room at the top so a strong season and an exceptional one can still differ.
+function scale(points: number) {
+  const score = points <= 86 ? points : 86 + (points - 86) * .6;
+  return Math.max(0, Math.min(playerScale, score));
+}
+
+// Compare output to 600 runs or 24 wickets over 15 matches. Totals and output
+// per match carry independent weight. Neither a long schedule nor a short burst
+// can supply all the performance points on its own.
+function production(total: number, benchmark: number, matches: number, efficiency: number, pressure: number): Components {
+  const volume = total / benchmark;
+  const pace = volume * 15 / matches;
   return {
-    performance: clamp(.45 + 1.5 * sum(batSurplus) / (player.balls + 60) + (player.runs / player.matches - 15) / 73),
-    impact: clamp(.16 + (player.runs * .56 + sum(batSurplus.map((value, phase) => value * phaseWeights[phase])))
-      / (player.matches * 41)),
+    performance: scale(48 + Math.min(32, 26 * volume) + Math.min(24, 20 * pace) + efficiency),
+    impact: scale(34 + Math.min(60, 50 * pace) + limit(pressure / (matches + 2), 30)),
   };
 }
 
-function bowlingRating(player: SeasonProfile, phaseRuns: number[]): Components {
-  if (!player.delivered) return {performance: 0, impact: 0};
-  const bowlSavings = player.bowling.map((counts, phase) => sum(counts) * phaseRuns[phase] - runTotal(counts));
-  const pressureWickets = sum(player.bowling.map((counts, phase) => counts[7] * phaseWeights[phase]));
-  return {
-    performance: clamp(.35 + 1.59 * sum(bowlSavings) / (player.delivered + 64) + player.wickets / player.matches * .285),
-    impact: clamp(.15 + (pressureWickets * 10 + sum(bowlSavings.map((value, phase) => value * phaseWeights[phase])))
-      / (player.matches * 31)),
-  };
+function battingRating(player: SeasonProfile, phases: Phase[]): Components {
+  // Compare like-for-like legal deliveries. Bin 7 contains bowler-credited
+  // dismissals, so survival is measured against that same risk in each phase.
+  const surplus = player.batting.map((counts, i) => runTotal(counts) - sum(counts) * phases[i].runsPerBall);
+  const wicketsSaved = player.batting.map((counts, i) => sum(counts) * phases[i].wicketsPerBall - counts[7]);
+  const sample = player.balls + 60;
+  const efficiency = limit(43 * sum(surplus) / sample, 14) + limit(200 * sum(wicketsSaved) / sample, 6);
+  const pressure = 1.7 * (weighted(surplus) + 6 * weighted(wicketsSaved));
+  return production(player.runs, 600, player.matches, efficiency, pressure);
 }
 
-function weightedComponents(first: Components, second: Components, weight: number): Components {
-  return {
-    performance: first.performance * weight + second.performance * (1 - weight),
-    impact: first.impact * weight + second.impact * (1 - weight),
-  };
+function bowlingRating(player: SeasonProfile, phases: Phase[]): Components {
+  const savings = player.bowling.map((counts, i) => sum(counts) * phases[i].runsPerBall - runTotal(counts));
+  // Every wicket already counts towards output. Only add the phase premium here.
+  const pressureWickets = sum(player.bowling.map((counts, i) => counts[7] * (phaseWeights[i] - 1)));
+  const efficiency = limit(58 * sum(savings) / (player.delivered + 60), 17);
+  return production(player.wickets, 24, player.matches, efficiency, 1.7 * weighted(savings) + 27 * pressureWickets);
 }
 
-function roleComponents(player: SeasonProfile, phaseRuns: number[]): Components {
+// A productive second skill can close up to half the gap to 99. A player
+// who wasn't asked to bowl or bat keeps their specialist score.
+function allRounderScore(bat: number, bowl: number) {
+  const primary = Math.max(bat, bowl);
+  const secondary = clamp((Math.min(bat, bowl) - 48) / 40);
+  return primary + (playerScale - primary) * .5 * secondary;
+}
+
+function roleComponents(player: SeasonProfile, phases: Phase[]): Components {
   switch (player.role) {
     case "BAT":
-      return battingRating(player, phaseRuns);
+      return battingRating(player, phases);
     case "BOWL":
-      return bowlingRating(player, phaseRuns);
-    case "AR":
-      return weightedComponents(battingRating(player, phaseRuns), bowlingRating(player, phaseRuns), .5);
+      return bowlingRating(player, phases);
+    case "AR": {
+      if (!player.delivered) return battingRating(player, phases);
+      if (!player.balls) return bowlingRating(player, phases);
+      const bat = battingRating(player, phases);
+      const bowl = bowlingRating(player, phases);
+      return {
+        performance: allRounderScore(bat.performance, bowl.performance),
+        impact: allRounderScore(bat.impact, bowl.impact),
+      };
+    }
     case "WK": {
+      const batting = battingRating(player, phases);
       const keeping = clamp((player.catches + player.stumpings * 1.5) / (player.matches * 1.3));
-      return weightedComponents(battingRating(player, phaseRuns), {performance: keeping, impact: keeping}, .75);
+      const withGloves = (score: number) => score + (playerScale - score) * .25 * keeping;
+      return {performance: withGloves(batting.performance), impact: withGloves(batting.impact)};
     }
   }
 }
@@ -90,10 +121,14 @@ export function earnedSeasonRating({performance, impact}: Components) {
 }
 
 export function seasonRating(player: SeasonProfile, baseline: number[][]): Rating {
-  const phaseRuns = baseline.map((counts) => runTotal(counts) / sum(counts));
-  const components = roleComponents(player, phaseRuns);
-  const performance = Math.round(components.performance * playerScale);
-  const impact = Math.round(components.impact * playerScale);
+  if (!player.matches) return {role: player.role, performance: 0, impact: 0, overall: 0};
+  const phases = baseline.map(counts => {
+    const balls = sum(counts) || 1;
+    return {runsPerBall: runTotal(counts) / balls, wicketsPerBall: counts[7] / balls};
+  });
+  const components = roleComponents(player, phases);
+  const performance = Math.round(components.performance);
+  const impact = Math.round(components.impact);
   const score = earnedSeasonRating({performance, impact});
   const next = ratingThresholds.find(({matches}) => player.matches < matches);
   const overall = next ? Math.min(score, next.rating - 1) : score;

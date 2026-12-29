@@ -35,6 +35,18 @@ test("Free Draft searches past seasons, protects eligibility and previews streng
   await expect(page.getByRole("button", {name: /Virat Kohli · RCB 2017/})).toBeDisabled();
 });
 
+test("Warner's 516-run season has the same rating in the archive and Free Draft", async ({page}) => {
+  await page.goto("/squads/dc-2023");
+  const row = page.getByRole("row").filter({hasText: "David Warner"});
+  await expect(row.getByRole("cell", {name: "516", exact: true})).toBeVisible();
+  const rating = row.getByRole("cell").last();
+  await expect(rating).toHaveText("86");
+  await expect(rating).toHaveAttribute("title", /Season performance 88 · Season impact 80/);
+  await page.goto("/free");
+  await page.getByRole("searchbox", {name: "Search all IPL players"}).fill("Warner 2023");
+  await expect(page.getByRole("button", {name: /David Warner · DC 2023/}).locator("strong")).toHaveText("86");
+});
+
 test("the archive and Free Draft agree on the rating limit for a short season", async ({page}) => {
   await page.goto("/squads/csk-2024");
   const row = page.getByRole("row").filter({hasText: "Matheesha Pathirana"});
