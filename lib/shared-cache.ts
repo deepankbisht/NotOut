@@ -51,6 +51,27 @@ export async function reserveReport(browser: string) {
   }));
 }
 
+export async function reserveRoomAction(browser: string, entry: boolean) {
+  const bucket = prefix + (entry ? "room-entry:" : "room-write:");
+  return Number(await (await shared()).eval(reserve, {
+    keys:[bucket + "all", bucket + browser], arguments:entry ? ["600","20"] : ["12000","100"],
+  }));
+}
+
+export async function sharedRoom(code: string) {
+  return (await shared()).get(prefix + "room:" + code);
+}
+
+// The expiry stays anchored to creation, including across replicas and retries.
+export async function saveSharedRoom(code: string, previous: string | null, snapshot: string, expires: number) {
+  if (expires <= Date.now()) return false;
+  return Number(await (await shared()).eval(`
+    if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] then return 0 end
+    redis.call('SET', KEYS[1], ARGV[2], 'PXAT', ARGV[3])
+    return 1
+  `, {keys:[prefix + "room:" + code], arguments:[previous ?? "", snapshot, String(expires)]})) === 1;
+}
+
 const generation = prefix + "generation";
 export async function invalidateBoards() {
   if (!process.env.CRICKET_REDIS_URL) return;

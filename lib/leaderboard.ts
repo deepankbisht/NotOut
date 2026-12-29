@@ -32,6 +32,10 @@ function store() {
   connection.exec(`
     PRAGMA busy_timeout=5000;
     PRAGMA journal_mode=WAL;
+    CREATE TABLE IF NOT EXISTS multiplayer_rooms (
+      code TEXT PRIMARY KEY, expires INTEGER NOT NULL, snapshot TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS multiplayer_expiry ON multiplayer_rooms(expires);
     CREATE TABLE IF NOT EXISTS reports (
       id TEXT PRIMARY KEY, created INTEGER NOT NULL, kind TEXT NOT NULL, board TEXT NOT NULL,
       version TEXT NOT NULL, day TEXT NOT NULL, team_name TEXT NOT NULL, matched_browser TEXT NOT NULL,
@@ -64,6 +68,26 @@ function store() {
   migrate(connection);
   database = connection;
   return connection;
+}
+
+export function localRoom(code: string) {
+  const db = store();
+  const now = Date.now();
+  db.prepare("DELETE FROM multiplayer_rooms WHERE expires <= ?").run(now);
+  const row = db.prepare("SELECT snapshot FROM multiplayer_rooms WHERE code = ?").get(code);
+  return row ? String(row.snapshot) : null;
+}
+
+export function saveLocalRoom(code: string, previous: string | null, snapshot: string, expires: number) {
+  const db = store();
+  const now = Date.now();
+  if (expires <= now) return false;
+  if (previous === null) {
+    db.prepare("DELETE FROM multiplayer_rooms WHERE expires <= ?").run(now);
+    return db.prepare("INSERT OR IGNORE INTO multiplayer_rooms VALUES (?, ?, ?)").run(code, expires, snapshot).changes === 1;
+  }
+  return db.prepare("UPDATE multiplayer_rooms SET snapshot = ?, expires = ? WHERE code = ? AND snapshot = ? AND expires > ?")
+    .run(snapshot, expires, code, previous, now).changes === 1;
 }
 
 export function saveReport(report: Report, browser: string) {
