@@ -14,7 +14,9 @@ test("Solo blind draft hides season clues and persists until restart", async ({p
   await roster.getByRole("button", {name: /^Select /, disabled: false}).first().click();
   await page.getByRole("group", {name: /Available batting slots/}).getByRole("button").first().click();
   await expect(page.getByText("Ratings hidden until results")).toBeVisible();
-  await page.getByRole("button", {name: "Undo last pick"}).click();
+  await expect(page.getByRole("button", {name: /undo/i})).toHaveCount(0);
+  await page.getByRole("button", {name: "Roll squad"}).click();
+  await expect(roster).toBeVisible();
   await expect(roster.getByRole("columnheader", {name: "Rating"})).toHaveCount(0);
   await page.getByRole("button", {name: "Restart XI"}).click();
   await expect(page.getByRole("button", {name: "Classic"})).toBeEnabled();
@@ -197,32 +199,34 @@ test("leaving a pending simulation does not redirect away from the new page", as
   await expect(page).toHaveURL(/\/how-to-play$/);
 });
 
-async function draftXI(page: Page, undo = false) {
+async function draftXI(page: Page, rerollFirst = false) {
   const roll = page.getByRole("button", {name: "Roll squad"});
   const reroll = page.getByRole("button", {name: "Re-roll", exact: true});
   for (let index = 0; index < 11; index++) {
     await roll.click();
-    if (undo && !index) await reroll.click();
+    if (rerollFirst && !index) {
+      await reroll.click();
+      await expect(page.getByText("2 re-rolls left")).toBeVisible();
+    }
     const eligible = page.getByRole("table").getByRole("button", {name: /^Select /, disabled: false});
-    while (!(await eligible.count())) await reroll.click();
+    await expect(eligible.first()).toBeVisible();
     await eligible.first().click();
     const places = page.getByRole("group", {name: /Available batting slots/});
     await places.getByRole("button").first().click();
-    if (undo && !index) {
-      await page.getByRole("button", {name: "Undo last pick"}).click();
-      await expect(page.getByText("2 re-rolls left")).toBeVisible();
-      await eligible.first().click();
-      await places.getByRole("button").first().click();
+    if (!index) {
+      await expect(page.getByRole("heading", {name: "Pick 2 of 11"})).toBeVisible();
+      await expect(page.getByRole("button", {name: /undo/i})).toHaveCount(0);
     }
   }
   await expect(page.getByRole("heading", {name: "Draft complete"})).toBeVisible();
+  await expect(page.getByRole("button", {name: /undo/i})).toHaveCount(0);
   const play = page.getByRole("button", {name: "Play tournament"});
   await expect(play).toBeDisabled();
   await page.getByRole("button", {name: /^Appoint .+ captain$/}).first().click();
   return play;
 }
 
-test("a complete Solo draft supports undo, re-rolls, captain selection and submission", async ({page}) => {
+test("a complete Solo draft supports re-rolls, captain selection and submission", async ({page}) => {
   await page.goto("/play");
   const play = await draftXI(page, true);
   await play.click();
@@ -344,6 +348,8 @@ test("a mobile pick near the bottom of a roster brings the next roll back into v
   await expect(place).toBeInViewport();
   await place.click();
   await expect(roll).toBeInViewport();
+  await expect(page.getByRole("button", {name: "Restart XI"})).toBeVisible();
+  await expect(page.getByRole("button", {name: /undo/i})).toHaveCount(0);
 });
 
 test("mobile Review XI shows the entire pitch and a way back to the selected squad", async ({page}) => {
@@ -382,7 +388,7 @@ test("Solo can roll over a local phone connection without randomUUID", async ({p
   await expect(page.getByRole("table", {name: /player roster/})).toBeVisible();
 });
 
-test("a custom Solo formation survives rolls and undo through the last legal pick", async ({page}) => {
+test("a custom Solo formation survives re-rolls through the last legal pick", async ({page}) => {
   await page.goto("/play");
   await page.getByRole("button", {name: "Set formation"}).click();
   await page.getByRole("button", {name: "Bat deep"}).click();

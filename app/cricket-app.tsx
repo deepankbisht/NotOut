@@ -5,7 +5,7 @@ import {useRouter} from "next/navigation";
 import {useEffect, useMemo, useRef, useState, type CSSProperties} from "react";
 import {
   ArrowUp, Check, ChevronsUpDown, Clock3, Dices, Flag, Globe2,
-  ListOrdered, RotateCcw, Shield, Target, Trophy, Undo2, X,
+  ListOrdered, RotateCcw, Shield, Target, Trophy, X,
 } from "lucide-react";
 import {
   battingBands, battingPositions, battingSlotIssue, canBowl, canCompleteDraft, clubColors, completeDraft, defaultBowlingOrder,
@@ -249,19 +249,11 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
     save({...next, lineup: {...lineup, draft: {seed, picks: lineup.draft?.picks ?? []}}});
   }
 
-  function removePlayer(id: string, rewind?: number) {
+  function removePlayer(id: string) {
     const ids = lineup.ids.map((playerId) => playerId === id ? "" : playerId);
     const keeper = lineup.keeper === id ? ids.find((playerId) => playersById.get(playerId)?.role === "WK") ?? "" : lineup.keeper;
     const next = {...lineup, ids, keeper, captain: lineup.captain === id ? "" : lineup.captain};
-    if (rewind !== undefined && lineup.draft) {
-      save({
-        ...draft, draw: rewind, revealed: true,
-        lineup: {...next, draft: {...lineup.draft, picks: lineup.draft.picks.slice(0, -1)}},
-      });
-      setPending(undefined);
-      setRole("all");
-      focusDraft();
-    } else if (full) {
+    if (full) {
       save({...draft, squadId: playersById.get(id)?.squad, lineup: next});
       setRole("all");
       setBattingSlot(lineup.ids.indexOf(id) + 1);
@@ -405,7 +397,6 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
     }
   }
 
-  const lastPick = lineup.draft?.picks.at(-1);
   const isEligible = (player: Player) => available?.issues.get(player.id) === null;
   const roster = squad?.players.filter((player) => (role === "all" || player.role === role)
     && (!battingSlot || available?.placements.get(player.id)?.includes(battingSlot))
@@ -679,7 +670,6 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
             disabled={Boolean(issue) || waiting || playing || !ready}><Trophy size={17} /> {checking ? "Checking result…" : playing ? "Simulating…" : rival ? "Play head-to-head" : "Play tournament"}</button>
         </div>
         <div className="lineup-actions">
-          {lastPick && <button className="quiet" onClick={() => removePlayer(lastPick.id, lastPick.draw)}><Undo2 size={15} /> Undo last pick</button>}
           {(picked.length > 0 || fieldMode && draft.revealed) && <button className="quiet" onClick={() => {
             clearRun(mode);
             setLastRun(undefined);
