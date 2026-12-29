@@ -1,0 +1,91 @@
+import {test, expect, type APIRequestContext} from "@playwright/test";
+import type {RoomView} from "../lib/multiplayer";
+import {playersById} from "../lib/draft";
+
+const url = "/api/rooms";
+const host = {action:"create",size:4,blind:false,seconds:30,name:"Goa",password:"private-innings"};
+test("sixteen independent browsers can fill one room and mark ready together", async ({request,playwright,baseURL})=>{
+  const guests = await Promise.all(Array.from({length:15},()=>playwright.request.newContext({baseURL})));
+  try {
+    const created = await request.post(url,{data:{...host,size:16,password:""}});
+    const {room:{code}} = await created.json();
+    const joins = await Promise.all(guests.map((api,i)=>api.post(url,{data:{action:"join",code,name:"Squad "+i}})));
+    expect(joins.map(r=>r.status())).toEqual(Array(15).fill(200));
+    const ready = await Promise.all([request,...guests].map(api=>api.post(url,{data:{action:"ready",code,revision:16,plan:"balanced"}})));
+    expect(ready.map(r=>r.status())).toEqual(Array(16).fill(200));
+    const start = await request.post(url,{data:{action:"start",code,revision:32}});
+    const {room} = await start.json();
+    expect(room.seats).toHaveLength(16);
+    expect(room.phase).toBe("draft");
+    expect(room.seats.every((s:RoomView["seats"][number])=>s.ready && !s.cpu)).toBe(true);
+  } finally {
+    await Promise.all(guests.map(api=>api.dispose()));
+  }
+});
+
+test("a private room protects its state, accepts one competing pick and shares one cup", async ({request,playwright,baseURL})=>{
+  const guest = await playwright.request.newContext({baseURL});
+  const outsider = await playwright.request.newContext({baseURL});
+  try {
+    expect((await request.post(url,{data:host, headers:{origin:"https://example.com"}})).status()).toBe(403);
+    expect((await request.post(url,{data:{...host,size:7}})).status()).toBe(400);
+    expect((await request.post(url,{data:{...host,name:" ".repeat(9000)}})).status()).toBe(413);
+    const created = await request.post(url,{data:host});
+    expect(created.status()).toBe(201);
+    expect(created.headers()["cache-control"]).toContain("no-store");
+    expect(await created.text()).not.toMatch(/private-innings|passwordHash|members|reserves|"seed"/);
+    let room: RoomView = (await created.json()).room;
+    const code = room.code;
+    const read = url+"?code="+code;
+    const action = (api:APIRequestContext, action:string, fields={}) =>
+      api.post(url,{data:{action,code,revision:room.revision,...fields}});
+    const update = async (api:APIRequestContext, kind:string, fields={})=>{
+      const res = await action(api,kind,fields);
+      expect(res.status(),(await res.text()).slice(0,130)).toBe(200);
+      room = (await res.json()).room;
+    };
+    expect((await guest.get(read)).status()).toBe(403);
+    expect((await action(guest,"join",{name:"Mumbai",password:"fake"})).status()).toBe(403);
+    await update(guest,"join",{name:"Mumbai",password:host.password});
+    expect(room.me).toBe(1);
+    expect((await action(guest,"start")).status()).toBe(403);
+    const ready = await Promise.all([request,guest].map(api=>action(api,"ready",{plan:"balanced"})));
+    expect(ready.map(r=>r.status())).toEqual([200,200]);
+    room = (await (await request.get(read)).json()).room;
+    await update(request,"start");
+    expect(room.seats.filter(s=>s.cpu)).toHaveLength(2);
+    expect((await action(guest,"roll")).status()).toBe(403);
+    expect((await action(outsider,"roll")).status()).toBe(403);
+    expect((await outsider.get(read)).status()).toBe(403);
+    const taken = new Set<string>();
+    for(let i=0;i<22;i++) {
+      const api = i%2 ? guest : request;
+      await update(api,"roll");
+      if(i===0) await update(api,"reroll");
+      const options = Object.entries(room.options!);
+      for (const [id] of options) expect(taken.has(playersById.get(id)!.person)).toBe(false);
+      const [[id,[position]]] = options;
+      taken.add(playersById.get(id)!.person);
+      if (!i) {
+        expect((await action(api,"pick",{id:"__proto__",position})).status()).toBe(400);
+        const pair = await Promise.all([1,2].map(()=>action(api,"pick",{id,position})));
+        expect(pair.map(p=>p.status()).sort()).toEqual([200,409]);
+        room = (await (await api.get(read)).json()).room;
+      } else await update(api,"pick",{id,position});
+    }
+    expect(room.phase).toBe("confirm");
+    const confirm = (i:number) => {
+      const {ids,keeper} = room.seats[i].lineup;
+      return {ids,keeper,captain:ids[0]};
+    };
+    expect((await action(request,"confirm",confirm(1))).status()).toBe(400);
+    const locked = await Promise.all([request,guest].map((api,i)=>action(api,"confirm",confirm(i))));
+    expect(locked.map(r=>r.status())).toEqual([200,200]);
+    const [a,b] = await Promise.all([request,guest].map(async api=>(await (await api.get(read)).json()).room as RoomView));
+    expect(a.fixtures).toEqual(b.fixtures);
+    expect(a.fixtures).toHaveLength(3);
+    expect(a.fixtures.at(-1)?.result.matches[0].opponentStats).toHaveLength(11);
+    expect((await (await request.get(read+"&since="+a.revision)).json()).unchanged).toBe(true);
+    expect((await (await request.get("/api/game")).json()).result).toBeNull();
+  } finally {await guest.dispose();await outsider.dispose();}
+});
