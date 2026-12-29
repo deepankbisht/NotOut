@@ -8,6 +8,7 @@ export function matchMargin(match: Match) {
   if (match.result === "Tied") return "Match tied";
   if (match.margin === "Super Over") return `${match.result} in the Super Over`;
   if (match.margin === "Higher league seed") return `${match.result} on league seeding`;
+  if (match.margin === "Higher bracket seed") return `${match.result} on bracket seeding`;
   return `${match.result} by ${match.margin}`;
 }
 
