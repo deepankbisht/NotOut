@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {battingPositions, canBowl, canCompleteDraft, completeDraft, draftAvailability, freeSlotMatches, isFormation,
-  playersById, roleCounts, rollDeck, seasonXI, validateLineup, type Formation, type Player} from "../../lib/draft";
+  nextPlayableRoll, playersById, roleCounts, rollDeck, seasonXI, squadsById, validateLineup, type Formation, type Player} from "../../lib/draft";
 import {practiceLineup} from "../lineups";
 
 const empty = () => battingPositions.map<Player | undefined>(() => undefined);
@@ -43,6 +43,26 @@ test("slot filters, quick fill and final validation all enforce the requested ro
   assert.match(draftAvailability(first, [extra], undefined, onlyOne).issues.get(extra.id)!, /formation/);
 });
 
+test("rolls skip squads that would strand a later slot and keep the original draw numbers", () => {
+  const xi = practiceLineup().ids.map(id => playersById.get(id)!);
+  const slots = xi.map((p, i) => i === 0 || i === 3 ? undefined : p);
+  const [opener, , , batter] = xi;
+  const squad = (player: Player) => ({...squadsById.get(player.squad)!, players: [player]});
+  // This version of the only available opener can play only at No. 4.
+  const deck = [squad({...opener, id: "other-season", battingPositions: [4]}), squad(batter), squad(opener)];
+  const first = nextPlayableRoll(slots, deck, 0, roleCounts(xi));
+  assert.ok(first);
+  assert.equal(first.draw, 1);
+  assert.deepEqual(first.available.placements.get(batter.id), [4]);
+  assert.equal(first.available.canReroll, false);
+  assert.equal(nextPlayableRoll(slots, deck, 2, roleCounts(xi)), undefined);
+  slots[3] = batter;
+  const last = nextPlayableRoll(slots, deck, first.draw + 1, roleCounts(xi));
+  assert.equal(last?.draw, 2);
+  assert.deepEqual(last?.available.placements.get(opener.id), [1]);
+  assert.equal(nextPlayableRoll(slots, deck, deck.length), undefined);
+});
+
 test("rolled drafts can complete all eleven slots without exceeding the reroll budget", () => {
   for (const mode of ["solo", "daily"] as const) {
     const seed = "2026-10-15";
@@ -50,13 +70,14 @@ test("rolled drafts can complete all eleven slots without exceeding the reroll b
     const slots = empty();
     const target: Formation = {BAT: 4, WK: 2, AR: 2, BOWL: 3};
     assert.ok(canCompleteDraft(slots, deck, target));
-    for (let draw = 0; draw < deck.length && slots.includes(undefined); draw++) {
-      const {placements, canReroll} = draftAvailability(slots, deck[draw].players, deck.slice(draw + 1), target);
-      const player = deck[draw].players.find(p => placements.get(p.id)?.length);
-      if (!player || canReroll && draw < 2) {
-        assert.ok(canReroll);
-        continue;
-      }
+    for (let start = 0; slots.includes(undefined);) {
+      const roll = nextPlayableRoll(slots, deck, start, target);
+      assert.ok(roll);
+      const {placements, canReroll} = roll.available;
+      const player = roll.squad.players.find(p => placements.get(p.id)?.length);
+      assert.ok(player);
+      start = roll.draw + 1;
+      if (canReroll && roll.draw < 2) continue;
       slots[placements.get(player.id)![0] - 1] = player;
     }
     assert.ok(slots.every(p => p !== undefined));
