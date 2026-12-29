@@ -2,7 +2,7 @@
 import {createServer, type IncomingMessage, type ServerResponse} from "node:http";
 import {Readable} from "node:stream";
 import {NextRequest} from "next/server";
-import {GET, POST} from "../app/api/game/route";
+import {GET, submitGame} from "../app/api/game/handler";
 import {GET as health} from "../app/api/health/route";
 import {GET as live} from "../app/api/live/route";
 import {publicOrigin} from "../lib/game-origin";
@@ -73,7 +73,7 @@ async function dispatch(req: IncomingMessage, res: ServerResponse) {
     const request = new NextRequest(url, {method, headers, ...(method === "POST" && {
       body: Readable.toWeb(req) as ReadableStream<Uint8Array>, duplex: "half" as const,
     })});
-    reply = await (method === "POST" ? POST(request) : GET(request));
+    reply = await (method === "POST" ? submitGame(request, headers.get("accept-encoding")) : GET(request));
     if (!req.complete) res.setHeader("Connection", "close");
   } else {
     res.writeHead(404).end();
