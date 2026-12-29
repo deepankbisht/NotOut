@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export default function sitemap(): MetadataRoute.Sitemap {
   const origin = siteOrigin();
   if (!origin) return [];
-  const pages = ["/", "/play", "/daily", "/free", "/rankings", "/how-to-play", "/about", "/squads"];
+  const pages = ["/", "/play", "/daily", "/free", "/multiplayer", "/rankings", "/how-to-play", "/about", "/squads"];
   for (const season of archiveSeasons) {
     pages.push(`/seasons/${season.year}`);
     for (const team of season.teams) pages.push(`/squads/${team.id}`);

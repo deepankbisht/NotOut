@@ -136,7 +136,8 @@ test("a detached release serves its own assets and restores a ranked run after r
     assert.ok(robots.includes("Sitemap: " + origin + "/sitemap.xml"));
     const site = await (await fetch(url + "/sitemap.xml")).text();
     const urls = Array.from(site.matchAll(/<loc>(.*?)<\/loc>/g), ([, link]) => link);
-    assert.equal(urls.length, 8 + archiveSeasons.length + archiveTeams.size + archiveMatchCount);
+    assert.ok(urls.includes(origin + "/multiplayer"));
+    assert.equal(urls.length, 9 + archiveSeasons.length + archiveTeams.size + archiveMatchCount);
     assert.equal(new Set(urls).size, urls.length);
     assert.ok(urls.every(link => link.startsWith(origin + "/") && !/\?|\/results|\/api\//.test(link)));
     await checkPages(url, [...urls.map(link => link.slice(origin.length)), "/results"]);
