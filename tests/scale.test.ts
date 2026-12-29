@@ -116,7 +116,11 @@ test("two replicas share a signed session, one ranked insert, cache invalidation
       return res.json();
     };
     const post = (origin: string, cookie: string, data: object) => fetch(origin + "/api/game", {
-      method: "POST", headers: {cookie, "content-type": "application/json"}, body: JSON.stringify(data),
+      method: "POST",
+      // Modern browsers offer Zstandard. Both the first response and a concurrent
+      // replay must decode to the same JSON through the Next.js web route.
+      headers: {cookie, "content-type": "application/json", "accept-encoding": "gzip, deflate, br, zstd"},
+      body: JSON.stringify(data),
     });
     const initial = await fetch(first + "/api/game");
     const cookie = initial.headers.get("set-cookie")!.split(";")[0];
