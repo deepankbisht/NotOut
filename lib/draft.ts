@@ -378,7 +378,7 @@ function reservePositions<T extends {player: Player; bowl: number; overseas: num
 }
 
 function draftCompletion(futureSquads?: readonly Squad[], getRating?: (player: Player) => number | undefined,
-  formation?: Formation, poolSquads = squads) {
+  formation?: Formation, poolSquads = squads, reduceChoices = Boolean(formation && !futureSquads)) {
   const pool = (futureSquads ?? poolSquads).flatMap((squad, index) => squad.players.map((player) => ({
     player, id: player.id, roll: futureSquads ? 1 << index : 0,
     bowl: Number(canBowl(player)), keep: Number(player.role === "WK"), overseas: Number(player.overseas),
@@ -386,7 +386,7 @@ function draftCompletion(futureSquads?: readonly Squad[], getRating?: (player: P
   }))).sort((a, b) => b.rating - a.rating || b.player.matches - a.player.matches);
   const byPosition = battingPositions.map((position) => {
     const choices = pool.filter(({player}) => playsAt(player, position) && (!formation || formation[player.role]));
-    return formation && !futureSquads ? limitEquivalent(choices) : choices;
+    return reduceChoices ? limitEquivalent(choices) : choices;
   });
 
   return (existing: BattingXI): Player[] | null => {
@@ -463,6 +463,13 @@ function draftCompletion(futureSquads?: readonly Squad[], getRating?: (player: P
 }
 
 const finishFreeDraft = draftCompletion();
+
+// Room picks lock a cricketer across every season. Remove locked people
+// before reducing equivalent options, including when the last slot is rare.
+export function roomCompletion(blocked: ReadonlySet<string>, formation?: Formation, rating?: (player: Player) => number) {
+  const pool = squads.map(squad => ({...squad, players: squad.players.filter(p => !blocked.has(p.person))}));
+  return draftCompletion(undefined, rating, formation, pool, true);
+}
 
 // One season, no one-pick-per-roll restriction. Use the same slot and near-tie
 // rules as Quick fill. This is a suggested XI, not an official IPL selection.
