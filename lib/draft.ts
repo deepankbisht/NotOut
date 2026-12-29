@@ -271,6 +271,17 @@ export function draftAvailability(slots: BattingXI, roster: Player[], futureSqua
   return {issues, placements, canReroll: Boolean(futureSquads && finish(slots))};
 }
 
+// Keep the seeded order and original indices for submission. A squad is usable
+// only if at least one placement leaves a way to finish the entire XI.
+export function nextPlayableRoll(slots: BattingXI, deck: readonly Squad[], start: number, formation?: Formation) {
+  for (let draw = start; draw < deck.length; draw++) {
+    const squad = deck[draw];
+    const available = draftAvailability(slots, squad.players, deck.slice(draw + 1), formation);
+    if (squad.players.some(player => available.issues.get(player.id) === null)) return {draw, squad, available};
+    if (!available.canReroll) break;
+  }
+}
+
 // A slot search needs one placement per player. Stop after the visible results
 // plus one more to tell the UI whether the search can be narrowed.
 export function freeSlotMatches(slots: BattingXI, candidates: Player[], position: number, formation?: Formation, suggest = false) {
