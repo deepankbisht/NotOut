@@ -233,6 +233,50 @@ test("a complete Solo draft supports re-rolls, captain selection and submission"
   await expect(page.getByRole("region", {name: "Match in progress"})).toBeVisible();
 });
 
+test("one re-roll skips two unusable squads and submits a legal final pick on mobile", async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.addInitScript(() => {
+    const random = crypto.getRandomValues.bind(crypto);
+    crypto.getRandomValues = <T extends ArrayBufferView<ArrayBuffer>>(values: T) => {
+      if (values instanceof Uint32Array && values.length === 3) {
+        values.set([26, 0, 0]);
+        return values;
+      }
+      return random(values);
+    };
+  });
+  await page.goto("/play");
+  await page.getByRole("button", {name: "Set formation"}).click();
+  await page.getByRole("button", {name: "Bat deep"}).click();
+  await page.getByRole("button", {name: "Apply formation"}).click();
+  const roll = page.getByRole("button", {name: "Roll squad"});
+  for (const [name, position] of [
+    ["Ajinkya Rahane", 1], ["Brad Hodge", 3], ["Karun Nair", 2], ["Suresh Raina", 4], ["MS Dhoni", 5],
+    ["Ross Taylor", 6], ["Dwayne Smith", 8], ["Sunil Narine", 9], ["Digvesh Singh Rathi", 10], ["Ashok Dinda", 11],
+  ] as const) {
+    await roll.click();
+    await pick(page, name).click();
+    await slot(page, name, position).click();
+  }
+  await roll.click();
+  await expect(page.getByRole("table", {name: /Pune Warriors 2011/})).toBeVisible();
+  await page.getByLabel("Eligible only").check();
+  await pick(page, "Murali Kartik").click();
+  const reroll = page.getByRole("button", {name: "Re-roll", exact: true});
+  await reroll.click();
+  // RCB 2026 and KXIP 2011 cannot fill No. 7 in this XI.
+  await expect(page.getByRole("table", {name: /Royal Challengers Bangalore 2012/})).toBeVisible();
+  await expect(page.getByText("2 re-rolls left")).toBeVisible();
+  await expect(reroll).toBeDisabled();
+  await expect(page.getByText("No other squad can complete your XI from here.")).toBeVisible();
+  await expect(page.getByRole("group", {name: /Available batting slots/})).toHaveCount(0);
+  await pick(page, "Zaheer Khan").click();
+  await slot(page, "Zaheer Khan", 7).click();
+  await page.getByRole("button", {name: /^Appoint .+ captain$/}).first().click();
+  await page.getByRole("button", {name: "Play tournament"}).click();
+  await expect(page.getByRole("region", {name: "Match in progress"})).toBeVisible();
+});
+
 for (const status of [429, 503]) test(`HTML ${status} preserves the Daily XI and only retries on request`, async ({page}) => {
   await page.goto("/daily");
   const play = await draftXI(page);
