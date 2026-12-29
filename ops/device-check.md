@@ -6,7 +6,7 @@ Use a staging leaderboard with test names. Record the release ID, OS, browser an
 | --- | --- | --- | --- |
 | Switch theme, reopen, zoom to 200%, rotate a phone and use the on-screen keyboard | Pending | Pending | Pending |
 | Search the archive, open a 2008 scorecard and a 2026 squad, check full columns and back navigation | Pending | Pending | Pending |
-| Solo, Blind and Free drafts, exact roles, undo, keeper, five bowling options, captain and swapping order | Pending | Pending | Pending |
+| Solo, Blind and Free drafts, exact roles, re-rolls, Restart XI, keeper, five bowling options, captain and swapping order | Pending | Pending | Pending |
 | Set the bowling plan, play at normal speed and Ultra fast, read both innings for the current match, check prior results | Pending | Pending | Pending |
 | Share a challenge, copy the link or use the fallback, play from a second browser, download a scorecard | Pending | Pending | Pending |
 | Trigger a rate limit on staging and verify the XI is kept and only retried on request | Pending | Pending | Pending |
