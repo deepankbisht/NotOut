@@ -12,12 +12,12 @@ import {dailySubmission, QueueFull, runTournament, withCapacity} from "../../../
 const localCookie = "cricket_browser";
 const secureCookie = "__Host-cricket_browser";
 
-function requestOrigin(request: NextRequest) {
+export function requestOrigin(request: NextRequest) {
   return gameOrigin(request.headers, request.nextUrl.protocol, publicOrigin(process.env.CRICKET_ORIGIN),
     process.env.CRICKET_WIFI_ORIGIN);
 }
 
-async function browserFor(request: NextRequest, origin: URL) {
+export async function browserFor(request: NextRequest, origin: URL) {
   const secure = origin.protocol === "https:";
   const name = secure ? secureCookie : localCookie;
   // Browser cookies are scoped to the host, even if the server restarts on a different port.
@@ -32,7 +32,7 @@ async function browserFor(request: NextRequest, origin: URL) {
   return {...session, isNew: !migrated, secure, name};
 }
 
-function respond(payload: object, status: number, browser?: Awaited<ReturnType<typeof browserFor>>, result?: string | null, compressed?: Uint8Array<ArrayBuffer>) {
+export function respond(payload: object, status: number, browser?: Awaited<ReturnType<typeof browserFor>>, result?: string | null, compressed?: Uint8Array<ArrayBuffer>) {
   // Workers serialize the large scorecard once. Only server-generated JSON enters this response.
   const metadata = JSON.stringify(payload);
   const body = compressed ?? (result === undefined ? metadata :
