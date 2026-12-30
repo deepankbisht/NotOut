@@ -5,6 +5,65 @@ async function fits(page: Page) {
   expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 
+test("private lobby handles invalid links, reconnection, setup edits, host handoff and closure", async ({page,browser,baseURL})=>{
+  const phone = await browser.newPage({baseURL, viewport:{width:360,height:740}, isMobile:true,hasTouch:true});
+  try {
+    await page.goto("/multiplayer");
+    const cup = page.getByRole("button",{name:/Full Cup/});
+    await cup.click();
+    await button(page,"8").click();
+    await cup.click();
+    await expect.soft(button(page,"8")).toHaveAttribute("aria-pressed","true",{timeout:400});
+    await page.getByLabel("Team name").fill("Hill XI");
+    await page.getByLabel("Room password").fill("monsoon");
+    await button(page,"Create multiplayer room").click();
+    const invite = page.getByLabel("Invite link");
+    await expect(invite).toHaveValue(/room=[A-Z2-9]{7}$/);
+    const url = await invite.inputValue();
+    await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
+    await button(page,"Copy invite").click();
+    await expect(button(page,"Copied")).toBeVisible();
+    expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(url);
+    await phone.goto(url+"X");
+    await expect.soft(phone.locator(".mp [role=alert]")).toContainText("seven-character",{timeout:1500});
+    await phone.goto(url);
+    await expect(phone.locator(".mp [role=alert]")).toContainText("password");
+    await phone.getByLabel("Team name").fill("Hill XI");
+    await phone.getByLabel("Room password").fill("incorrect");
+    await button(phone,"Join room").click();
+    await expect(phone.locator(".mp [role=alert]")).toContainText("Incorrect");
+    await phone.getByLabel("Room password").fill("monsoon");
+    await button(phone,"Join room").click();
+    await expect(phone.locator(".mp [role=alert]")).toContainText("different team name");
+    await phone.getByLabel("Team name").fill("River XI");
+    await button(phone,"Join room").click();
+    await expect(page.locator(".mp-teams")).toContainText("River XI");
+    await phone.context().setOffline(true);
+    await expect(phone.getByText(/Reconnecting/)).toBeVisible();
+    await button(page,"Mark ready").click();
+    await expect(page.locator(".mp-teams")).toContainText("Ready");
+    await phone.context().setOffline(false);
+    await expect(phone.locator(".mp-teams")).toContainText("Ready");
+    await expect(phone.getByText(/Reconnecting/)).toHaveCount(0);
+    await button(phone,"Set formation").click();
+    await button(phone,"Apply formation").click();
+    await button(phone,"Edit formation").click();
+    await button(phone,"Use flexible XI").click();
+    await button(page,"Leave room").click();
+    await expect(button(phone,"Start draft")).toBeDisabled();
+    await expect(phone.locator(".mp-teams li")).toHaveCount(1);
+    await expect(button(page,"Create multiplayer room")).toBeVisible();
+    await phone.reload();
+    await expect(button(phone,"Start draft")).toBeDisabled();
+    await button(phone,"Leave room").click();
+    await expect(button(phone,"Create multiplayer room")).toBeVisible();
+    await page.goto(url);
+    await expect(page.locator(".mp [role=alert]")).toContainText(/closed|expired/);
+    await button(page,"Create room").click();
+    await expect.soft(page.locator(".mp [role=alert]")).toHaveCount(0,{timeout:500});
+  } finally {await phone.close();}
+});
+
 for (const cup of [false,true]) test(cup ? "laptop and phone play a password-protected Classic Full Cup" :
   "laptop and phone share a Blind final from invite through replay",async ({page,browser,baseURL}, info)=>{
   test.setTimeout(115000);
@@ -12,6 +71,7 @@ for (const cup of [false,true]) test(cup ? "laptop and phone play a password-pro
   const errors:string[] = [];
   for(const client of [page,phone]) client.on("pageerror",err=>errors.push(err.message));
   try {
+    if (!cup) await page.clock.install();
     await page.setViewportSize({width:1440,height:900});
     await page.goto("/");
     await page.getByRole("navigation").getByRole("link",{name:/Multiplayer/}).click();
@@ -44,6 +104,12 @@ for (const cup of [false,true]) test(cup ? "laptop and phone play a password-pro
     await expect(button(page,"Start draft")).toBeEnabled();
     await page.screenshot({path:info.outputPath("lobby.png"),fullPage:true});
     await button(page,"Start draft").click();
+    if (!cup) {
+      await expect(button(page,"Roll squad")).toBeVisible();
+      await page.clock.fastForward(35000);
+      await expect(page.getByText("Extra time")).toBeVisible();
+      await expect(button(page,"Roll squad")).toBeEnabled();
+    }
     for(let i=0;i<22;i++) {
       const active = i%2 ? phone : page;
       await button(active,"Roll squad").click();
@@ -60,6 +126,10 @@ for (const cup of [false,true]) test(cup ? "laptop and phone play a password-pro
       else await expect(active.locator(".mp-rating")).toHaveCount(0);
       if(i===1) {
         await fits(phone);
+        const xi = phone.locator(".mp-teams details").first();
+        await xi.locator("summary").click();
+        await expect(xi.locator(".mp-xi b")).toHaveCount(1);
+        await xi.locator("summary").click();
         await phone.screenshot({path:info.outputPath("phone-draft.png"),fullPage:true});
       }
       await option.click();
@@ -77,10 +147,12 @@ for (const cup of [false,true]) test(cup ? "laptop and phone play a password-pro
         await expect(fixtures).toHaveCount(7);
         await fixtures.first().click();
         await expect(client.locator(".mp-match h2")).toHaveText("Quarterfinal");
-        await fixtures.last().click();
+        await button(client,"View final").click();
         await expect(client.locator(".mp-match h2")).toHaveText("Final");
+        await expect(client.locator(".score-strip")).toBeInViewport();
       }
       await expect(client.getByRole("table",{name:/ · (Batting|Bowling)$/})).toHaveCount(4);
+      await expect(client.locator(".match-factors")).toContainText("fewer than 2 points");
       await fits(client);
     }
     expect(await phone.locator(".score-strip").innerText()).toBe(await page.locator(".score-strip").innerText());
