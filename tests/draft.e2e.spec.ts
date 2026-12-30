@@ -190,10 +190,15 @@ test("leaving a pending simulation does not redirect away from the new page", as
   const request = page.waitForRequest("**/api/game");
   await page.getByRole("button", {name: "Play tournament"}).click();
   const submitted = await request;
-  await expect(page.getByRole("status").filter({hasText: "Simulating your tournament"})).toBeVisible();
-  await page.getByRole("link", {name: "How to play"}).click();
-  await expect(page.getByRole("heading", {name: "How to play"})).toBeVisible();
-  release();
+  try {
+    await expect(page.getByRole("status").filter({hasText: "Simulating your tournament"})).toBeVisible();
+    await page.getByRole("link", {name: "How to play"}).click();
+    await expect(page.getByRole("heading", {name: "How to play"})).toBeVisible();
+  } finally {
+    release();
+    // Navigation can cancel the browser request while route.fetch() is still running.
+    await page.unrouteAll({behavior: "wait"});
+  }
   await submitted.response();
   await page.waitForLoadState("networkidle");
   await expect(page).toHaveURL(/\/how-to-play$/);
