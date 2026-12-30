@@ -3,6 +3,8 @@ import {Pause, Play, SkipForward} from "lucide-react";
 import {formatOvers, matchPlayback, nextOverStep, runRate} from "../../lib/match-playback";
 import type {Match} from "../../lib/simulation";
 import type {Delivery} from "./run-storage";
+import {chasePressure} from "../../lib/match-model";
+import {MatchConditions} from "./match-conditions";
 
 export function LiveMatch({match, stage, team, tempo, ultraFast, strength, initial, onProgress, onComplete}: {
   match: Match;
@@ -39,6 +41,7 @@ export function LiveMatch({match, stage, team, tempo, ultraFast, strength, initi
   }, [frame.pace, frames, last, onComplete, paused, step, tempo, ultraFast]);
 
   const needed = frame.target === undefined ? undefined : Math.max(0, frame.target - frame.score.runs);
+  const pressure = chasePressure(needed ?? Infinity,frame.ballsLeft,frame.score.wickets ?? 0);
 
   return <section className="panel live-match" aria-label="Match in progress" data-paused={paused}>
     <div className="live-match-heading">
@@ -50,6 +53,7 @@ export function LiveMatch({match, stage, team, tempo, ultraFast, strength, initi
         <button type="button" className="quiet" onClick={onComplete}><SkipForward size={15} /> Skip to score</button>
       </div>
     </div>
+    <MatchConditions match={match} team={team}/>
     <div className="live-scoreboard" aria-label="Live score">
       {(["ours", "theirs"] as const).map((side) => {
         const score = frame.scores[side];
@@ -64,6 +68,8 @@ export function LiveMatch({match, stage, team, tempo, ultraFast, strength, initi
     <div className="live-context">
       {frame.bowler && <span>Bowling <b>{frame.bowler}</b></span>}
       <span>Run rate <b>{runRate(frame.score.runs, frame.score.balls)}</b></span>
+      {frame.partnership!==undefined && <span>Partnership <b>{frame.partnership}</b></span>}
+      {match.conditions && needed!==undefined && !frame.complete && <span>Pressure <b>{pressure>=.55 ? "High" : pressure>=.2 ? "Building" : "Low"}</b></span>}
       {needed !== undefined && needed > 0 && !frame.complete && <span>Required <b>{runRate(needed, frame.ballsLeft)}</b></span>}
       {frame.recent && <ol aria-label="Last six deliveries">
         {frame.recent.map((ball, index) => <li key={index} data-ball={ball}

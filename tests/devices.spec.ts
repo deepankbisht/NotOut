@@ -233,7 +233,9 @@ test("a friend can scout a shared XI, counter its bowling plan and play one T20"
   await page.getByRole("button", {name: "Death overs", exact: true}).click();
   await page.getByRole("button", {name: "Play head-to-head"}).click();
   const live = page.getByRole("region", {name: "Match in progress"});
-  await expect(live.getByText("Bowling", {exact: false})).toBeVisible();
+  await expect(live.getByText(/^Bowling \S/)).toBeVisible();
+  await expect(live.locator(".match-conditions")).toContainText("pitch");
+  await expect(live.locator(".match-conditions")).toContainText("won the toss");
   await page.getByRole("button", {name: "Ultra fast"}).click();
   const current = page.getByRole("region", {name: "Current match scorecard"});
   await expect(current.getByRole("table", {name: / · (Batting|Bowling)$/})).toHaveCount(4);

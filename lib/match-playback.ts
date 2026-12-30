@@ -2,7 +2,7 @@ import type {Delivery, Innings, Match, SuperOver} from "./simulation";
 
 type Side = "ours" | "theirs";
 type Score = {runs: number; wickets: number | null; balls: number};
-type Step = {score: Score; event: string; recent?: Delivery[]; pace: "start" | "ball" | "highlight" | "over"};
+type Step = {score: Score; event: string; recent?: Delivery[]; partnership?: number; pace: "start" | "ball" | "highlight" | "over"};
 type Frame = Step & {
   batting: Side;
   bowler?: string;
@@ -35,7 +35,7 @@ export function nextOverStep(frames: Frame[], step: number) {
 }
 
 function scoreSteps(innings: Innings, start: string): Step[] {
-  const steps: Step[] = [{score: openingScore, event: start, pace: "start"}];
+  const steps: Step[] = [{score: openingScore, event: start, pace: "start", partnership:0}];
   const highlights = new Map<string, string[]>();
   for (const {ball, text} of innings.highlights ?? []) {
     const messages = highlights.get(ball);
@@ -46,16 +46,19 @@ function scoreSteps(innings: Innings, start: string): Step[] {
   let runs = 0;
   let wickets = 0;
   let balls = 0;
+  let partnership = 0;
   if (innings.deliveries?.length) {
     for (const [index, delivery] of innings.deliveries.entries()) {
       const wide = delivery === "wide";
       balls += Number(!wide);
       wickets += Number(delivery === "wicket");
       runs += wide ? 1 : delivery === "wicket" ? 0 : delivery;
+      partnership = delivery === "wicket" ? 0 : partnership + (delivery === "wide" ? 1 : delivery);
       const ball = `${Math.floor((balls - 1) / 6)}.${(balls - 1) % 6 + 1}`;
       const messages = wide ? undefined : highlights.get(ball);
       steps.push({
         score: {runs, wickets, balls},
+        partnership,
         recent: innings.deliveries.slice(Math.max(0, index - 5), index + 1),
         event: messages?.join(" · ") || events[delivery] || `${delivery} runs`,
         pace: messages || delivery === 4 ? "highlight" : "ball",
