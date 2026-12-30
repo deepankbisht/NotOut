@@ -304,6 +304,7 @@ button.pitch-slot:is(:not(.pitch-filter), :hover, :focus-visible, [aria-pressed=
 .innings-highlights summary, .league-table summary { display: flex; align-items: center; gap: 6px; padding: 8px; cursor: pointer; font-size: .85rem; font-weight: 750; }
 .innings-highlights summary svg:last-child, .league-table summary svg { margin-left: auto; }
 .innings-highlights ul { list-style: none; padding: 0 8px; margin: 0 0 6px; max-height: 180px; overflow: auto; }
+.innings-highlights ul:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .innings-highlights li { display: flex; gap: 6px; padding: 3px 0; color: var(--muted); font-size: .8rem; }
 .innings-highlights time { min-width: 29px; color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 800; }
 .innings-highlights li.wicket time { color: var(--danger); }

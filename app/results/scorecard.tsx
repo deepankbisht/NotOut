@@ -1,11 +1,12 @@
 import {useState} from "react";
 import {ChevronDown, CircleDot, Download} from "lucide-react";
-import {matchMargin, matchReport} from "../../lib/match-report";
+import {factorsText, matchMargin, matchReport} from "../../lib/match-report";
+import {MatchConditions} from "./match-conditions";
 import {brandSlug} from "../../lib/brand";
 import {roleNames} from "../../lib/draft";
 import {formatOvers as overs} from "../../lib/match-playback";
-import {seasonRatingDetails} from "../../lib/ratings";
-import {teamScale} from "../../lib/rules";
+import {lineupRating, matchNetRate, playerRatings, seasonRatingDetails, teamMatchRating} from "../../lib/ratings";
+import {closeBowlingWeight, teamScale} from "../../lib/rules";
 import {hasBatted, hasBowled} from "../../lib/tournament-stats";
 import {RunComparison} from "./run-comparison";
 import type {Innings, Match, Performance, RunResult, SuperOver} from "../../lib/simulation";
@@ -18,21 +19,31 @@ type ScorecardTeam = {
   keeper?: string;
 };
 
-export function Scorecard({result, match}: {result: RunResult; match: Match}) {
+export function Scorecard({result, match, fixture}: {
+  result: RunResult; match: Match; fixture?: {number: number; winner: string};
+}) {
   const ours = {name: result.name, score: match.ours, players: match.stats,
     captain: result.lineup.captain, keeper: result.lineup.keeper};
   const theirs = {name: match.opponent, score: match.theirs, players: match.opponentStats ?? [], keeper: match.opponentKeeper, captain: result.rival?.captain};
   const innings = match.battingFirst === "theirs" ? [theirs, ours] : [ours, theirs];
   const hasFullFigures = theirs.players.length > 0;
-  const margin = matchMargin(match);
+  const margin = matchMargin(match,fixture?.winner);
+  // Saved scorecards from before the cutoff was recorded used a five-point gap.
+  const bowlingPreferenceMargin = match.bowlingPreferenceMargin ?? 5;
+  // A room has a single shared scorecard. Rate both sides using the same
+  // season and net run rate rules, even when the viewer was eliminated.
+  const rival = fixture && result.rival;
+  const rivalResult = match.margin === "Higher bracket seed" || match.result === "Tied" ? "Tied"
+    : match.result === "Lost" ? "Won" : "Lost";
   const rating = match.teamRating !== undefined ? `${match.teamRating.toFixed(1)}/${teamScale}` : undefined;
   const [failed, setFailed] = useState(false);
 
   function download() {
     try {
-      const file = new Blob([matchReport(result, match)], {type: "text/plain;charset=utf-8"});
+      const file = new Blob([matchReport(result, match, fixture?.winner)], {type: "text/plain;charset=utf-8"});
       const link = document.createElement("a");
-      link.download = `${brandSlug}-match-${result.matches.indexOf(match) + 1}.txt`;
+      link.download = fixture ? `${brandSlug}-cup-${fixture.number}-${match.stage.toLowerCase().replaceAll(" ","-")}.txt`
+        : `${brandSlug}-match-${result.matches.indexOf(match) + 1}.txt`;
       link.href = URL.createObjectURL(file);
       setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
       link.click();
@@ -48,6 +59,15 @@ export function Scorecard({result, match}: {result: RunResult; match: Match}) {
       <span className="versus">{margin}</span>
       <div><span>{theirs.name}</span><strong>{theirs.score.runs}/{theirs.score.wickets}</strong><small>{overs(theirs.score.balls)} overs</small></div>
     </div>
+    <MatchConditions match={match} team={result.name}/>
+    {match.ours.factors && match.theirs.factors && <details className="match-factors">
+      <summary>How matchups shaped the game <ChevronDown size={16}/></summary>
+      <p>When ratings differ by fewer than {bowlingPreferenceMargin} points, the bowler’s record gets {Math.round(closeBowlingWeight*100)}% of the weight.
+        We count IPL meetings from either selected season with at least three legal balls between the pair that year.</p>
+      <ul>{innings.map((team,index)=><li key={index}>
+        <strong>{team.name} batting</strong> {factorsText(team.score)}
+      </li>)}</ul>
+    </details>}
     {!!match.superOvers?.length && <ul className="super-over-scores" aria-label="Super Over scores">
       {match.superOvers.map((round, index) => <SuperOverScore key={index} round={round}
         number={index + 1} ours={ours} theirs={theirs} />)}
@@ -68,10 +88,14 @@ export function Scorecard({result, match}: {result: RunResult; match: Match}) {
     {hasFullFigures ? <details className="scorecard-details">
       <summary>
         <span>Player ratings and fielding</span>
-        {rating && <span>Team match rating <strong>{rating}</strong></span>}
+        {rating && !rival && <span>Team match rating <strong>{rating}</strong></span>}
         <ChevronDown size={16} />
       </summary>
-      <PlayerSummary match={match} lineup={result.lineup} showFigures={false} />
+      <PlayerSummary match={match} lineup={result.lineup} showFigures={false} caption={rival && result.name} />
+      {rival && <PlayerSummary lineup={rival} showFigures={false} caption={rival.name} match={{
+        stats: theirs.players.map(p => ({...p, rating: playerRatings.get(p.id)})),
+        teamRating: teamMatchRating(lineupRating(rival),matchNetRate(match.theirs,match.ours),rivalResult),
+      }}/>}
     </details> : <PlayerSummary match={match} lineup={result.lineup} showFigures />}
   </div>;
 }
@@ -147,12 +171,13 @@ function SuperOverScore({round, number, ours, theirs}: {
   </details></li>;
 }
 
-function PlayerSummary({match, lineup, showFigures}: {
-  match: Match; lineup: RunResult["lineup"]; showFigures: boolean;
+function PlayerSummary({match, lineup, showFigures, caption}: {
+  match: Pick<Match,"stats"|"teamRating"|"points">; lineup: RunResult["lineup"]; showFigures: boolean; caption?: string;
 }) {
   const rated = match.teamRating !== undefined;
   return <div className="table-scroll">
     <table className={rated && showFigures ? "performance-table rated-scorecard" : "performance-table"}>
+      {caption && <caption>{caption} · Team match rating {match.teamRating?.toFixed(1)}/{teamScale}</caption>}
       <thead><tr><th scope="col">Player</th>{showFigures && <><th scope="col">Batting</th><th scope="col">Bowling</th></>}
         {rated ? <><th scope="col">Fielding</th><th scope="col">Season performance</th>
           <th scope="col">Season impact</th><th scope="col">Rating</th></>
@@ -179,7 +204,7 @@ function PlayerSummary({match, lineup, showFigures}: {
 function Highlights({name, innings}: {name: string; innings: Innings}) {
   return <details>
     <summary><CircleDot size={15} /> {name} innings highlights <ChevronDown size={15} /></summary>
-    <ul>{innings.highlights?.map((event, i) => <li key={i} className={event.kind}>
+    <ul tabIndex={0} aria-label={name+" innings highlights"}>{innings.highlights?.map((event, i) => <li key={i} className={event.kind}>
       <time>{event.ball}</time><span>{event.text}</span></li>) ?? <li>No highlights recorded</li>}</ul>
   </details>;
 }

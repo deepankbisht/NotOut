@@ -3,12 +3,21 @@ import {test} from "node:test";
 import {newRoom, changeRoom, roomView, type Room} from "../../lib/room-engine";
 import {playersById, validateLineup} from "../../lib/draft";
 import {simulateDuel} from "../../lib/simulation";
+import {matchMargin,matchReport} from "../../lib/match-report";
 
 const duel = async (...args: Parameters<typeof simulateDuel>) => simulateDuel(...args);
 const play = (room: Room, seat: number, action: string, data = {}) => changeRoom(room, seat, {action, ...data}, duel);
 function create(size = 2) {
   return newRoom("ABCDEFG", "secret-host", {size, seconds: 20, name: "Wankhede", blind: true});
 }
+
+test("CPU teams respect the same case-insensitive name uniqueness as guests", async () => {
+  const room = create(4);
+  await changeRoom(room, -1, {action:"join", name:"cpu xi 3"}, duel, "friend");
+  for (const i of [0,1]) await play(room, i, "ready", {plan:"balanced"});
+  await play(room,0,"start");
+  assert.equal(new Set(room.seats.map(s=>s.lineup.name.toLowerCase())).size, 4);
+});
 
 test("a new turn draws a fresh squad even if the last squad has eligible players", async () => {
   const room = create();
@@ -74,6 +83,15 @@ for (const size of [2,4,8,16]) test("unique XIs, captain locks and a single cham
   assert.equal(room.phase, "finished");
   assert.equal(room.fixtures.length, size - 1);
   assert.equal(room.fixtures.at(-1)?.round, "Final");
+  for (const {winner,result} of room.fixtures) {
+    const match = result.matches[0];
+    const name = room.seats[winner].lineup.name;
+    const margin = matchMargin(match,name);
+    assert.ok(margin.startsWith(name + " won "));
+    assert.equal(matchReport(result,match,name).split("\n")[2],margin);
+    assert.equal(matchMargin({...match,margin:"Super Over"},name),name+" won in the Super Over");
+    assert.equal(matchMargin({...match,margin:"Higher bracket seed"},name),name+" won on bracket seeding");
+  }
   assert.equal(new Set(room.seats.flatMap(s => s.lineup.ids.map(id => playersById.get(id)!.person))).size, size * 11);
   for (const s of room.seats) assert.equal(validateLineup(s.lineup, "practice", ""), null);
   await assert.rejects(play(room, 0, "confirm"));
