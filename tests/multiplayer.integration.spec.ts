@@ -1,10 +1,25 @@
 import {test, expect, type APIRequestContext} from "@playwright/test";
 import type {RoomView} from "../lib/multiplayer";
 import {playersById} from "../lib/draft";
+import {verifyInnings} from "./verify-innings";
 
 const url = "/api/rooms";
 const host = {action:"create",size:4,blind:false,seconds:30,name:"Goa",password:"private-innings"};
-test("sixteen independent browsers can fill one room and mark ready together", async ({request,playwright,baseURL})=>{
+test("a delayed ready request cannot undo a captain's later setup edit", async ({request}) => {
+  const {room:{code}} = await (await request.post(url,{data:host})).json();
+  const ready = {action:"ready", code, revision:1, plan:"balanced"};
+  expect((await request.post(url,{data:ready})).status()).toBe(200);
+  const edited = await request.post(url,{data:{action:"unready", code, revision:2}});
+  expect(edited.status()).toBe(200);
+  const stale = await request.post(url,{data:ready});
+  expect(stale.status()).toBe(409);
+  expect((await stale.json()).room.seats[0].ready).toBe(false);
+  expect((await request.post(url,{data:{...ready,revision:4}})).status()).toBe(409);
+  expect((await request.post(url,{data:{...ready,revision:3,plan:"death"}})).status()).toBe(200);
+});
+
+test("sixteen simultaneous entrants draft unique XIs and finish the same 15-match cup", async ({request,playwright,baseURL})=>{
+  test.setTimeout(120000);
   const guests = await Promise.all(Array.from({length:15},()=>playwright.request.newContext({baseURL})));
   try {
     const created = await request.post(url,{data:{...host,size:16,password:""}});
@@ -14,10 +29,49 @@ test("sixteen independent browsers can fill one room and mark ready together", a
     const ready = await Promise.all([request,...guests].map(api=>api.post(url,{data:{action:"ready",code,revision:16,plan:"balanced"}})));
     expect(ready.map(r=>r.status())).toEqual(Array(16).fill(200));
     const start = await request.post(url,{data:{action:"start",code,revision:32}});
-    const {room} = await start.json();
+    let room: RoomView = (await start.json()).room;
     expect(room.seats).toHaveLength(16);
     expect(room.phase).toBe("draft");
     expect(room.seats.every((s:RoomView["seats"][number])=>s.ready && !s.cpu)).toBe(true);
+    // Join order can differ from the order the requests were sent.
+    const owners = room.seats.map(({lineup},i)=> i ? guests[Number(lineup.name.split(" ")[1])] : request);
+    const update = async (api:APIRequestContext, action:string, fields={}) => {
+      const res = await api.post(url,{data:{action,code,revision:room.revision,...fields}});
+      expect(res.status()).toBe(200);
+      room = (await res.json()).room;
+      await res.dispose();
+    };
+    const people = new Set<string>();
+    for(let i=0;i<176;i++) {
+      expect(room.turn).toBe(i%16);
+      const owner = owners[room.turn];
+      await update(owner,"roll");
+      const [[id,[position]]] = Object.entries(room.options!);
+      expect(people.has(playersById.get(id)!.person)).toBe(false);
+      people.add(playersById.get(id)!.person);
+      await update(owner,"pick",{id,position});
+    }
+    expect(room.phase).toBe("confirm");
+    const locks = await Promise.all(owners.map((api,i)=>{
+      const {ids,keeper} = room.seats[i].lineup;
+      return api.post(url,{data:{action:"confirm",code,revision:room.revision,ids,keeper,captain:ids[0]}});
+    }));
+    expect(locks.map(r=>r.status())).toEqual(Array(16).fill(200));
+    const results = await Promise.all(owners.map(async api=>{
+      const response=await api.get(url+"?code="+code);
+      const {room}:{room:RoomView}=await response.json();
+      await response.dispose();
+      expect(room.phase).toBe("finished");
+      expect(room.fixtures).toHaveLength(15);
+      return room.fixtures.map(f=>f.winner);
+    }));
+    expect(new Set(results.map(r=>r.join(","))).size).toBe(1);
+    const finished:RoomView=(await (await request.get(url+"?code="+code)).json()).room;
+    for (const f of finished.fixtures) {
+      const m=f.result.matches[0];
+      verifyInnings(m.ours,m.stats,m.opponentStats!);
+      verifyInnings(m.theirs,m.opponentStats!,m.stats);
+    }
   } finally {
     await Promise.all(guests.map(api=>api.dispose()));
   }
