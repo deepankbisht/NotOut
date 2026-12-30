@@ -1,5 +1,12 @@
 import {battingPositions, nextPlayableRoll, randomFor, rollDeck, validateLineup, type Lineup, type Player, type RollPick} from "../lib/draft";
 
+// Deterministic scenarios for the practice XI, shared across scorecard and replay tests.
+export const practiceScenarios = {
+  champion: "match-model-0",
+  leagueTie: {seed: "match-model-14", index: 1},
+  repeatSuperOver: "match-model-1961",
+} as const;
+
 export function practiceLineup(name = "Scorecard Test XI"): Lineup {
   return {
     name,

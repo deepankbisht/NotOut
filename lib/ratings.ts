@@ -1,6 +1,7 @@
 import {playersById, roleNames, type Lineup} from "./draft";
 import {playerScale, teamScale} from "./rules";
 import {earnedSeasonRating, type Rating} from "./season-rating";
+import type {Innings} from "./simulation";
 
 export {eliteRating, eliteRatingMatches, performanceWeight, impactWeight, seasonRating, type Rating} from "./season-rating";
 
@@ -26,6 +27,12 @@ export function lineupRating(lineup: Lineup) {
     weight += influence;
   }
   return weight ? total / (weight * playerScale) : .5;
+}
+
+export const ballsForRate = (innings: Innings) => innings.wickets === 10 ? 120 : innings.balls;
+
+export function matchNetRate(ours: Innings, theirs: Innings) {
+  return 6 * (ours.runs / Math.max(1, ballsForRate(ours)) - theirs.runs / Math.max(1, ballsForRate(theirs)));
 }
 
 export function teamMatchRating(contribution: number, netRunRate: number, result: "Won" | "Lost" | "Tied") {

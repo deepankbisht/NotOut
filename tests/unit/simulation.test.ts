@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {formatOvers, matchPlayback, nextOverStep} from "../../lib/match-playback";
 import {scoreTournament, simulateTournament, type Match, type Performance} from "../../lib/simulation";
 import {verifyInnings} from "../verify-innings";
-import {practiceLineup} from "../lineups";
+import {practiceLineup, practiceScenarios} from "../lineups";
 import {qualificationStatus} from "../../lib/rules";
 
 test("qualification follows completed matches and stops asking for impossible wins", () => {
@@ -16,7 +16,7 @@ test("qualification follows completed matches and stops asking for impossible wi
   assert.equal(qualificationStatus(14, 11), "Semifinal qualified");
 });
 
-const seed = "19d47426-8e19-483e-81df-d57bfe8e9ce8";
+const seed = practiceScenarios.champion;
 
 test("both XIs' figures reconcile with every match in the known winning tournament", () => {
   const lineup = practiceLineup();
@@ -32,8 +32,8 @@ test("both XIs' figures reconcile with every match in the known winning tourname
     verifyInnings(match.theirs, match.opponentStats!, match.stats);
   }
   const final = run.matches.at(-1)!;
-  assert.equal(final.opponent, "Mumbai Indians 2019");
-  assert.deepEqual([final.ours.runs, final.ours.wickets, final.theirs.runs, final.theirs.wickets], [140, 4, 139, 10]);
+  assert.equal(final.opponent, "Rajasthan Royals 2008");
+  assert.deepEqual([final.ours.runs, final.ours.wickets, final.theirs.runs, final.theirs.wickets], [169, 4, 165, 4]);
 });
 
 test("a saved tournament without opponent figures still scores and plays back", () => {
@@ -51,8 +51,8 @@ test("a saved tournament without opponent figures still scores and plays back", 
 });
 
 test("a level league game goes to the chasing XI first in a Super Over and counts once", () => {
-  const run = simulateTournament(practiceLineup(), "tie-check-19");
-  const match = run.matches[4];
+  const run = simulateTournament(practiceLineup(), practiceScenarios.leagueTie.seed);
+  const match = run.matches[practiceScenarios.leagueTie.index];
   assert.equal(match.ours.runs, match.theirs.runs);
   assert.equal(match.battingFirst, "ours");
   assert.ok(match.superOvers?.length);
@@ -72,7 +72,7 @@ test("a level league game goes to the chasing XI first in a Super Over and count
 });
 
 test("repeat Super Overs alternate sides and bowlers, and dismissed batters stay out", () => {
-  const match = simulateTournament(practiceLineup(), "tie-check-99").matches.find((m) => (m.superOvers?.length ?? 0) > 1)!;
+  const match = simulateTournament(practiceLineup(), practiceScenarios.repeatSuperOver).matches.find((m) => (m.superOvers?.length ?? 0) > 1)!;
   const [one, two] = match.superOvers!;
   assert.notEqual(one.battingFirst, match.battingFirst);
   assert.notEqual(two.battingFirst, one.battingFirst);

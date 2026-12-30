@@ -3,11 +3,12 @@ import {test} from "node:test";
 import {gzipSync, zstdCompressSync, zstdDecompressSync} from "node:zlib";
 import {packRun, packedResponse, unpackRun} from "../../lib/run-codec";
 import {simulate} from "../../lib/simulation-worker";
-import {practiceLineup} from "../lineups";
+import {practiceLineup, practiceScenarios} from "../lineups";
 
 test("packed and plain results round-trip exactly, including UTF-8 names and Super Overs", async () => {
   const lineup = practiceLineup("दिल्ली XI 🏆");
-  const result = simulate({lineup, seed: "tie-check-99", compact: true});
+  const result = simulate({lineup, seed: practiceScenarios.repeatSuperOver, compact: true});
+  assert.ok(JSON.parse(result.json).matches.some((m: {superOvers?: unknown[]})=>m.superOvers?.length===2));
   assert.ok(result.packed);
   assert.ok(result.packed.startsWith("zstd2:"));
   const body = packedResponse(result.packed, "gzip, deflate, br, zstd");

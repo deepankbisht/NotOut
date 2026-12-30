@@ -2,9 +2,9 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {matchPlayback, overScores, runRate} from "../../lib/match-playback";
 import {matchReport} from "../../lib/match-report";
-import {simulateTournament} from "../../lib/simulation";
+import {simulateTournament, type Match} from "../../lib/simulation";
 import {tournamentFigures} from "../../lib/tournament-stats";
-import {practiceLineup} from "../lineups";
+import {practiceLineup, practiceScenarios} from "../lineups";
 import {clearRun, readRun, rememberPlayback, rememberRun} from "../../app/results/run-storage";
 
 test("replacing or clearing a tournament discards late playback updates", () => {
@@ -24,7 +24,7 @@ test("replacing or clearing a tournament discards late playback updates", () => 
 });
 
 test("download covers the current XIs and both tie-break rounds, with old saves labelled", () => {
-  const result = simulateTournament(practiceLineup(), "tie-check-99");
+  const result = simulateTournament(practiceLineup(), practiceScenarios.repeatSuperOver);
   const match = result.matches.find((m) => m.superOvers?.length === 2)!;
   const text = matchReport(result, match);
   assert.match(text, /^NotOut · /);
@@ -33,17 +33,21 @@ test("download covers the current XIs and both tie-break rounds, with old saves 
     assert.ok(!text.includes(p.id));
   }
   assert.ok(text.includes("Super Over 2"));
+  const oneWide: Match = {...match,ours:{...match.ours,deliveries:["wide"]}};
+  assert.match(matchReport({...result,matches:[oneWide]},oneWide),/Extras · 1 wide\n/);
   assert.equal(text.match(/· Bowling/g)?.length, 6);
   assert.ok(text.split("Super Over 2")[1].trimStart().startsWith(match.opponent));
-  const old = {...match, opponentStats: undefined, superOvers: undefined};
+  const old = {...match, opponentStats: undefined, superOvers: undefined, conditions: undefined,
+    ours:{...match.ours, factors:undefined}, theirs:{...match.theirs, factors:undefined}};
   const legacy = matchReport({...result, matches: [old]}, old);
+  assert.doesNotMatch(legacy, /won the toss|close-rating edge|undefined/);
   assert.match(legacy, /Batting figures unavailable/);
   assert.match(legacy, /Bowling figures unavailable/);
 });
 
 test("over comparison counts wides and partial overs without leaking the next ball", () => {
-  const run = simulateTournament(practiceLineup(), "tie-check-19");
-  const match = run.matches[4];
+  const run = simulateTournament(practiceLineup(), practiceScenarios.leagueTie.seed);
+  const match = run.matches[practiceScenarios.leagueTie.index];
   const frames = matchPlayback(match);
   for (const side of ["ours", "theirs"] as const) {
     const score = match[side];
@@ -64,7 +68,7 @@ test("over comparison counts wides and partial overs without leaking the next ba
 });
 
 test("tournament totals reconcile with both innings, excluding Super Overs and run outs from bowling wickets", () => {
-  const {matches} = simulateTournament(practiceLineup(), "tie-check-99");
+  const {matches} = simulateTournament(practiceLineup(), practiceScenarios.repeatSuperOver);
   const {batting, bowling, fielding} = tournamentFigures(matches);
   assert.equal(batting.length, 11);
   assert.ok(matches.some((m) => m.superOvers?.length));

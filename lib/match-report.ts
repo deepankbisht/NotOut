@@ -1,22 +1,43 @@
 import {bowlingPlans, scheduledOvers} from "./bowling-plan";
 import {brandName} from "./brand";
 import {formatOvers, runRate} from "./match-playback";
-import type {Match, Performance, RunResult, SuperOver} from "./simulation";
+import type {Innings, Match, Performance, RunResult, SuperOver} from "./simulation";
 import {hasBatted, hasBowled} from "./tournament-stats";
 
-export function matchMargin(match: Match) {
+export function matchMargin(match: Match, winner?: string) {
   if (match.result === "Tied") return "Match tied";
-  if (match.margin === "Super Over") return `${match.result} in the Super Over`;
-  if (match.margin === "Higher league seed") return `${match.result} on league seeding`;
-  if (match.margin === "Higher bracket seed") return `${match.result} on bracket seeding`;
-  return `${match.result} by ${match.margin}`;
+  const outcome = winner ? winner + " won" : match.result;
+  if (match.margin === "Super Over") return `${outcome} in the Super Over`;
+  if (match.margin === "Higher league seed") return `${outcome} on league seeding`;
+  if (match.margin === "Higher bracket seed") return `${outcome} on bracket seeding`;
+  return `${outcome} by ${match.margin}`;
+}
+
+export function conditionsText(match: Match, team: string) {
+  const c=match.conditions;
+  if (!c) return;
+  const winner=c.toss==="ours" ? team : match.opponent;
+  return {venue:c.venue, pitch:c.pitch+" pitch", dew:"Simulated dew · "+c.dew,
+    toss:winner+" won the toss and chose to "+c.decision+"."};
+}
+
+export function factorsText(score: Innings) {
+  const factors=score.factors;
+  if (!factors) return;
+  const {closeBalls,historyBalls,example}=factors;
+  const counts = `Bowlers had the close-rating edge on ${closeBalls} of ${score.balls} balls. Head-to-head records informed ${historyBalls}.`;
+  if (!example) return counts;
+  return counts + ` Largest historical sample · ${example.batter} vs ${example.bowler} — ${example.runs} runs off ${example.balls} balls, ${example.wickets} ${example.wickets===1?"dismissal":"dismissals"}.`;
 }
 
 // Build a plain text file from the current fixture only. Do not include the
 // draft seed, share code or other match results.
-export function matchReport(result: RunResult, match: Match) {
+export function matchReport(result: RunResult, match: Match, winner?: string) {
   const label = match.stage === "League stage" ? `League match ${result.matches.indexOf(match) + 1}` : match.stage;
-  const lines = [`${brandName} · ${label}`, `${result.name} vs ${match.opponent}`, `${result.name} · ${matchMargin(match)}`];
+  const outcome = winner ? matchMargin(match,winner) : `${result.name} · ${matchMargin(match)}`;
+  const lines = [`${brandName} · ${label}`, `${result.name} vs ${match.opponent}`, outcome];
+  const conditions=conditionsText(match,result.name);
+  if(conditions) lines.push(conditions.venue,conditions.pitch,conditions.dew,conditions.toss);
   function pair(round: SuperOver, tieBreak: boolean) {
     const order = round.battingFirst === "theirs" ? ["theirs", "ours"] as const : ["ours", "theirs"] as const;
     for (const side of order) {
@@ -29,7 +50,12 @@ export function matchReport(result: RunResult, match: Match) {
         (p.id === (drafted ? result.lineup.keeper : match.opponentKeeper) ? " (WK)" : "");
       lines.push("", `${ours ? result.name : match.opponent} · Batting`,
         `${innings.runs}/${innings.wickets} in ${formatOvers(innings.balls)} overs`);
-      if (innings.deliveries) lines.push(`Extras · ${innings.deliveries.filter((ball) => ball === "wide").length} wides`);
+      const factors=factorsText(innings);
+      if(factors) lines.push(factors);
+      if (innings.deliveries) {
+        const wides = innings.deliveries.filter(ball => ball === "wide").length;
+        lines.push(`Extras · ${wides} ${wides === 1 ? "wide" : "wides"}`);
+      }
       if (!batters) lines.push("Batting figures unavailable");
       for (const p of batters ?? []) {
         if (!hasBatted(p)) {
