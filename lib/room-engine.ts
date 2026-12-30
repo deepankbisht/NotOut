@@ -24,11 +24,15 @@ function check(condition: unknown, error: string, status = 400): asserts conditi
   if (!condition) throw new RoomError(error, status);
 }
 
-function seat(name: unknown): Seat {
+function seat(name: unknown, setupRevision = 1): Seat {
   check(typeof name === "string" && name.trim().length <= 24 && /[\p{L}\p{N}]/u.test(name) &&
     !/[\p{Bidi_Control}\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(name), "Use a team name of 1–24 characters.");
   return {lineup:{name:name.trim(), ids:battingPositions.map(() => ""), keeper:"", captain:""},
-    ready:false, confirmed:false, rerolls:rerollLimit};
+    ready:false, setupRevision, confirmed:false, rerolls:rerollLimit};
+}
+
+function nameTaken(room: Room, name: string) {
+  return room.seats.some(s => s.lineup.name.toLowerCase() === name.toLowerCase());
 }
 
 export function newRoom(code: string, browser: string, data: Input, passwordHash?: string): Room {
@@ -74,7 +78,7 @@ function start(room: Room) {
   check(room.members.length >= 2 && room.seats.every(s => s.ready), "At least two players must join and everyone must be ready.");
   while (room.seats.length < room.size) {
     let name = "CPU XI " + (room.seats.length + 1);
-    while (room.seats.some(s => s.lineup.name === name)) name += "·";
+    while (nameTaken(room, name)) name += "·";
     room.seats.push({...seat(name), cpu:true, ready:true});
   }
   const order = room.seats.map((_, i) => i).sort((a,b) => Number(!!room.seats[b].lineup.formation) - Number(!!room.seats[a].lineup.formation));
@@ -203,8 +207,8 @@ export async function changeRoom(room: Room, me: number, data: Input, duel: Duel
   const action = data.action;
   if (action === "join") {
     check(me < 0 && browser && room.phase === "lobby" && room.seats.length < room.size, "This room is full or has started.", 409);
-    const player = seat(data.name);
-    check(!room.seats.some(s => s.lineup.name.toLowerCase() === player.lineup.name.toLowerCase()), "Choose a different team name.");
+    const player = seat(data.name, room.revision + 1);
+    check(!nameTaken(room, player.lineup.name), "Choose a different team name.");
     room.members.push(browser);
     room.seats.push(player);
   } else {
@@ -218,8 +222,11 @@ export async function changeRoom(room: Room, me: number, data: Input, duel: Duel
         s.lineup.formation = formation;
         s.lineup.bowlingPlan = plan;
         s.ready = true;
-      } else if (action === "unready") s.ready = false;
-      else if (action === "leave") {
+        s.setupRevision = room.revision + 1;
+      } else if (action === "unready") {
+        s.ready = false;
+        s.setupRevision = room.revision + 1;
+      } else if (action === "leave") {
         room.seats.splice(me,1);
         room.members.splice(me,1);
       } else {

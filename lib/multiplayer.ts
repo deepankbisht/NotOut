@@ -9,6 +9,7 @@ export const validRoomCode = /^[A-HJ-NP-Z2-9]{7}$/;
 export interface Seat {
   lineup: Lineup;
   ready: boolean;
+  setupRevision?: number;
   confirmed: boolean;
   rerolls: number;
   cpu?: boolean;

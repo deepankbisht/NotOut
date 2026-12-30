@@ -82,9 +82,13 @@ async function requestRoom(request: NextRequest, write: boolean) {
         if (room.passwordHash && checkedPassword !== room.passwordHash) checkedPassword = await password(input.password, room.passwordHash);
       } else {
         if (me < 0) return reply({error:"Join this room first."}, 403);
-        // Independent captains can ready or confirm at the same time. Picks and
-        // re-rolls must always match the exact draw the player saw.
-        if (input.revision !== room.revision && !["ready","unready","confirm"].includes(String(input.action))) {
+        // Accept concurrent edits from other captains, never an older edit
+        // from this seat. A pick or re-roll needs the exact draw on screen.
+        const {action, revision} = input;
+        const independent = (action === "ready" || action === "unready") && room.phase === "lobby"
+          || action === "confirm" && room.phase === "confirm";
+        const minimum = independent ? room.seats[me].setupRevision ?? 1 : room.revision;
+        if (typeof revision !== "number" || !Number.isInteger(revision) || revision < minimum || revision > room.revision) {
           return reply({error:"The room changed. Check the latest turn.",room:roomView(room,me)}, 409);
         }
       }
