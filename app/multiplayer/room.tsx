@@ -14,12 +14,12 @@ type Reply = {room?: RoomView; error?: string; left?: boolean; unchanged?: boole
 const pathFor = (code: string) => "/multiplayer?room=" + encodeURIComponent(code);
 const lastRoom = "notout-last-room";
 
-export function Multiplayer({initialCode}: {initialCode: string}) {
+export function Multiplayer({initialCode,invalidInvite}: {initialCode: string;invalidInvite: boolean}) {
   const [room,setRoom] = useState<RoomView>();
   const current = useRef<RoomView | undefined>(undefined);
   const [pending,setPending] = useState(false);
   const [loading,setLoading] = useState(!!initialCode);
-  const [message,setMessage] = useState("");
+  const [message,setMessage] = useState(invalidInvite ? "Enter a seven-character room code." : "");
   const [offline,setOffline] = useState(false);
   const [last,setLast] = useState("");
   const posting = useRef(false);
@@ -132,8 +132,9 @@ export function Multiplayer({initialCode}: {initialCode: string}) {
     {message && <div role="alert" className="mp-alert">{message}<button className="quiet" onClick={() => setMessage("")}>Dismiss</button></div>}
     {offline && <p role="status" className="mp-alert">Reconnecting to the room…</p>}
     <div aria-busy={pending} inert={pending}>
-      {loading ? <p role="status">Opening room…</p> : !room ? <Setup initialCode={initialCode} last={last} send={send} /> :
-        room.phase === "lobby" ? <Lobby room={room} send={send} /> :
+      {loading ? <p role="status">Opening room…</p> : !room ? <Setup initialCode={initialCode} last={last} send={send}
+        startJoining={!!initialCode || invalidInvite} clearMessage={()=>setMessage("")}/> :
+        room.phase === "lobby" ? <Lobby key={room.seats[room.me].setupRevision} room={room} send={send} /> :
         room.phase === "draft" ? <Draft room={room} send={send} /> :
         room.phase === "confirm" ? <LockXI room={room} send={send} /> :
         <RoomResults room={room} />}
@@ -141,28 +142,33 @@ export function Multiplayer({initialCode}: {initialCode: string}) {
   </main>;
 }
 
-function Setup({initialCode,last,send}: {initialCode:string;last:string;send:Send}) {
-  const [join,setJoin] = useState(!!initialCode);
+function Setup({initialCode,last,send,startJoining,clearMessage}: {
+  initialCode:string;last:string;send:Send;startJoining:boolean;clearMessage:()=>void;
+}) {
+  const [join,setJoin] = useState(startJoining);
   const [code,setCode] = useState(initialCode);
   const [name,setName] = useState("");
   const [password,setPassword] = useState("");
-  const [size,setSize] = useState(2);
+  const [cup,setCup] = useState(false);
+  const [cupSize,setCupSize] = useState(4);
   const [seconds,setSeconds] = useState(30);
   const [blind,setBlind] = useState(false);
   function submit(event: FormEvent) {
     event.preventDefault();
     if (join) send("join",{code,name,password});
-    else send("create",{name,password,size,seconds,blind});
+    else send("create",{name,password,size:cup ? cupSize : 2,seconds,blind});
   }
   return <div className="mp-columns mp-setup">
     <form className="mp-card" onSubmit={submit}>
       <div className="segments mp-tabs">{["Create room","Join with code"].map((text,i) =>
-        <button type="button" key={text} aria-pressed={join === !!i} onClick={()=> {setJoin(!!i);setPassword("");}}>{text}</button>)}</div>
-      {join ? <label className="mp-field">Room code<input placeholder="7 characters" required maxLength={7}
+        <button type="button" key={text} aria-pressed={join === !!i} onClick={()=> {
+          if (join !== !!i) {setJoin(!!i);setPassword("");clearMessage();}
+        }}>{text}</button>)}</div>
+      {join ? <label className="mp-field">Room code<input placeholder="7 characters" required maxLength={32}
         autoComplete="off" value={code} onChange={e=>setCode(e.target.value.toUpperCase().trim())} /></label> :
         <div className="mp-formats">
-          {["IPL Final","Full Cup"].map((format,i) => <button type="button" key={format} aria-pressed={i ? size > 2 : size === 2}
-            onClick={()=>setSize(i ? 4 : 2)}>
+          {["IPL Final","Full Cup"].map((format,i) => <button type="button" key={format} aria-pressed={cup === !!i}
+            onClick={()=>setCup(!!i)}>
             {i ? <Trophy size={25}/> : <Swords size={25}/>}<strong>{format}</strong>
             <span>{i ? "4, 8 or 16 teams · Knockout" : "2 friends · One T20"}</span>
           </button>)}
@@ -173,8 +179,8 @@ function Setup({initialCode,last,send}: {initialCode:string;last:string;send:Sen
           minLength={4} maxLength={64} value={password} onChange={e=>setPassword(e.target.value)} /></label>
       </div>
       {!join && <>
-        {size > 2 && <div className="mp-pair"><span>Teams</span><div className="segments">{roomSizes.slice(1).map(n =>
-          <button key={n} type="button" aria-pressed={size===n} onClick={()=>setSize(n)}>{n}</button>)}</div></div>}
+        {cup && <div className="mp-pair"><span>Teams</span><div className="segments">{roomSizes.slice(1).map(n =>
+          <button key={n} type="button" aria-pressed={cupSize===n} onClick={()=>setCupSize(n)}>{n}</button>)}</div></div>}
         <div className="mp-pair"><span>Player ratings</span><div className="segments">
           <button type="button" aria-pressed={!blind} onClick={()=>setBlind(false)}>Classic</button>
           <button type="button" aria-pressed={blind} onClick={()=>setBlind(true)}>Blind</button>
