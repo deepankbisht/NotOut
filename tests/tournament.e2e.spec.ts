@@ -16,12 +16,17 @@ test("Ultra fast finishes a full tournament with the chosen rotation, then repla
   const {result}: {result: RatedRun} = await (await response).json();
   const live = page.getByRole("region", {name: "Match in progress"});
   await live.getByRole("button", {name: "Pause"}).click();
+  await expect(live.locator(".match-conditions")).toContainText(result.matches[0].conditions!.venue);
+  await expect(live).toContainText("Partnership");
   await page.getByRole("button", {name: "Ultra fast"}).click();
   await page.getByRole("button", {name: "Automatic"}).click();
   await live.getByRole("button", {name: "Resume"}).click();
   await expect(page.getByText(`${result.matches.length} matches completed`)).toBeVisible({timeout: 45_000});
   const last = result.matches.at(-1)!;
   const current = page.getByRole("region", {name: "Current match scorecard"});
+  await expect(current.locator(".match-conditions")).toContainText(last.conditions!.venue);
+  await current.locator(".match-factors > summary").click();
+  await expect(current.locator(".match-factors li")).toHaveCount(2);
   await expect(current).toContainText(last.opponent);
   await expect(current).toContainText(`${last.ours.runs}/${last.ours.wickets}`);
   await expect(current).toContainText(`${last.theirs.runs}/${last.theirs.wickets}`);
@@ -36,6 +41,7 @@ test("Ultra fast finishes a full tournament with the chosen rotation, then repla
   expect(report.suggestedFilename()).toBe(`notout-match-${result.matches.length}.txt`);
   const text = await readFile(await report.path(), "utf8");
   expect(text).toContain(`${last.opponent} · Bowling`);
+  expect(text).toContain(last.conditions!.venue);
   for (const p of [...last.stats, ...last.opponentStats!]) expect(text).toContain(p.name);
   await page.getByText("Tournament stats", {exact: true}).click();
   const battingStats = page.getByRole("table", {name: "Tournament batting"});

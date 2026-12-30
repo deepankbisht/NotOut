@@ -226,11 +226,28 @@ async function draftXI(page: Page, rerollFirst = false) {
   return play;
 }
 
-test("a complete Solo draft supports re-rolls, captain selection and submission", async ({page}) => {
+test("a complete Solo draft plays through Ultra fast with the same conditions on the scorecard", async ({page}) => {
   await page.goto("/play");
   const play = await draftXI(page, true);
+  const response = page.waitForResponse("**/api/game");
   await play.click();
-  await expect(page.getByRole("region", {name: "Match in progress"})).toBeVisible();
+  const {result} = await (await response).json();
+  const live = page.getByRole("region", {name: "Match in progress"});
+  await live.getByRole("button", {name: "Pause"}).click();
+  await expect(live).toContainText(result.matches[0].conditions.venue);
+  await expect(live).toContainText("won the toss");
+  await page.getByRole("button", {name: "Ultra fast"}).click();
+  await page.getByRole("button", {name: "Automatic"}).click();
+  await live.getByRole("button", {name: "Resume"}).click();
+  await expect(page.getByText(`${result.matches.length} matches completed`)).toBeVisible({timeout: 45_000});
+  const current = page.getByRole("region", {name: "Current match scorecard"});
+  const last = result.matches.at(-1);
+  await expect(current).toContainText(last.conditions.venue);
+  await current.locator(".match-factors > summary").click();
+  await expect(current.locator(".match-factors")).toContainText("fewer than 2 points");
+  await expect(current.locator(".match-factors li").nth(last.battingFirst==="ours" ? 0 : 1)).toContainText(
+    `${last.ours.factors.closeBalls} of ${last.ours.balls} balls`);
+  await expect(page.getByRole("region", {name:"Previous matches"}).locator(".match-factors")).toHaveCount(0);
 });
 
 test("one re-roll skips two unusable squads and submits a legal final pick on mobile", async ({page}) => {
