@@ -84,8 +84,8 @@
 .mp-winner {padding:24px;background:var(--accent-soft);color:var(--accent);margin-bottom:20px;}
 .mp-winner h2 {font-size:clamp(1.6rem,3vw,2.7rem);margin-top:6px;color:var(--text);}
 .mp-winner a {margin-left:auto;}
-.mp-bracket {display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 3px 14px;}
-.mp-bracket>div {min-width:min(235px,100%);flex:1;display:flex;flex-direction:column;gap:12px;scroll-snap-align:start;}
+.mp-bracket {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:16px;padding:4px 3px 14px;}
+.mp-bracket>div {min-width:0;display:flex;flex-direction:column;gap:12px;}
 .mp-bracket button {padding:12px;background:var(--bg);border:1px solid var(--line);display:grid;gap:10px;align-content:center;flex:1;}
 .mp-bracket button[aria-pressed=true] {border-color:var(--accent);background:var(--accent-soft);}
 .mp-bracket button>span {display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:.8rem;text-align:left;}
@@ -93,6 +93,9 @@
 .mp-bracket button>[data-won=true] {color:var(--text);font-weight:750;}
 .mp-match {margin-top:20px;scroll-margin:15px;}
 .mp-match>* {min-width:0;}
+.mp-match .score-strip .versus {max-width:20ch; justify-self:center; font-weight:700;}
+.mp-match .scorecard-details caption {padding:10px; text-align:left; color:var(--accent); font-weight:700; white-space:normal;}
+.mp-match .scorecard-details summary svg {margin-left:auto;}
 @media (max-width: 840px) {
   .mp-turn-tools .quiet,.mp .mp-return {display:inline-flex;}
   .mp-turn {scroll-margin-top:20px;}
@@ -118,6 +121,8 @@
   .mp-split,.mp-pair,.mp-winner {gap:8px;flex-wrap:wrap;}
   .mp .segments {flex-wrap:wrap;}
   .mp .segments button {font-size:.76rem;padding-inline:8px;}
-  .mp-winner {padding:16px;}
+  .mp-winner {display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;padding:16px;}
+  .mp-winner a {grid-column:1/-1;width:100%;}
   .mp-match {padding-inline:8px;}
+  .mp-match .score-strip .versus {max-width:none;}
 }

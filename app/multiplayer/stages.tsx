@@ -59,16 +59,18 @@ export function Draft({room,send}: {room:RoomView;send:Send}) {
   const own = xi.ids.filter(Boolean).map(id=>playersById.get(id)!);
   const last = room.lastPick && playersById.get(room.lastPick.id);
   const [filter,setFilter] = useState("All");
-  const turn = useRef<HTMLHeadingElement>(null);
+  const draft = useRef<HTMLElement>(null);
   useEffect(()=>{
     setFilter("All");
-    if (mine && !room.squad) turn.current?.scrollIntoView({block:"nearest"});
+    if (mine && !room.squad && (draft.current?.getBoundingClientRect().top ?? 0) < 0) {
+      draft.current?.scrollIntoView({block:"start"});
+    }
   },[mine,room.squad]);
   return <div className="mp-columns">
-    <section className="mp-card mp-draft">
+    <section ref={draft} className="mp-card mp-draft">
       <div className="mp-split mp-turn">
         <div><p className="eyebrow">Pick {active.lineup.ids.filter(Boolean).length + 1} / 11</p>
-          <h2 ref={turn} aria-live="polite">{mine ? "Your turn" : active.lineup.name + " is picking"}</h2></div>
+          <h2 aria-live="polite">{mine ? "Your turn" : active.lineup.name + " is picking"}</h2></div>
         <div className="mp-turn-tools"><Timer room={room} /><a className="quiet" href="#my-room-xi">View my XI</a></div>
       </div>
       {last && room.lastPick && <p className="mp-note" role="status">Last pick · {room.seats[room.lastPick.team].lineup.name} took {last.name} ({last.club} {last.year}) at No. {room.lastPick.position}</p>}
@@ -91,7 +93,7 @@ export function Draft({room,send}: {room:RoomView;send:Send}) {
         <ul className="mp-roster">{roster.filter(p=>filter==="All" || p.role===filter).map(p=>
           <li key={p.id}>
             <div><b>{p.name}</b><span>{p.role} {p.overseas && " · Overseas"}{canBowl(p) && " · Can bowl"}</span>
-              {!room.blind && <small>{p.matches} matches · {p.runs} runs · {p.wickets} wkts</small>}</div>
+              {!room.blind && <small>{p.matches} {p.matches===1 ? "match" : "matches"} · {p.runs} {p.runs===1 ? "run" : "runs"} · {p.wickets} {p.wickets===1 ? "wkt" : "wkts"}</small>}</div>
             {!room.blind && <strong className="mp-rating" aria-label={"Rating " + p.rating!.overall}>{p.rating!.overall}</strong>}
             {mine && <div className="mp-positions">{options[p.id].map(position =>
               <button className="outline" key={position} aria-label={"Pick "+p.name+" at No. "+position}
@@ -105,7 +107,7 @@ export function Draft({room,send}: {room:RoomView;send:Send}) {
     <aside className="mp-side">
       <section className="mp-card" id="my-room-xi">
         <div className="mp-split"><h2>Your XI</h2><b>{own.length} / 11</b></div>
-        <button className="quiet mp-return" onClick={()=>turn.current?.scrollIntoView({block:"center"})}>Back to draft</button>
+        <button className="quiet mp-return" onClick={()=>draft.current?.scrollIntoView({block:"start"})}>Back to draft</button>
         <p className="mp-note">{own.filter(p=>p.role==="WK").length} WK · {own.filter(canBowl).length} bowling options · {own.filter(p=>p.overseas).length}/4 overseas</p>
         {xi.formation && <p className="mp-note">{Object.entries(xi.formation).map(([role,n])=>n+" "+role).join(" · ")}</p>}
         <BattingList ids={xi.ids}/>
@@ -165,18 +167,26 @@ export function RoomResults({room}: {room:RoomView}) {
   const fixture = room.fixtures[selected];
   const match = fixture.result.matches[0];
   const champion = room.seats[final.winner].lineup.name;
+  const wins = room.fixtures.filter(f=>f.winner===room.me).length;
+  function showFixture(index: number) {
+    setReplay(false);
+    setSelected(index);
+    target.current?.scrollIntoView({block:"start",behavior:"instant"});
+  }
   return <>
     <div className="mp-winner"><Trophy size={38}/><div><p className="eyebrow">{room.me===final.winner ? "You won the cup" : "Champions"}</p>
       <h2>{champion}</h2></div><a className="outline" href="/multiplayer">New room</a></div>
     {room.size > 2 && <section className="mp-card">
-      <h2>Knockout bracket</h2>
-      <p><b>{room.seats[room.me].lineup.name}</b> · {room.fixtures.filter(f=>f.winner===room.me).length} wins · {room.me===final.winner ? "Champions" :
+      <div className="mp-split"><h2>Knockout bracket</h2>
+        <button className="quiet" onClick={()=>showFixture(room.fixtures.length-1)}>View final</button>
+      </div>
+      <p><b>{room.seats[room.me].lineup.name}</b> · {wins} {wins===1 ? "win" : "wins"} · {room.me===final.winner ? "Champions" :
         "Eliminated in the " + room.fixtures.find(f=>(f.home===room.me || f.away===room.me) && f.winner!==room.me)?.round}</p>
       <p className="mp-note">Choose a match to open its scorecard. Your team is marked with a dot.</p>
       <div className="mp-bracket">{Array.from(new Set(room.fixtures.map(f=>f.round))).map(round=>
         <div key={round}><h3>{round}</h3>
           {room.fixtures.map((f,i)=>f.round === round && <button key={i} aria-pressed={selected===i}
-            onClick={()=>{setReplay(false);setSelected(i);target.current?.scrollIntoView({block:"start"});}}>
+            onClick={()=>showFixture(i)}>
             {[f.home,f.away].map((team,j)=>{
               const innings = j ? f.result.matches[0].theirs : f.result.matches[0].ours;
               return <span key={team} data-won={f.winner===team}><span>{team===room.me && "● "}{room.seats[team].lineup.name}</span>
@@ -185,7 +195,7 @@ export function RoomResults({room}: {room:RoomView}) {
           </button>)}
         </div>)}</div>
     </section>}
-    <section ref={target} className="mp-card mp-match" key={selected}>
+    <section ref={target} className="mp-card mp-match">
       <div className="mp-split"><h2>{fixture.round}</h2>
         <div className="segments">{replay ? <>
           <button aria-pressed={!fast} onClick={()=>setFast(false)}>Normal</button>
@@ -193,8 +203,8 @@ export function RoomResults({room}: {room:RoomView}) {
         </> : <button className="outline" onClick={()=>setReplay(true)}>Replay match</button>}</div></div>
       {replay ? <LiveMatch match={match} team={fixture.result.name} stage={fixture.round} strength={null} tempo={fast ? 30 : 185}
         ultraFast={fast} onProgress={()=>{}} onComplete={()=>setReplay(false)}/> :
-        <><p className="mp-note">{room.seats[fixture.winner].lineup.name} won · {match.margin}</p>
-          <Scorecard result={fixture.result} match={match}/></>}
+        <Scorecard key={selected} result={fixture.result} match={match}
+          fixture={{number:selected+1,winner:room.seats[fixture.winner].lineup.name}}/>}
     </section>
   </>;
 }
