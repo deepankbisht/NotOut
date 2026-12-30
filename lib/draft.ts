@@ -1,7 +1,7 @@
 import {isBowlingPlan, type BowlingPlan} from "./bowling-plan";
 import pool from "../data/draft-pool.json";
 import type {Rating} from "./season-rating";
-import {minimumBowlingOptions} from "./rules";
+import {bowlingPreferenceMargin, minimumBowlingOptions} from "./rules";
 
 export const maxOverseas = 4;
 export const roles = ["BAT", "WK", "AR", "BOWL"] as const;
@@ -31,7 +31,6 @@ export const lowerOrderStart = 8;
 export const lowerOrderSize = battingPositions.length - lowerOrderStart + 1;
 export const battingBands = new Map([[1, "Top order · 1–3"], [4, "Middle order · 4–7"],
   [lowerOrderStart, "Lower order · 8–11 · Bowlers & all-rounders"]]);
-const bowlingPreferenceMargin = 5;
 
 export const roleNames: Record<Role, string> = {
   BAT: "Batter",
