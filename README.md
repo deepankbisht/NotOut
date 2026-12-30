@@ -162,10 +162,15 @@ Player profiles are derived from [Cricsheet's IPL match archive](https://cricshe
 
 The IPL archive includes all 19 seasons from 2008 to 2026, 166 franchise-season records, and 1,243 Cricsheet match records. It includes finalists, seasonal leaders, league records, lineups, batting and bowling scorecards, and over-by-over totals. The rosters combine recorded match participants with named players from the published [CREX season squads](https://crex.com/series/indian-premier-league-2008-8B/team-squad). Players with no recorded match appearance appear as unrated squad members. Super Over statistics appear in their own scorecards and are excluded from season player totals.
 
-To regenerate the bundled profiles and archive:
+The shared Solo and Multiplayer engine uses `data/ipl-match-context.json` on the server. It covers 1,243 matches, 37 grounds and 39,037 season-specific batter–bowler pairings from the same Cricsheet archive. Each meeting needs three legal balls across the season. The simulator uses only the two cards’ seasons and counts a shared year once. Missing evidence has no effect and short records get less weight.
+
+On each legal ball the bowler’s phase profile carries 58% of the blend at a rating gap of 0 or 1, with a small additional tilt toward dots and wickets. The standard weight is 47% for gaps of two or more and for missing ratings. These are profile weights, not win probabilities. Partnerships, recent scoring, wickets and chase pressure adjust the distribution before a seeded draw. The game also simulates form from season consistency, pitch from ground scoring patterns, a fair toss, the decision to field from local history, and dew during the chase. The captain’s impact and match count stand in for leadership. For historical opponents without a named captain, the engine takes the strongest proxy in the XI. The model uses no recorded weather or captaincy scores. Existing saved results replay their original deliveries.
+
+Regenerate the bundled profiles, archive and simulation data together with these commands.
 
 ```sh
 curl -fL https://cricsheet.org/downloads/ipl_json.zip -o /tmp/ipl_json.zip
 python3 scripts/import_ipl.py /tmp/ipl_json.zip
 python3 -B scripts/import_ipl_history.py /tmp/ipl_json.zip
+python3 -B scripts/import_match_context.py /tmp/ipl_json.zip
 ```

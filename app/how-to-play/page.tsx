@@ -2,7 +2,8 @@ import {pageMetadata} from "../../lib/site-metadata";
 import Link from "next/link";
 import {Dices} from "lucide-react";
 import {impactWeight, performanceWeight, ratingThresholds} from "../../lib/season-rating";
-import {eliteOpponentStrength, leagueMatches, qualifyingWins, teamScale} from "../../lib/rules";
+import {bowlingPreferenceMargin, closeBowlingWeight, eliteOpponentStrength, leagueMatches, qualifyingWins,
+  standardBowlingWeight, teamScale} from "../../lib/rules";
 
 export function generateMetadata() {
   return pageMetadata("/how-to-play", "How to play", "Learn the batting position rules, bowling options, player ratings and how to reach the IPL final.");
@@ -31,6 +32,12 @@ export default function HowToPlayPage() {
         <p>Build a team in <Link href="/free?invite=1">Free Draft</Link>, name your captain and choose Challenge a friend. Copy the link and send it yourself. It includes your XI, batting order, captain, keeper and bowling plan. Your name and ranked results stay out of the link.</p>
         <p>Open a challenge to scout the opposing XI. Pick your own team and play one unranked T20. Each side can field the same cricketer. You can also choose Face this XI on any revealed team in <Link href="/rankings">Rankings</Link>. Replay shows the same match. Set up rematch lets you change the team before a fresh simulation.</p>
         <p>To compare two eras, open a year in the <Link href="/squads">IPL archive</Link> and choose Season XI. Face that team and select a different season to play with. Each suggested XI uses Quick fill with that year’s players and the same batting rules.</p>
+      </section>
+      <section><h2>How each ball is decided</h2>
+        <p>Solo and Multiplayer use the same simulation. Each ball draws on the batter’s and bowler’s IPL records for that phase of the innings. When their ratings differ by fewer than {bowlingPreferenceMargin} points, the bowler gets {Math.round(closeBowlingWeight*100)}% of the weight and a small advantage on dots and wickets. At a gap of {bowlingPreferenceMargin} or more, the bowling weight is {Math.round(standardBowlingWeight*100)}%.</p>
+        <p>We also check how the pair played against each other in the seasons you picked. Short records carry less weight. Consistent players have smaller swings in form between games.</p>
+        <p>The ground, pitch, toss and dew shape each game. Partnerships and recent boundaries help the batting side. A steep chase means more big shots and more risk of getting out. Your captain’s season impact and experience matter most under pressure.</p>
+        <p>Open <strong>How matchups shaped the game</strong> on a scorecard to see how often the bowling advantage and past meetings came into play.</p>
       </section>
       <section><h2>Play the tournament</h2><p>Play {leagueMatches} randomly drawn historical IPL opponents. Win at least {qualifyingWins} to reach the semifinal. Both knockout opponents have a historical strength of at least {eliteOpponentStrength}/{teamScale} and play with a tougher match setting.</p>
         <p>A tie goes to a Super Over. The chasing side bats first. In a repeat, the sides switch, dismissed batters stay out and the next opening bowler takes over. After three tied Super Overs, a league game stays tied and the higher seed advances in a knockout.</p>
