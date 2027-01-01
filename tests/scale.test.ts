@@ -17,7 +17,7 @@ import {serializeRun} from "../lib/ranking-data";
 import {packRun} from "../lib/run-codec";
 import {migratePostgres} from "../scripts/pg-schema";
 import {withServers} from "../scripts/local-servers";
-import {dailyLineup, practiceLineup} from "./lineups";
+import {dailyLineup, practiceLineup, rolledLineup} from "./lineups";
 
 test("a fresh PostgreSQL import preserves signed sessions, old boards, NRR ties and scorecards", async (t) => {
   const url = process.env.CRICKET_DATABASE_URL!;
@@ -149,8 +149,9 @@ test("two replicas share a signed session, one ranked insert, cache invalidation
       assert.ok((await redis.keys("*:board:*")).length > 0);
     } finally { redis.destroy(); }
     const quota = (await fetch(first + "/api/game")).headers.get("set-cookie")!.split(";")[0];
+    const practice = rolledLineup((await get(first, quota, "?draw=practice")).seed);
     for (let i = 0; i < 21; i++) {
-      const res = await post(i % 2 ? first : second, quota, {mode: "practice", lineup: practiceLineup()});
+      const res = await post(i % 2 ? first : second, quota, {mode: "practice", lineup: practice});
       await res.arrayBuffer();
       assert.equal(res.status, i < 20 ? 200 : 429);
       if (i === 20) assert.ok(Number(res.headers.get("retry-after")) > 0);
@@ -196,7 +197,8 @@ test("the dedicated game listener enforces the same boundaries and reports only 
     const post = (body: string) => fetch(api, {method: "POST", headers: {cookie, "content-type": "application/json"}, body});
     assert.equal((await post("invalid")).status, 400);
     assert.equal((await post("X".repeat(8193))).status, 413);
-    const run = await post(JSON.stringify({mode: "practice", lineup: practiceLineup("Private nickname")}));
+    const {seed} = await (await fetch(api + "?draw=practice", {headers: {cookie}})).json();
+    const run = await post(JSON.stringify({mode: "practice", lineup: rolledLineup(seed, "Private nickname")}));
     assert.equal(run.status, 200);
     assert.ok((await run.json()).result.matches.length >= 14);
     const health = await fetch(base + "/api/health");

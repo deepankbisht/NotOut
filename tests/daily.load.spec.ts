@@ -31,11 +31,24 @@ test("128 concurrent users can finish and retrieve separate daily tournaments", 
       signal: AbortSignal.timeout(30_000),
     });
     expect(submitted.ok).toBe(true);
-    expect((await submitted.json()).result.name).toBe(name);
+    expect((await submitted.json()).result.name).toBe("Anonymous");
     const readback = await fetch(url, {headers: {cookie}, signal: AbortSignal.timeout(30_000)});
     expect(readback.ok).toBe(true);
-    expect((await readback.json()).result.name).toBe(name);
+    expect((await readback.json()).result.name).toBe("Anonymous");
     return performance.now() - timer;
+  }));
+
+  // These sessions share one score and therefore qualify together, even
+  // when an exact tie crosses the display cutoff. Exercise simultaneous naming.
+  await Promise.all(results.map(async ({name, day, cookie}) => {
+    const response = await fetch(new URL("/api/game?name=1", baseURL), {
+      method:"POST", headers: {cookie, "Content-Type":"application/json"},
+      body:JSON.stringify({day,name}), signal:AbortSignal.timeout(30_000),
+    });
+    expect(response.status).toBe(200);
+    expect((await response.json()).name).toBe(name);
+    const restored = await fetch(url, {headers:{cookie}});
+    expect((await restored.json()).result.name).toBe(name);
   }));
 
   const board = await fetch(boardUrl, {signal: AbortSignal.timeout(30_000)});

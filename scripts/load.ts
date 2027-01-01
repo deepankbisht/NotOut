@@ -157,7 +157,7 @@ async function load(origins: string[]) {
       const lineup = teams[i % teams.length];
       const data = JSON.stringify({mode: "daily", day, lineup: {...lineup, name: player.name, captain: lineup.ids[i % 11]}});
       const {wire, packed} = await call(player.origin, player.cookie, data, "", sockets[i]);
-      player.digest = await verifiers.run({wire, packed, name: player.name, captain: lineup.ids[i % 11]});
+      player.digest = await verifiers.run({wire, packed, name: "Anonymous", captain: lineup.ids[i % 11]});
       latencies.submit.push(now() - submitted);
     } catch (error) { record("submit", error); }
   }));
@@ -191,11 +191,11 @@ async function load(origins: string[]) {
     const page = JSON.parse((await call(origins[0],"",undefined,"?rankings=" + view)).text);
     assert.equal(page.total, persisted);
     assert.equal(page.rankings.length, Math.min(persisted,100));
-    const names = new Set(page.rankings.map((r: {name:string}) => r.name));
-    const outside = online.find(c => c.digest && !names.has(c.name));
-    if (outside) {
-      const mine = JSON.parse((await call(origins[1],outside.cookie,undefined,"?rankings=" + view)).text);
-      assert.ok(mine.rankings.some((r: {mine:boolean;name:string}) => r.mine && r.name === outside.name));
+    assert.ok(page.rankings.every((row:{name:string}) => row.name === "Anonymous"));
+    const sample = online.find(c => c.digest);
+    if (sample) {
+      const mine = JSON.parse((await call(origins[1],sample.cookie,undefined,"?rankings=" + view)).text);
+      assert.ok(mine.rankings.some((r: {mine:boolean;name:string}) => r.mine && r.name === "Anonymous"));
     }
     boards.push(view);
   }
