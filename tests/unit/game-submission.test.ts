@@ -58,7 +58,7 @@ test("the parser accepts UTF-8 across stream chunks", async () => {
   const init: RequestInit & {duplex: "half"} = {method: "POST", headers, body, duplex: "half"};
   const submission = await readGameSubmission(new Request(url, init));
   assert.ok("lineup" in submission);
-  assert.equal(submission.lineup.name, lineup.name);
+  assert.equal(submission.lineup.name, "Your XI");
 });
 
 test("the parser enforces its byte limit even without Content-Length", async () => {

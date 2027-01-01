@@ -1,10 +1,18 @@
-import {expect, test} from "@playwright/test";
+import {expect, test, type APIRequestContext} from "@playwright/test";
+import type {RoomView} from "../lib/multiplayer";
 import type {RunResult} from "../lib/simulation";
 import {playersById, roleCounts} from "../lib/draft";
 import {lineupCode} from "../lib/lineup-link";
-import {dailyLineup, practiceLineup} from "./lineups";
+import {dailyLineup, practiceLineup, rolledLineup} from "./lineups";
 
 const game = "/api/game";
+
+async function practiceDraft(request: APIRequestContext, name?: string) {
+  const draw = await request.get(game + "?draw=practice");
+  expect(draw.ok()).toBe(true);
+  expect(draw.headers()["cache-control"]).toContain("no-store");
+  return rolledLineup((await draw.json()).seed, name);
+}
 
 test("report intake rejects invalid submissions and never serves the private inbox", async ({request, baseURL}) => {
   const route = "/api/report";
@@ -42,7 +50,7 @@ test("daily entries require a server-issued, unmodified cookie", async ({request
 });
 
 test("only same-origin browser requests can submit a tournament", async ({request, baseURL}) => {
-  const data = {mode: "practice", lineup: practiceLineup()};
+  const data = {mode: "practice", lineup: await practiceDraft(request)};
   for (const headers of [{origin: "https://example.invalid"}, {origin: "null"},
     {"sec-fetch-site": "cross-site"}, {"sec-fetch-site": "same-site"}] as Record<string, string>[]) {
     const response = await request.post(game, {data, headers});
@@ -90,6 +98,45 @@ test("public previews leave browser sessions alone and unknown views are rejecte
   expect(invalid.status()).toBe(400);
 });
 
+test("team names are decided only after a qualifying Daily result, once and by its owner", async ({request,playwright,baseURL}) => {
+  const {challenge:{day}} = await (await request.get(game)).json();
+  const nameUrl = game + "?name=1";
+  const submit = (name:unknown, date=day) => request.post(nameUrl, {data:{name,day:date}});
+  expect((await submit("Early")).status()).toBe(409);
+  const draft = {mode:"daily",day,lineup:dailyLineup(day, "Should stay private")};
+  const saved = await request.post(game,{data:draft});
+  expect((await saved.json()).result.name).toBe("Anonymous");
+  const positions = await (await request.get(game+"?rankings=mine")).json();
+  expect(positions.daily.rank).toBeLessThanOrEqual(100);
+  expect(positions.namePending).toBe(true);
+  expect((await submit("Previous", "2025-01-01")).status()).toBe(409);
+  for (const invalid of [null, 3, "a".repeat(33), "only\u0000", "\u200b", "\u202eunsafe"]) {
+    expect((await submit(invalid)).status()).toBe(400);
+  }
+  const other = await playwright.request.newContext({baseURL});
+  try {
+    await other.get(game);
+    expect((await other.post(nameUrl,{data:{name:"Stolen",day}})).status()).toBe(409);
+  } finally {await other.dispose();}
+  const names = ["Deccan Club", "दिल्ली XI"];
+  const replies = await Promise.all(names.map(name=>submit(name)));
+  expect(replies.map(r=>r.status()).sort()).toEqual([200,409]);
+  const winner = names[replies.findIndex(r=>r.ok())];
+  expect((await submit(winner)).status()).toBe(200);
+  expect((await submit("Replace")).status()).toBe(409);
+  expect((await (await request.get(game+"?rankings=mine")).json()).namePending).toBe(false);
+  for (const res of [await request.get(game), await request.post(game,{data:draft})]) {
+    const {result} = await res.json();
+    expect(result.name).toBe(winner);
+    expect(result.lineup.name).toBe(winner);
+    expect(result.standings.find((r:{yours:boolean})=>r.yours).team).toBe(winner);
+  }
+  for (const view of ["daily","all"]) {
+    const {rankings} = await (await request.get(game+"?rankings="+view)).json();
+    expect(rankings.find((r:{mine:boolean})=>r.mine).name).toBe(winner);
+  }
+});
+
 test("a ranked entry requires a browser session and is visible on both boards immediately", async ({request}) => {
   const day = (await (await request.get(game)).json()).challenge.day;
   const data = {mode: "daily", day, lineup: dailyLineup(day, "Both boards XI")};
@@ -103,20 +150,53 @@ test("a ranked entry requires a browser session and is visible on both boards im
     const board = await (await request.get(`${game}?rankings=${view}`)).json();
     const row = board.rankings.find((item: {mine: boolean}) => item.mine);
     expect(positions[view]).toEqual({rank: row.rank, total: board.total});
-    expect(row).toMatchObject({name: "Both boards XI", nrr: expect.any(Number)});
+    expect(row).toMatchObject({name: "Anonymous", nrr: expect.any(Number)});
     expect(row).not.toHaveProperty("lineup");
     expect(row).not.toHaveProperty("browser");
   }
 });
 
-test("a practice submission returns scorecards for both XIs without saving a ranked result", async ({request}) => {
+test("an imported or hand-picked XI cannot play as the user's side in any tournament", async ({request}) => {
   const lineup = practiceLineup();
+  const {challenge: {day}} = await (await request.get(game)).json();
+  for (const mode of ["practice", "solo", "daily"]) {
+    const reply = await request.post(game, {data: {mode, day, lineup, squad: "mi-2020", year: 2020}});
+    expect(reply.status(), mode).toBe(400);
+  }
+});
+
+test("a tournament draw is random and bound to its browser, mode and rolled players", async ({request, playwright, baseURL}) => {
+  const outsider = await playwright.request.newContext({baseURL});
+  try {
+    for (const query of ["draw=daily", "draw=practice&year=2018", "draw=solo&team=RR", "draw=practice&seed=mine"]) {
+      expect((await request.get(game + "?" + query)).status()).toBe(400);
+    }
+    for (const mode of ["practice", "solo"] as const) {
+      const draw = () => request.get(game + "?draw=" + mode).then(res => res.json());
+      const {seed} = await draw();
+      expect((await draw()).seed).not.toEqual(seed);
+      const lineup = rolledLineup(seed, "My XI", mode);
+      const data = {mode, lineup};
+      expect((await outsider.post(game, {data})).status()).toBe(400);
+      const other = mode === "solo" ? "practice" : "solo";
+      for (const invalid of [
+        {...data, lineup: rolledLineup("chosen", "My XI", mode)},
+        {mode: other, lineup: rolledLineup(seed, "My XI", other)},
+        {...data, lineup: {...practiceLineup(), draft: lineup.draft}},
+      ]) expect((await request.post(game, {data: invalid})).status()).toBe(400);
+      expect((await request.post(game, {data})).status()).toBe(200);
+    }
+  } finally { await outsider.dispose(); }
+});
+
+test("a practice submission returns scorecards for both XIs without saving a ranked result", async ({request}) => {
+  const lineup = await practiceDraft(request);
   const response = await request.post(game, {data: {mode: "practice", lineup}});
   expect(response.ok()).toBe(true);
   expect(response.headers()["cache-control"]).toBe("no-store");
   const {result}: {result: RunResult} = await response.json();
   expect(result.matches.length).toBeGreaterThanOrEqual(14);
-  expect(result.lineup).toEqual(lineup);
+  expect(result.lineup).toEqual({...lineup, name:"Your XI"});
   for (const match of result.matches) {
     expect(match.stats.map(({id}) => id)).toEqual(lineup.ids);
     expect(match.opponentStats).toHaveLength(11);
@@ -124,37 +204,6 @@ test("a practice submission returns scorecards for both XIs without saving a ran
   }
   const daily = await request.get(game);
   expect((await daily.json()).result).toBeNull();
-});
-
-test("a full tournament carries Warner's 2023 rating into every scorecard", async ({request}) => {
-  const lineup = practiceLineup();
-  const warner = "dc-2023-dcce6f09";
-  lineup.ids[2] = lineup.ids[0];
-  lineup.ids[0] = warner;
-  const response = await request.post(game, {data: {mode: "practice", lineup}});
-  expect(response.ok()).toBe(true);
-  const {result}: {result: RunResult} = await response.json();
-  const rating = {role: "BAT", performance: 88, impact: 80, overall: 86};
-  expect(result.playerRatings?.find(p => p.id === warner)).toMatchObject({gamesRated: 14, rating});
-  expect(result.matches.length).toBeGreaterThanOrEqual(14);
-  for (const match of result.matches) {
-    expect(match.stats.find(p => p.id === warner)?.rating).toEqual(rating);
-  }
-});
-
-test("a six-match season is capped in every match and the tournament summary", async ({request}) => {
-  const lineup = practiceLineup();
-  const pathirana = "csk-2024-64839cb3";
-  const replaced = lineup.ids[10];
-  lineup.ids[10] = pathirana;
-  lineup.bowlingOrder = lineup.bowlingOrder!.map(id => id === replaced ? pathirana : id);
-  const response = await request.post(game, {data: {mode: "practice", lineup}});
-  expect(response.ok()).toBe(true);
-  const {result}: {result: RunResult} = await response.json();
-  expect(result.playerRatings?.find(p => p.id === pathirana)).toMatchObject({gamesRated: 6, rating: {overall: 89}});
-  for (const match of result.matches) {
-    expect(match.stats.find(p => p.id === pathirana)?.rating?.overall).toBe(89);
-  }
 });
 
 test("the API rejects malformed, oversized, and ineligible submissions", async ({request}) => {
@@ -180,11 +229,11 @@ test("an invalid anonymous session ID is replaced with a generated token", async
 });
 
 test("submissions store only the fields the game uses", async ({request}) => {
-  const lineup = practiceLineup("  Scope check  ");
+  const lineup = await practiceDraft(request, "  Scope check  ");
   const response = await request.post(game, {data: {mode: "practice", lineup: {...lineup, note: "Local test label"}}});
   expect(response.ok()).toBe(true);
   const {result}: {result: RunResult} = await response.json();
-  expect(result.lineup).toEqual({...lineup, name: "Scope check"});
+  expect(result.lineup).toEqual({...lineup, name: "Your XI"});
 });
 
 test("overlapping daily submits produce one saved run and keep session results separate", async ({request, playwright, baseURL}) => {
@@ -218,18 +267,55 @@ test("overlapping daily submits produce one saved run and keep session results s
   }
 });
 
-test("friendlies can only run with two legal XIs and never consume a Daily entry", async ({request}) => {
+test("friendlies require the browser’s own completed draft and never consume a Daily entry", async ({request,playwright,baseURL}) => {
   const {challenge: {day}} = await (await request.get(game)).json();
   const lineup = practiceLineup();
   const challenge = lineupCode({...lineup, bowlingPlan: "death"});
-  const data = {mode: "practice", lineup, challenge};
+  const manual = {mode: "practice", lineup, challenge};
+  expect((await request.post(game, {data: manual})).status()).toBe(400);
+  const start = await request.post("/api/rooms",{data:{action:"beginChallenge"}});
+  expect(start.status()).toBe(201);
+  let room:RoomView = (await start.json()).room;
+  const data = {...manual,draftCode:room.code};
+  expect((await request.post(game,{data})).status()).toBe(409);
+  const send = (action:string,fields={}) => request.post("/api/rooms",
+    {data:{code:room.code,revision:room.revision,action,...fields}});
+  const update = async (action:string,fields={})=>{
+    const res=await send(action,fields);
+    expect(res.status()).toBe(200);
+    room=(await res.json()).room;
+  };
+  const seen=new Set<string>([room.squad!]);
+  for(let i=0;i<3;i++){
+    await update("reroll",{change:room.changes!.year && i===1 ? "year" : "team"});
+    seen.add(room.squad!);
+    expect(room.seats[0].rerolls).toBe(2-i);
+  }
+  expect(seen.size).toBe(4);
+  expect((await send("reroll",{change:"team"})).status()).toBe(400);
+  expect((await send("reroll",{change:"year"})).status()).toBe(400);
+  for(let i=0;i<11;i++){
+    if(i) await update("roll");
+    expect(room.seats[0].rerolls).toBe(0);
+    const [[id,[position]]]=Object.entries(room.options!);
+    expect(playersById.get(id)?.squad).toBe(room.squad);
+    await update("pick",{id,position});
+  }
+  expect(room.phase).toBe("confirm");
   for (const invalid of [{...data, challenge: "broken"}, {...data, challenge: null}, {...data, challenge: [challenge]},
     {...data, challenge: challenge.replace(lineup.ids[0], lineup.ids[1])},
     {...data, mode: "daily", day, lineup: dailyLineup(day, "Invalid")},
     {...data, lineup: {...lineup, bowlingPlan: "constructor"}}]) {
     expect((await request.post(game, {data: invalid})).status()).toBe(400);
   }
-  const response = await request.post(game, {data});
+  expect((await request.post(game,{data})).status()).toBe(409);
+  const picked=room.seats[0].lineup;
+  const submission={...data,lineup:{...picked,captain:picked.ids[0]}};
+  const outsider=await playwright.request.newContext({baseURL});
+  try {
+    expect((await outsider.post(game,{data:submission})).status()).toBe(409);
+  } finally { await outsider.dispose(); }
+  const response = await request.post(game, {data:submission});
   expect(response.ok()).toBe(true);
   const {result} = await response.json();
   expect(result.matches).toHaveLength(1);
@@ -237,8 +323,16 @@ test("friendlies can only run with two legal XIs and never consume a Daily entry
   expect((await (await request.get(game)).json()).result).toBeNull();
 });
 
-test("the game validates exact formation counts and keeps legacy free selection", async ({request}) => {
-  const lineup = practiceLineup();
+test("a rolled XI can swap openers without changing its draft history", async ({request}) => {
+  const lineup = await practiceDraft(request);
+  [lineup.ids[0], lineup.ids[1]] = [lineup.ids[1], lineup.ids[0]];
+  const response = await request.post(game, {data: {mode: "practice", lineup}});
+  expect(response.status()).toBe(200);
+  expect((await response.json()).result.lineup.ids).toEqual(lineup.ids);
+});
+
+test("the game validates exact formation counts on rolled Free teams", async ({request}) => {
+  const lineup = await practiceDraft(request);
   const target = roleCounts(lineup.ids.map(id => playersById.get(id)!));
   for (const formation of [null, {...target, WK: 0}, {...target, AR: target.AR + 1, BOWL: target.BOWL - 1}]) {
     const response = await request.post(game, {data: {mode: "practice", lineup: {...lineup, formation}}});
@@ -249,18 +343,14 @@ test("the game validates exact formation counts and keeps legacy free selection"
   expect((await valid.json()).result.lineup.formation).toEqual(target);
 });
 
-test("the server accepts a flexible lower order and rejects a missing fifth bowling option", async ({request}) => {
+test("the server rejects unrolled teams, illegal lower-order players and a missing fifth bowling option", async ({request}) => {
   const lineup = practiceLineup();
   delete lineup.bowlingOrder;
   lineup.ids[7] = "mi-2020-81049310"; // Jayant Yadav played without batting.
   lineup.ids[8] = "mi-2020-dbe50b21"; // Hardik Pandya did not bowl in 2020.
   const post = () => request.post(game, {data: {mode: "practice", lineup}});
-  const response = await post();
-  expect(response.ok()).toBe(true);
-  const {result} = await response.json();
-  expect(result.lineup.bowlingOrder).toHaveLength(5);
-  expect(result.lineup.bowlingOrder).not.toContain(lineup.ids[8]);
-  expect(result.matches[0].stats[7].id).toEqual(lineup.ids[7]);
+  // A legal but hand-picked XI can't be submitted, even in practice.
+  expect((await post()).status()).toBe(400);
   lineup.ids[7] = "dc-2026-84d9c311"; // A specialist batter who actually played at No. 8.
   const batter = await post();
   expect(batter.status()).toBe(400);

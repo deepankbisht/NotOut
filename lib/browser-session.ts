@@ -12,6 +12,20 @@ function sign(key: Uint8Array, scope: string, payload: string) {
   return createHmac("sha256", key).update(scope + ":" + payload).digest("base64url");
 }
 
+// A draw belongs to one browser and mode. A share link must never grant a playable deck.
+type UnrankedMode = "solo" | "practice";
+
+export function issueDraw(key: Uint8Array, browser: string, mode: UnrankedMode) {
+  const nonce = randomUUID();
+  return nonce + "." + sign(key, "draw/" + mode + "/" + browser, nonce);
+}
+
+export function verifyDraw(key: Uint8Array, browser: string, mode: UnrankedMode, seed: string) {
+  const [nonce, signature, extra] = seed.split(".");
+  if (extra !== undefined || !browserUUID.test(nonce) || !/^[a-zA-Z0-9_-]{43}$/.test(signature ?? "")) return false;
+  return timingSafeEqual(Buffer.from(signature), Buffer.from(sign(key, "draw/" + mode + "/" + browser, nonce)));
+}
+
 export function issueSession(key: Uint8Array, scope: string, now = Date.now()) {
   const uuid = randomUUID();
   const payload = uuid + "." + (Math.floor(now / 1000) + sessionLifetime);

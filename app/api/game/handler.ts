@@ -1,10 +1,11 @@
 import {randomUUID} from "node:crypto";
 import {NextRequest, NextResponse} from "next/server";
-import {browserUUID, issueSession, sessionLifetime, verifySession} from "../../../lib/browser-session";
+import {browserUUID, issueDraw, issueSession, sessionLifetime, verifyDraw, verifySession} from "../../../lib/browser-session";
 import {getChallenge, validateLineup} from "../../../lib/draft";
 import {gameOrigin, publicOrigin} from "../../../lib/game-origin";
-import {readGameSubmission} from "../../../lib/game-submission";
-import {store, reserve} from "../../../lib/game-store";
+import {anonymous, teamNameIssue} from "../../../lib/team-name";
+import {readBoundedJson, readGameSubmission} from "../../../lib/game-submission";
+import {store, reserve, ownsFriendXI} from "../../../lib/game-store";
 import {packedResponse} from "../../../lib/run-codec";
 import {serviceFailure} from "../../../lib/service-failure";
 import {dailySubmission, QueueFull, runTournament, withCapacity} from "../../../lib/workers";
@@ -59,6 +60,14 @@ export async function GET(request: NextRequest) {
     if (view !== null && view !== "mine" && view !== "all" && view !== "daily" && view !== "previous") {
       return respond({error: "Unknown leaderboard."}, 400);
     }
+    const draw = request.nextUrl.searchParams.get("draw");
+    if (draw !== null) {
+      if ((draw !== "solo" && draw !== "practice") || [...request.nextUrl.searchParams].length !== 1) {
+        return respond({error: "Request a random Solo or Free draft."}, 400);
+      }
+      const browser = await browserFor(request, origin);
+      return respond({seed: issueDraw(await store.sessionKey(), browser.id, draw)}, 200, browser);
+    }
     const browser = await browserFor(request, origin);
     if (view === "mine") {
       return respond({challenge, ...await store.positions(challenge.day, browser.id)}, 200, browser);
@@ -75,13 +84,36 @@ export async function GET(request: NextRequest) {
   }
 }
 
+async function submitName(request: NextRequest, origin: URL) {
+  const input = await readBoundedJson(request);
+  if ("status" in input) return respond({error: input.error}, input.status);
+  const {day, name} = input.value as {day?: unknown; name?: unknown};
+  if (typeof name !== "string") return respond({error: "Enter a name or stay anonymous."}, 400);
+  const chosen = name.trim() || anonymous;
+  const issue = teamNameIssue(chosen);
+  if (issue) return respond({error: issue}, 400);
+  const browser = await browserFor(request, origin);
+  if (browser.isNew || day !== getChallenge().day) {
+    return respond({error: "This Daily result is no longer open for naming."}, 409);
+  }
+  if (await store.nameRun(day, browser.id, chosen)) return respond({name: chosen}, 200);
+  // Retrying the same choice after a dropped response is safe.
+  const current = await store.nameState(day, browser.id);
+  if (current && !current.namePending) {
+    if (current.teamName === chosen) return respond({name: chosen}, 200);
+    return respond({error: "This team already has a name.", name: current.teamName}, 409);
+  }
+  return respond({error: "Only a current top 100 result can be named."}, 409);
+}
+
 export async function submitGame(request: NextRequest, acceptedEncoding: string | null) {
   try {
     const origin = requestOrigin(request);
     if (!origin) return respond({error: "Open the game on this site."}, 403);
+    if (request.nextUrl.searchParams.get("name") === "1") return await submitName(request, origin);
     const submission = await readGameSubmission(request);
     if ("status" in submission) return respond({error: submission.error}, submission.status);
-    const {mode, day, lineup, rival} = submission;
+    const {mode, day, lineup, rival, draftCode} = submission;
     const challenge = getChallenge();
     if (mode === "daily" && day !== challenge.day) {
       return respond({error: "A new daily draft is open.", challenge}, 409);
@@ -89,6 +121,13 @@ export async function submitGame(request: NextRequest, acceptedEncoding: string 
     const error = validateLineup(lineup, mode, challenge.day);
     if (error) return respond({error}, 400);
     const browser = await browserFor(request, origin);
+    if (!rival && mode !== "daily" && (!lineup.draft ||
+      !verifyDraw(await store.sessionKey(), browser.id, mode, lineup.draft.seed))) {
+      return respond({error: "This draw doesn't belong to this browser or mode. Restart your XI and roll again."}, 400, browser);
+    }
+    if (rival && (!draftCode || !await ownsFriendXI(draftCode, browser.id, lineup.ids))) {
+      return respond({error:"This challenge draft is incomplete or expired. Restart your XI and roll again."},409,browser);
+    }
     if (mode === "daily" && browser.isNew) {
       return respond({error: "Enable cookies and reopen Daily Draft before locking your XI.", sessionRequired: true},
         409, browser);

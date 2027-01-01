@@ -1,7 +1,8 @@
 import * as sqlite from "./leaderboard";
 import * as postgres from "./postgres";
 import type {StoredRun} from "./ranking-data";
-import {checkCache, reserveReport, reserveShared} from "./shared-cache";
+import type {Room} from "./room-engine";
+import {checkCache, reserveReport, reserveShared, sharedRoom} from "./shared-cache";
 import {simulationLimiter} from "./simulation-limit";
 import {simulationSettings, workerPath} from "./simulation-settings";
 import {access, constants, stat} from "node:fs/promises";
@@ -9,10 +10,19 @@ import type {RatedRun} from "./simulation";
 
 // Local checkouts retain single-process SQLite. A configured deployment never falls back to it.
 const scaled = Boolean(process.env.CRICKET_DATABASE_URL);
+export async function ownsFriendXI(code: string, browser: string, ids: string[]) {
+  const snapshot = await (scaled ? sharedRoom(code) : sqlite.localRoom(code));
+  if (!snapshot) return false;
+  const room = JSON.parse(snapshot) as Room;
+  // The playing order can change after the last pick, but membership cannot.
+  return room.personal === true && room.phase === "confirm" && room.expires > Date.now()
+    && room.members[0] === browser && ids.every(id => room.seats[0].lineup.ids.includes(id));
+}
+
 export const store = scaled ? postgres : {
   ...sqlite,
   positions(day: string, browser: string) {
-    return {daily: sqlite.currentPosition(day, browser, "daily"), all: sqlite.currentPosition(day, browser, "all")};
+    return {...sqlite.nameState(day, browser), daily: sqlite.currentPosition(day, browser, "daily"), all: sqlite.currentPosition(day, browser, "all")};
   },
   findRun(day: string, browser: string) {
     const run = sqlite.findRun(day, browser);
