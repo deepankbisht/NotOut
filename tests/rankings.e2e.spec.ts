@@ -1,4 +1,5 @@
 import {expect, test} from "@playwright/test";
+import {freeDraftLink} from "../lib/lineup-link";
 import {practiceLineup} from "./lineups";
 import {playersById} from "../lib/draft";
 
@@ -105,7 +106,7 @@ test("an open ranking follows the same XI through filtering and a rank change", 
   await expect(xi).toHaveText("B");
 });
 
-test("rankings recover after an outage and a closed XI can be tried in Free Draft", async ({page}) => {
+test("rankings recover after an outage and a closed XI can only be faced as an opponent", async ({page}) => {
   const team = practiceLineup();
   let attempts = 0;
   const lineup = team.ids.map((id) => {
@@ -130,17 +131,22 @@ test("rankings recover after an outage and a closed XI can be tried in Free Draf
   await page.getByRole("button", {name: "View lineup for Champions"}).click();
   await expect(page.getByRole("list", {name: "Champions playing XI"}).getByRole("listitem")).toHaveCount(11);
   await expect(page.getByRole("link", {name: "Face this XI"})).toHaveAttribute("href", /^\/free\?challenge=/);
-  await page.getByRole("link", {name: "Try this XI"}).click();
-  await expect(page.getByRole("button", {name: "Play tournament"})).toBeDisabled();
-  await page.getByRole("button", {name: "Use this XI"}).click();
-  await expect(page.getByRole("button", {name: "Play tournament"})).toBeEnabled();
-  await expect(page.getByRole("button", {name: "Appoint " + lineup[0].name + " captain"})).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", {name: "Bowling order", exact: true}).click();
-  const bowlers = page.getByRole("list", {name: "Bowling order"}).getByRole("listitem");
-  await expect(bowlers.first()).toContainText(playersById.get(team.bowlingOrder![0])!.name);
-  await expect(page).toHaveURL(/\/free$/);
-  await page.reload();
-  await expect(page.getByRole("button", {name: "1 Open batting slot", exact: true})).toBeVisible();
+  await expect(page.getByRole("link", {name:"Try this XI"})).toHaveCount(0);
+  await page.getByRole("link", {name:"Face this XI"}).click();
+  await expect(page.getByRole("button", {name:"Roll squad"})).toBeEnabled();
+  await expect(page.getByRole("button", {name:"Play head-to-head"})).toBeDisabled();
+});
+
+test("legacy XI links are preview-only and cannot populate your team", async ({page}) => {
+  const team = practiceLineup();
+  await page.goto(freeDraftLink(team));
+  await page.getByText("Preview batting order").click();
+  await expect(page.locator(".shared-xi li")).toHaveCount(11);
+  await expect(page.getByRole("button", {name:/Use this XI|Replace my XI/})).toHaveCount(0);
+  await expect(page.getByRole("button", {name:"Play tournament"})).toBeDisabled();
+  await page.getByRole("link", {name:"Face this XI"}).click();
+  await expect(page.getByRole("button", {name:"Roll squad"})).toBeEnabled();
+  await expect(page.getByRole("button", {name:"1 Open batting slot", exact:true})).toBeVisible();
 });
 
 test("invalid share links and missing pages have a way back", async ({page}) => {

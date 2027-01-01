@@ -1,3 +1,4 @@
+import {draftFriendXI} from "./friend-draft";
 import {readFile} from "node:fs/promises";
 import {expect, test} from "@playwright/test";
 import type {RatedRun} from "../lib/simulation";
@@ -54,7 +55,7 @@ test("Ultra fast finishes a full tournament with the chosen rotation, then repla
   await page.getByRole("button", {name: "Fielding", exact: true}).click();
   await expect(page.getByRole("table", {name: "Tournament fielding"}).locator("tbody tr")).toHaveCount(11);
   await page.getByText("League standings").click();
-  await expect(page.getByRole("row", {name: /My IPL XI/})).toContainText("14");
+  await expect(page.getByRole("row", {name: /Your XI/})).toContainText("14");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", {name: "Download team card"}).click(),
@@ -101,7 +102,7 @@ test("the live match transitions to both scorecards and older matches keep only 
   await current.getByText("Compare runs by over").click();
   const slider = current.getByRole("slider", {name: "Compare at over"});
   await slider.press("Home");
-  await expect(slider).toHaveAttribute("aria-valuetext", /Over 1\. My IPL XI/);
+  await expect(slider).toHaveAttribute("aria-valuetext", /Over 1\. Your XI/);
   const batting = current.getByRole("table", {name: / · Batting$/});
   const bowling = current.getByRole("table", {name: / · Bowling$/});
   await expect(batting).toHaveCount(2);
@@ -165,32 +166,34 @@ test("moving between pages keeps the current delivery, playback controls and com
   await expect(page.getByRole("link", {name: "View last scorecard"})).toHaveCount(0);
 });
 
-test("the IPL archive exposes both endpoint seasons and opens an archived squad in Free Draft", async ({page}) => {
-  await page.goto("/squads/dec-2008");
-  await expect(page.getByRole("heading", {name: "Deccan Chargers", exact: true})).toBeVisible();
-  await page.getByRole("link", {name: "Draft from this squad"}).click();
-  await expect(page.getByRole("table", {name: "Deccan Chargers 2008 player roster"})).toBeVisible();
-  const selector = page.getByRole("combobox", {name: "Franchise and season"});
-  await selector.selectOption("rr-2026");
-  await expect(page.getByRole("table", {name: "Rajasthan Royals 2026 player roster"})).toBeVisible();
+test("the IPL archive cannot preselect a squad for a draft", async ({page}) => {
+  for (const id of ["dec-2008","rr-2026"]) {
+    await page.goto("/squads/" + id);
+    await expect(page.getByRole("link",{name:"Draft from this squad"})).toHaveCount(0);
+    await page.getByRole("link", {name:"Open Free Draft"}).click();
+    await expect(page).toHaveURL(/\/free$/);
+    await expect(page.getByRole("button", {name:"Roll squad"})).toBeEnabled();
+    await expect(page.getByRole("table", {name: /player roster/})).toHaveCount(0);
+  }
 });
 
-test("a 2008 Season XI can be challenged by 2026 without leaking a league result", async ({page}) => {
+test("a 2008 Season XI can be challenged with a rolled XI without leaking a league result", async ({page}) => {
   await page.goto("/seasons/2008");
   await page.getByRole("link", {name: "Season XI", exact: true}).click();
   const team = page.getByRole("region", {name: "2008 Season XI"});
   await expect(team.getByRole("listitem")).toHaveCount(11);
+  await expect(team.getByRole("link", {name:"Draft with this XI"})).toHaveCount(0);
   await team.getByRole("link", {name: "Face the 2008 XI"}).click();
   await expect(page.getByRole("heading", {name: "IPL 2008 XI"})).toBeVisible();
-  await page.getByLabel("Or play with a Season XI").selectOption("2026");
-  await page.getByRole("button", {name: "Use 2026 XI"}).click();
+  await draftFriendXI(page);
+  await page.getByRole("button", {name: /^Appoint .+ captain$/}).first().click();
   const pending = page.waitForResponse(resp => resp.url().endsWith("/api/game") && resp.request().method() === "POST");
   await page.getByRole("button", {name: "Play head-to-head"}).click();
   const {result}: {result: RatedRun} = await (await pending).json();
   expect(result.matches).toHaveLength(1);
   expect(result.rival?.ids.every(id => id.includes("-2008-"))).toBe(true);
-  expect(result.lineup.ids.every(id => id.includes("-2026-"))).toBe(true);
+  expect(result.lineup.ids).toHaveLength(11);
   await page.getByRole("button", {name: "Skip to score"}).click();
   await expect(page.getByRole("table", {name: "IPL 2008 XI · Batting"})).toBeVisible();
-  await expect(page.getByRole("table", {name: "IPL 2026 XI · Bowling"})).toBeVisible();
+  await expect(page.getByRole("table", {name: result.lineup.name + " · Bowling"})).toBeVisible();
 });
