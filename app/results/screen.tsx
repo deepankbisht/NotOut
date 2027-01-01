@@ -15,10 +15,12 @@ import {challengeLink, freeDraftLink} from "../../lib/lineup-link";
 import {eliteOpponentStrength, leagueMatches, minimumBowlingOptions, qualificationStatus, teamScale} from "../../lib/rules";
 import type {Match} from "../../lib/simulation";
 import {clearDraft} from "../draft-session";
-import {MyRanks} from "../rankings/board";
+import {MyRanks, type RankPair} from "../rankings/board";
+import {anonymous, ownSide, qualifiesForName, withTeamName} from "../../lib/team-name";
+import {TeamNameDialog} from "./team-name-dialog";
 import {Pitch} from "../pitch";
 import {LiveMatch} from "./live-match";
-import {clearRun, playbackTempo, readRun, rememberPlayback, type Delivery, type PlaybackSpeed, type SavedRun} from "./run-storage";
+import {clearRun, replaceRun, playbackTempo, readRun, rememberPlayback, type Delivery, type PlaybackSpeed, type SavedRun} from "./run-storage";
 import {Scorecard} from "./scorecard";
 import {TournamentStats} from "./tournament-stats";
 
@@ -51,9 +53,15 @@ export function ResultsScreen({mode, summary}: {mode: Mode; summary: boolean}) {
 
 function Tournament({saved, mode, summary}: {saved: SavedRun; mode: Mode; summary: boolean}) {
   const router = useRouter();
-  const {result, playback} = saved;
+  const {playback} = saved;
+  const [record, setRecord] = useState(saved.result);
+  const [position, setPosition] = useState<RankPair>();
+  const [answered, setAnswered] = useState(false);
   const [initial, setInitial] = useState(playback);
-  const [revealed, setRevealed] = useState(playback?.revealed ?? (summary ? result.matches.length : 0));
+  const [revealed, setRevealed] = useState(playback?.revealed ?? (summary ? record.matches.length : 0));
+  const finished = revealed === record.matches.length;
+  const result = useMemo(() => !finished && record.name === anonymous
+    ? withTeamName(record, ownSide) : record, [finished, record]);
   const [automatic, setAutomatic] = useState(playback?.automatic ?? false);
   const [playing, setPlaying] = useState(playback ? Boolean(playback.live) : !summary && result.matches.length > 0);
   const [speed, setSpeed] = useState<PlaybackSpeed>(playback?.speed ?? "Normal");
@@ -64,7 +72,18 @@ function Tournament({saved, mode, summary}: {saved: SavedRun; mode: Mode; summar
   const rival = result.rival;
   const draftHref = rival ? challengeLink(rival) : draftRoute[mode];
   const bowlingPlan = result.lineup.bowlingPlan ?? "balanced";
-  const finished = revealed === result.matches.length;
+  const day = record.lineup.draft?.seed;
+  const publish = useCallback((name: string) => {
+    const next = withTeamName(record, name);
+    replaceRun(mode, record, next);
+    setRecord(next);
+    setAnswered(true);
+    setCopyState(undefined);
+  }, [record, mode]);
+  useEffect(() => {
+    // Another tab can finish the naming step first.
+    if (!answered && position?.namePending === false && position.teamName) publish(position.teamName);
+  }, [position, answered, publish]);
   const ultraFast = speed === "Ultra fast";
   const live = playing && !finished ? result.matches[revealed] : undefined;
   const current = live ? undefined : result.matches[revealed - 1];
@@ -102,8 +121,8 @@ function Tournament({saved, mode, summary}: {saved: SavedRun; mode: Mode; summar
   }, [result]);
 
   const saveProgress = useCallback((delivery?: Delivery) => {
-    rememberPlayback(mode, result, {revealed, automatic, speed, live: delivery});
-  }, [mode, result, revealed, automatic, speed]);
+    rememberPlayback(mode, record, {revealed, automatic, speed, live: delivery});
+  }, [mode, record, revealed, automatic, speed]);
 
   useEffect(() => {
     if (!live) saveProgress();
@@ -170,7 +189,7 @@ function Tournament({saved, mode, summary}: {saved: SavedRun; mode: Mode; summar
     }
     try {
       await navigator.clipboard.writeText(text);
-      setCopyState({message: linkOnly ? "XI link copied. It opens an unranked Free Draft." : "Result copied"});
+      setCopyState({message: linkOnly ? "XI link copied. Friends can preview your XI and play against it." : "Result copied"});
     } catch {
       setCopyState(linkOnly ? {message: "Select and copy the XI link.", link: text}
         : {message: "Select and copy the result.", text});
@@ -222,7 +241,7 @@ function Tournament({saved, mode, summary}: {saved: SavedRun; mode: Mode; summar
         {!rival && roleLeaders.length > 0 && <ul className="result-role-leaders" aria-label={result.playerRatings ? "Top-rated players by role" : "Top performer"}>
           {roleLeaders.map(({label, name, value}) => <li key={label}><span>{label}</span><strong>{name}</strong><b>{value}</b></li>)}
         </ul>}
-        {mode === "daily" && <MyRanks day={result.lineup.draft?.seed} />}
+        {mode === "daily" && <MyRanks day={day} onPosition={setPosition} />}
         <div className="result-actions">
           <button className="primary" onClick={() => setShowLineup(!showLineup)} aria-expanded={showLineup}><BarChart3 size={17} /> Team card</button>
           <button className="outline" onClick={downloadCard} disabled={downloadState === "Preparing card…"}>
@@ -231,7 +250,7 @@ function Tournament({saved, mode, summary}: {saved: SavedRun; mode: Mode; summar
           {rival ? <Link className="outline" href={draftHref}><Play size={16} /> Set up rematch</Link> : mode !== "daily" && <button className="outline" onClick={playAgain}><Play size={16} /> Play again</button>}
           {mode === "daily" ? <Link className="outline" href="/rankings">Rankings</Link>
             : <Link className="outline" href="/daily">Play ranked</Link>}
-          {mode !== "daily" && <ChallengeButton lineup={result.lineup} />}
+          {rival ? <ChallengeButton lineup={result.lineup} /> : mode !== "daily" && <Link className="outline" href="/free?invite=1">Challenge a friend</Link>}
         </div>
         {downloadState && <p role="status">{downloadState}</p>}
       </div>
@@ -247,6 +266,9 @@ function Tournament({saved, mode, summary}: {saved: SavedRun; mode: Mode; summar
           : <div className="result-metric"><strong>{result.teamRating.toFixed(1)}/{teamScale}</strong><span>Team rating</span></div>}
       </div>
     </section>}
+    {finished && mode === "daily" && day && !answered && position?.namePending &&
+      qualifiesForName(position.daily?.rank, position.all?.rank) &&
+      <TeamNameDialog day={day} daily={position.daily?.rank} all={position.all?.rank} onDecide={publish} />}
     {finished && !rival && <TournamentStats matches={result.matches} />}
     {showLineup && <section className="panel team-result-card">
       <div className="section-heading"><div><h2>{result.name}</h2><p>Final playing XI</p></div>

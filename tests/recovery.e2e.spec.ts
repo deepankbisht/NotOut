@@ -16,8 +16,45 @@ test("returning to Daily picks up a lock from the same browser without a second 
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.getByRole("heading", {name: "Today’s XI is locked"})).toBeVisible();
   await page.getByRole("button", {name: "View your result"}).click();
-  await expect(page.locator(".draft-masthead")).toContainText(team);
+  await expect(page.locator(".draft-masthead")).toContainText("Anonymous");
+  await expect(page.locator(".draft-masthead")).not.toContainText(team);
   expect(writes).toEqual([]);
+});
+
+test("an interrupted name save keeps the entry anonymous until a retry succeeds", async ({page}) => {
+  const {challenge:{day}} = await (await page.request.get("/api/game")).json();
+  const start = await page.request.post("/api/game",{data:{mode:"daily",day,lineup:dailyLineup(day,"Ignored")}});
+  expect(start.status()).toBe(200);
+  await page.goto("/daily");
+  await page.getByRole("button", {name:"View your result"}).click();
+  const prompt = page.getByRole("dialog", {name:"What would you like to name your team?"});
+  await prompt.getByLabel("Team name").fill("कोलकाता XI");
+  await page.route("**/api/game?name=1", route => route.abort(), {times:1});
+  await prompt.getByRole("button",{name:"Save name"}).click();
+  await expect(prompt.getByRole("alert")).toContainText("Couldn’t confirm");
+  await expect(prompt.getByLabel("Team name")).toHaveValue("कोलकाता XI");
+  expect((await (await page.request.get("/api/game")).json()).result.name).toBe("Anonymous");
+  await prompt.getByRole("button",{name:"Save name"}).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(page.locator(".draft-masthead")).toContainText("कोलकाता XI");
+  await page.getByRole("button",{name:"Replay", exact:true}).click();
+  await page.getByRole("button",{name:"Show all results"}).click();
+  await expect(page.getByRole("link",{name:/Daily rank #/})).toBeVisible();
+  await expect(prompt).toHaveCount(0);
+});
+
+test("a result outside both top 100s never asks for a name", async ({page}) => {
+  const {challenge} = await (await page.request.get("/api/game")).json();
+  const {day} = challenge;
+  await page.request.post("/api/game", {data:{mode:"daily", day, lineup:dailyLineup(day,"Private")}});
+  await page.route("**/api/game?rankings=mine", route=>route.fulfill({json:{
+    challenge, namePending:true, daily:{rank:101,total:120}, all:{rank:401,total:500}
+  }}));
+  await page.goto("/daily");
+  await page.getByRole("button", {name:"View your result"}).click();
+  await expect(page.getByRole("link",{name:/Daily rank #101/})).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".draft-masthead")).toContainText("Anonymous");
 });
 
 test("reconnecting to Daily keeps a rolled squad and dismisses the outage notice", async ({page}) => {

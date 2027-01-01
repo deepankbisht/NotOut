@@ -7,7 +7,7 @@ import {ArrowRight, ChevronDown, Clock3, RefreshCw, Search, Trophy} from "lucide
 import type {Challenge} from "../../lib/draft";
 import {brandName} from "../../lib/brand";
 import type {Board, Position, Ranking, RankingView} from "../../lib/leaderboard";
-import {challengeLink, freeDraftLink} from "../../lib/lineup-link";
+import {challengeLink} from "../../lib/lineup-link";
 import {Countdown} from "../countdown";
 import {gameRequest, RetryLater} from "../game-request";
 import {useRetryDelay} from "../use-retry-delay";
@@ -16,7 +16,7 @@ const dateLabel = new Intl.DateTimeFormat("en-IN", {dateStyle: "medium", timeZon
 const formatDay = (day: string) => dateLabel.format(new Date(`${day}T12:00:00+05:30`));
 const periods = {daily: "Daily", all: "All-time", previous: "Previous format"} as const;
 type Feed = {rankings: (Ranking & {key: string})[]; total: number; deadline: number; day: string};
-type RankPair = {daily: Position | null; all: Position | null};
+export type RankPair = {daily: Position | null; all: Position | null; namePending?: boolean; teamName?: string};
 const boardLink = (view: RankingView) => view === "daily" ? "/rankings" : `/rankings?view=${view}`;
 
 // Keep the last successful board on screen if a background refresh fails.
@@ -89,12 +89,15 @@ function selectBoard({rankings, total, challenge}: Board & {challenge: Challenge
   return {rankings: rows, total, day: challenge.day, deadline: performance.now() + challenge.closesAt - challenge.serverTime};
 }
 
-function selectPosition({daily, all, challenge}: RankPair & {challenge: Challenge}) {
-  return {daily, all, day: challenge.day};
+function selectPosition({daily, all, challenge, namePending, teamName}: RankPair & {challenge: Challenge}) {
+  return {daily, all, namePending, teamName, day: challenge.day};
 }
 
-export function MyRanks({day}: {day?: string}) {
+export function MyRanks({day, onPosition}: {day?: string; onPosition?: (position?: RankPair) => void}) {
   const {feed, recovery} = useRankings("mine", selectPosition);
+  useEffect(() => {
+    onPosition?.(feed?.day === day ? feed : undefined);
+  }, [day, feed, onPosition]);
   return <div className="my-ranks">
     {recovery}
     {feed && feed.day === day && (["daily", "all"] as const).map((tab) => {
@@ -236,7 +239,6 @@ function TryTeam({players}: {players: NonNullable<Ranking["lineup"]>}) {
   const xi = {ids: players.map((p) => p.id), captain, keeper, bowlingOrder, bowlingPlan};
   return <div className="rival-links">
     <Link className="quiet" href={challengeLink(xi)} prefetch={false}>Face this XI <ArrowRight size={15} /></Link>
-    <Link className="quiet" href={freeDraftLink(xi)} prefetch={false}>Try this XI <ArrowRight size={15} /></Link>
   </div>;
 }
 

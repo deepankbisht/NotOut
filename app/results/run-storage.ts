@@ -19,6 +19,11 @@ export function rememberPlayback(mode: Mode, result: RunResult, playback: Playba
   if (results.get(mode)?.result === result) results.set(mode, {result, playback});
 }
 
+export function replaceRun(mode: Mode, current: RunResult, next: RunResult) {
+  const saved = results.get(mode);
+  if (saved?.result === current) results.set(mode, {...saved, result: next});
+}
+
 export function clearRun(mode: Mode) {
   results.delete(mode);
 }

@@ -97,8 +97,6 @@ button.pitch-slot:is(:not(.pitch-filter), :hover, :focus-visible, [aria-pressed=
 .order-row { min-height: 49px; }
 .order-player-name strong { font-weight: 650; }
 .order-position { font-size: .65rem; }
-.name-field { flex-wrap: wrap; }
-.name-field input { min-height: 40px; border-radius: var(--radius); }
 .lineup-features { border-block: 1px solid var(--line-soft); padding-block: 12px; }
 .lineup-panel .lineup-actions { justify-content: flex-start; }
 .rankings-page { max-width: none; }
@@ -245,6 +243,8 @@ button.pitch-slot:is(:not(.pitch-filter), :hover, :focus-visible, [aria-pressed=
 @media (max-width: 400px) {
   .shell, .header-inner { width: calc(100% - 28px); }
   .draft-panel { padding: 12px; }
+  .draft-panel .roll-stage { min-height: 276px; padding: 16px; }
+  .draft-panel .roll-stage .primary { margin-top: 8px; }
   .draft-table thead th { font-size: .6rem; letter-spacing: 0; }
   .content-page > .season-tiles .squad-tile { grid-template-columns: 64px minmax(0, 1fr) 12px; gap: 10px; }
   .pitch-slot, button.pitch-slot, .occupied .pitch-slot { flex-basis: 28px; }
@@ -278,4 +278,16 @@ button.pitch-slot:is(:not(.pitch-filter), :hover, :focus-visible, [aria-pressed=
   .empty-place { font-size: 4rem; }
   .ranking-empty :is(h2, h3) { font-size: 1rem; }
   .ranking-empty p { font-size: .78rem; }
+}
+
+.ranking-name .eyebrow { display: flex; align-items: center; gap: 8px; letter-spacing: .06em; }
+.ranking-name h2 { font-size: 1.65rem; line-height: 1.12; letter-spacing: -.04em; margin-top: 16px; }
+.ranking-name label { display: grid; gap: 6px; font-size: .88rem; font-weight: 650; }
+.ranking-name input { min-width: 0; width: 100%; min-height: 44px; padding: 10px;
+  font-size: 1rem; color: var(--text); background: var(--surface); border: 1px solid var(--control-border); }
+.ranking-name [role="alert"] { color: var(--danger); }
+.ranking-name .confirm-actions { margin-top: 18px; flex-wrap: wrap; }
+@media (max-width: 420px) {
+  .ranking-name { padding: 20px; }
+  .ranking-name .confirm-actions { display: grid; grid-template-columns: 1fr; }
 }
