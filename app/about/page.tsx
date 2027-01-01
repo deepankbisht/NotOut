@@ -19,9 +19,8 @@ export default function About() {
     </header>
     <div className="panel rules-grid">
       <section><h2>What other players see</h2>
-        <p>Choose a nickname for your team. Keep your real name, contact details and other private information out of it.</p>
-        <p>When you lock a Daily XI, your team name and result can appear immediately on the
-          {" "}<Link href="/rankings">rankings</Link>. Your lineup becomes visible after the draw closes at midnight in India.</p>
+        <p>Daily results appear as Anonymous on the <Link href="/rankings">rankings</Link>. If your result reaches the top 100 on either board, you can choose a public team name after the tournament or stay anonymous.</p>
+        <p>Keep personal details out of your name. Your lineup becomes visible after the draw closes at midnight in India.</p>
         <p>The game keeps ranked entries and scorecards for the all-time table. The daily reset changes the draw and leaves past entries intact.</p>
       </section>
       <section><h2>Your browser</h2>
@@ -32,7 +31,7 @@ export default function About() {
           {" "}<Link href="/daily">Daily Draft</Link> until the draw closes.</p>
       </section>
       <section><h2>Unranked play</h2>
-        <p>In <Link href="/multiplayer">Multiplayer</Link>, other room members see your team name, picks and results. The server associates your seat with your browser cookie. Rooms expire after four hours. This tab remembers your last room code so you can rejoin.</p>
+        <p>In <Link href="/multiplayer">Multiplayer</Link>, other room members see your player number, picks and results. The server associates your seat with your browser cookie. Rooms expire after four hours. This tab remembers your last room code so you can rejoin.</p>
         <p>Share the room link only with friends. If you set a room password, send it separately and use a new one just for this game.</p>
         <p>The server simulates Solo, Free and head-to-head games without saving them on the rankings.</p>
         <p>Anyone with an XI or challenge link can read and reuse the selected players, captain, keeper and bowling plan.
