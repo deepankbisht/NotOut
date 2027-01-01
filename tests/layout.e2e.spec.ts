@@ -74,7 +74,8 @@ test("Dark mode keeps the selected draft while crossing another row to its start
 
 test("roster actions stay on one line and inside their cell", async ({page}) => {
   await page.goto("/free");
-  const select = page.getByRole("button", {name: "Select Rohit Sharma", exact: true});
+  await page.getByRole("button", {name:"Roll squad"}).click();
+  const select = page.getByRole("button", {name: /^Select /, disabled:false}).first();
   for (const width of [1366, 950, 760, 390, 320]) {
     await page.setViewportSize({width, height: 800});
     await expect(select).toBeVisible();
@@ -139,8 +140,21 @@ test("the draft ships a compact roster without simulation profiles", async ({pag
   expect(Math.max(...assets)).toBeLessThan(500_000);
 });
 
+test("Free Draft keeps the first roll and count readable on a small phone", async ({page}) => {
+  await page.setViewportSize({width:320, height:740});
+  await page.goto("/free");
+  const roll = page.getByRole("button", {name:"Roll squad"});
+  await expect(roll).toBeEnabled();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByText("3 re-rolls left")).toBeVisible();
+  const heading = page.getByRole("heading", {name:"Pick 1 of 11"});
+  expect(await heading.evaluate(h => h.clientHeight / parseFloat(getComputedStyle(h).lineHeight))).toBeLessThan(1.1);
+  await expect(roll).toBeInViewport({ratio:1});
+});
+
 test("role filters fit on one line and a full Free Draft shows the XI without blocked picks", async ({page}) => {
   await page.goto("/free");
+  await page.getByRole("button", {name:"Roll squad"}).click();
   await page.evaluate(() => document.fonts.ready);
   for (const width of [320, 375, 390, 412, 480]) {
     await page.setViewportSize({width, height: 812});
@@ -156,7 +170,8 @@ test("role filters fit on one line and a full Free Draft shows the XI without bl
   await page.getByRole("button", {name: "Quick fill"}).click();
   await expect(page.getByRole("table", {name: "Drafted players"}).locator("tbody tr")).toHaveCount(11);
   await expect(page.getByText("Your XI is full.")).toHaveCount(0);
-  await page.getByRole("button", {name: /^Remove /}).first().click();
-  await expect(page.getByRole("combobox", {name: "Filter by batting slot"})).toHaveValue("1");
+  await expect(page.getByRole("button", {name: /^Remove /})).toHaveCount(0);
+  await page.getByRole("button", {name:"Restart XI"}).click();
+  await expect(page.getByRole("button", {name: "Roll squad"})).toBeEnabled();
   await expect(page.getByRole("button", {name: "Quick fill"})).toBeVisible();
 });
