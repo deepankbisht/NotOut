@@ -694,7 +694,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
 
 function slotLabel(player: Player) {
   if (!player.matches) return "No recorded appearance";
-  const slots = player.battingPositions.filter(position => position < lowerOrderStart).map(String);
+  const slots = battingPositions.filter(position => position < lowerOrderStart && playsAt(player, position)).map(String);
   if (playsAt(player, lowerOrderStart)) slots.push("8–11");
   return slots.length ? "Eligible at " + slots.join(", ") : "No eligible batting slot";
 }

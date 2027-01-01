@@ -180,6 +180,8 @@ export function defaultBowlingOrder<T extends Pick<Player, "wickets" | "conceded
 
 export function playsAt(player: Player, position: number) {
   if (!(player.matches > 0) || !battingPositions.includes(position)) return false;
+  // The opening pair can face the first ball in either order.
+  if (position <= 2) return player.battingPositions.includes(1) || player.battingPositions.includes(2);
   // Batting eligibility and bowling workload are independent. A player can
   // appear in the lower order without qualifying for the five-man rotation.
   return position < lowerOrderStart ? player.battingPositions.includes(position)
@@ -187,6 +189,7 @@ export function playsAt(player: Player, position: number) {
 }
 
 export function battingSlotIssue(player: Player, position: number) {
+  if (position === 1 || position === 2) return `${player.name} did not bat as an opener for ${player.club} in ${player.year}.`;
   return position >= lowerOrderStart ? `Pick a bowler or all-rounder at No. ${position}.`
     : `${player.name} did not bat at No. ${position} for ${player.club} in ${player.year}.`;
 }
@@ -232,7 +235,7 @@ function canFinishFree(slots: BattingXI) {
   if (overseas > maxOverseas || open < bowlingNeeded + Number(keeperNeeded)) return false;
   // Reserve the keeper first. Any remaining slot can then be filled independently.
   return !keeperNeeded || keepers.some((p) => (!p.overseas || overseas < maxOverseas)
-    && p.battingPositions.some((position) => !slots[position - 1] && playsAt(p, position))
+    && battingPositions.some((position) => !slots[position - 1] && playsAt(p, position))
     && !picked.some((choice) => choice.person === p.person));
 }
 

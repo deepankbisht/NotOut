@@ -10,10 +10,29 @@ import {practiceLineup} from "../lineups";
 const jayant = playersById.get("mi-2020-81049310")!;
 const hardik = playersById.get("mi-2020-dbe50b21")!;
 
-test("the first seven use actual positions, and the last four accept any active bowler or all-rounder", () => {
+test("season openers can take either opening slot without gaining a middle-order position", () => {
+  const watson = playersById.get("csk-2018-4329fbb5")!;
+  const gill = playersById.get("gt-2024-b4b99816")!;
+  const empty = battingPositions.map<Player | undefined>(() => undefined);
+  const choices = draftAvailability(empty, [watson, gill]);
+  for (const opener of [watson, gill]) {
+    assert.deepEqual(choices.placements.get(opener.id)?.filter(pos => pos <= 7), [1, 2]);
+    for (const slot of [1, 2]) {
+      assert.deepEqual(freeSlotMatches(empty, [opener], slot), [opener]);
+      assert.equal(playsAt({...opener, matches: 0}, slot), false);
+    }
+  }
+  empty[1] = watson;
+  assert.deepEqual(draftAvailability(empty, [gill]).placements.get(gill.id), [1]);
+  assert.deepEqual(watson.battingPositions, [1]);
+  assert.deepEqual(gill.battingPositions, [2]);
+});
+
+test("only openers share slots, 3–7 require recorded positions and 8–11 use bowling roles", () => {
   for (const p of playersById.values()) {
     for (const slot of battingPositions) {
-      const eligible = slot <= 7 ? p.battingPositions.includes(slot) : p.role === "AR" || p.role === "BOWL";
+      const eligible = slot <= 2 ? p.battingPositions.some(pos => pos === 1 || pos === 2)
+        : slot <= 7 ? p.battingPositions.includes(slot) : p.role === "AR" || p.role === "BOWL";
       assert.equal(playsAt(p, slot), Boolean(p.matches && eligible), p.id + " at " + slot);
     }
   }
