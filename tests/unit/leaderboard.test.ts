@@ -5,11 +5,19 @@ import {mkdtempSync, rmSync, statSync} from "node:fs";
 import {randomUUID} from "node:crypto";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {qualifiesForName} from "../../lib/team-name";
 import {leagueVersion} from "../../lib/rules";
 import {simulateTournament} from "../../lib/simulation";
 import {practiceLineup} from "../lineups";
-import {currentPosition, findRun, rankings, saveRun, claimLegacyBrowser, sessionKey} from "../../lib/leaderboard";
+import {currentPosition, nameRun, findRun, rankings, saveRun, claimLegacyBrowser, sessionKey} from "../../lib/leaderboard";
 import {issueSession} from "../../lib/browser-session";
+
+test("only a top 100 place on either board qualifies for a name", () => {
+  assert.equal(qualifiesForName(100, 500), true);
+  assert.equal(qualifiesForName(undefined, 100), true);
+  assert.equal(qualifiesForName(101, 101), false);
+  assert.equal(qualifiesForName(), false);
+});
 
 test("existing boards accept live entries, break ties by NRR and hide open-day lineups", (t) => {
   const folder = mkdtempSync(join(tmpdir(), "cricket-board-"));
@@ -62,4 +70,19 @@ test("existing boards accept live entries, break ties by NRR and hide open-day l
   assert.deepEqual(currentPosition("2026-12-18", "second", "all"), {rank: 3, total: 4});
   assert.deepEqual(currentPosition("2026-12-18", "second", "daily"), {rank: 1, total: 1});
   assert.equal(rankings("2026-12-18", "second", "all").rankings.find((row) => row.mine)?.rank, 1);
+  const day = "2026-12-19";
+  const anonymous = simulateTournament(practiceLineup("Anonymous"), "test");
+  saveRun(day, "challenger", anonymous);
+  const board = new DatabaseSync(process.env.CRICKET_DB_PATH!);
+  const insert = board.prepare(`INSERT INTO league_entries(version,day,browser,team_name,stage,wins,league_wins,team_rating,nrr,result)
+    VALUES(?, ?, ?, 'Anonymous','Champion', 20, 14, 100, 1.0,'{}')`);
+  for (let n=0;n<100;n++) insert.run(leagueVersion,day,"better-"+n);
+  assert.equal(currentPosition(day,"challenger","daily")?.rank,101);
+  assert.equal(nameRun(day,"challenger","Too late"),false);
+  board.prepare("DELETE FROM league_entries WHERE browser='better-0'").run();
+  board.close();
+  assert.equal(currentPosition(day,"challenger","daily")?.rank,100);
+  assert.equal(nameRun(day,"challenger","Top hundred"),true);
+  assert.equal(findRun(day,"challenger")?.name,"Top hundred");
+  assert.equal(nameRun(day,"challenger","Another name"),false);
 });

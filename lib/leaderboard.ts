@@ -1,3 +1,4 @@
+import {anonymous, namingLimit, withTeamName} from "./team-name";
 import type {Report} from "./reports";
 import {randomBytes} from "node:crypto";
 import {chmodSync, closeSync, constants, lstatSync, mkdirSync, openSync} from "node:fs";
@@ -10,7 +11,7 @@ import {scoreTournament, type RatedRun, type RunResult} from "./simulation";
 import {browserId, browserUUID} from "./browser-session";
 
 let database: DatabaseSync | undefined;
-const schemaRevision = 5;
+const schemaRevision = 6;
 
 function prepareFile(file: string) {
   mkdirSync(dirname(file), {recursive: true, mode: 0o700});
@@ -169,8 +170,11 @@ function migrate(connection: DatabaseSync) {
         CREATE INDEX previous_browser ON entries (browser);
       `);
       connection.prepare("INSERT INTO game_settings VALUES (1, ?)").run(randomBytes(32));
-      connection.exec(`PRAGMA user_version = ${schemaRevision}`);
     }
+    if (revision() < 6) {
+      connection.exec("ALTER TABLE league_entries ADD COLUMN name_pending INTEGER NOT NULL DEFAULT 0");
+    }
+    connection.exec(`PRAGMA user_version = ${schemaRevision}`);
     connection.exec("COMMIT");
   } catch (error) {
     connection.exec("ROLLBACK");
@@ -197,20 +201,39 @@ export interface Ranking {
 
 export function findRun(day: string, browser: string) {
   const record = store().prepare(
-    "SELECT result FROM league_entries WHERE version = ? AND day = ? AND browser = ?",
+    "SELECT result, team_name FROM league_entries WHERE version = ? AND day = ? AND browser = ?",
   ).get(leagueVersion, day, browser);
   if (!record) return null;
   const result = JSON.parse(record.result as string) as RatedRun;
-  return {...result, ...scoreTournament(result.lineup, result.matches)};
+  return withTeamName({...result, ...scoreTournament(result.lineup, result.matches)}, String(record.team_name));
 }
 
 export function saveRun(day: string, browser: string, result: RatedRun) {
   const inserted = store().prepare(`
-    INSERT INTO league_entries (version, day, browser, team_name, stage, wins, league_wins, team_rating, result, nrr, public_xi)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(version, day, browser) DO NOTHING
+    INSERT INTO league_entries (version, day, browser, team_name, stage, wins, league_wins, team_rating, result, nrr, public_xi, name_pending)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(version, day, browser) DO NOTHING
   `).run(leagueVersion, day, browser, result.name, result.stage, result.wins, result.leagueWins,
-    result.teamRating, JSON.stringify(result), leagueRate(result), JSON.stringify(publicXI(result)));
+    result.teamRating, JSON.stringify(result), leagueRate(result), JSON.stringify(publicXI(result)), Number(result.name === anonymous));
   return inserted.changes ? result : findRun(day, browser)!;
+}
+
+export function nameState(day: string, browser: string) {
+  const row = store().prepare("SELECT team_name, name_pending FROM league_entries WHERE version=? AND day=? AND browser=?")
+    .get(leagueVersion, day, browser);
+  return row ? {teamName: String(row.team_name), namePending: Boolean(row.name_pending)} : undefined;
+}
+
+// Both boards use the same ordering. Every better Daily score also ranks
+// above this entry all-time, so a Daily rank > 100 excludes both boards.
+export function nameRun(day: string, browser: string, name: string) {
+  const updated = store().prepare(`
+    UPDATE league_entries AS me SET team_name=?, name_pending=0
+    WHERE version=? AND day=? AND browser=? AND name_pending=1
+    AND NOT EXISTS (SELECT 1 FROM league_entries AS other
+      WHERE other.version=me.version AND other.day=me.day
+      AND (other.wins,other.team_rating,other.nrr) > (me.wins,me.team_rating,me.nrr)
+      LIMIT 1 OFFSET ?)`).run(name, leagueVersion, day, browser, namingLimit - 1);
+  return updated.changes === 1;
 }
 
 export type Board = {rankings: Ranking[]; total: number};
