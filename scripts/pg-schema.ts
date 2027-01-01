@@ -24,6 +24,7 @@ const schema = `
     public_xi text, result text NOT NULL,
     UNIQUE (version, day, browser)
   );
+  ALTER TABLE cricket.runs ADD COLUMN IF NOT EXISTS name_pending boolean NOT NULL DEFAULT false;
   CREATE INDEX IF NOT EXISTS daily_leaders ON cricket.runs
     (version, day, wins DESC, team_rating DESC, nrr DESC, team_name, id);
   CREATE INDEX IF NOT EXISTS all_leaders ON cricket.runs
@@ -52,8 +53,8 @@ export async function migratePostgres(connectionString: string, source?: string)
     if (lz4.rowCount) await db.query("ALTER TABLE cricket.runs ALTER COLUMN result SET COMPRESSION lz4");
     const current = (await db.query("SELECT signing_key FROM cricket.settings WHERE id=1")).rows[0];
     const counts = {runs: 0, previous: 0};
-    if (sqlite && sqlite.prepare("PRAGMA user_version").get()?.user_version !== 5) {
-      throw new MigrationInputError("Use a backup of the v5 SQLite leaderboard");
+    if (sqlite && ![5, 6].includes(Number(sqlite.prepare("PRAGMA user_version").get()?.user_version))) {
+      throw new MigrationInputError("Use a backup of the v5 or v6 SQLite leaderboard");
     }
     const sourceKey = sqlite?.prepare("SELECT signing_key FROM game_settings WHERE id=1").get()?.signing_key;
     if (sqlite && !(sourceKey instanceof Uint8Array)) throw new MigrationInputError("Missing source signing key");
@@ -72,10 +73,10 @@ export async function migratePostgres(connectionString: string, source?: string)
         // Keep at most one complete scorecard in memory. Any failure rolls back the entire import.
         for (const row of sqlite.prepare("SELECT * FROM league_entries ORDER BY rowid").iterate()) {
           await db.query(`INSERT INTO cricket.runs
-            (version,day,browser,team_name,stage,wins,league_wins,team_rating,nrr,public_xi,result)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+            (version,day,browser,team_name,stage,wins,league_wins,team_rating,nrr,public_xi,result,name_pending)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
           [row.version,row.day,row.browser,row.team_name,row.stage,row.wins,row.league_wins,
-            row.team_rating,row.nrr,row.public_xi,row.result]);
+            row.team_rating,row.nrr,row.public_xi,row.result,Boolean(row.name_pending)]);
           counts.runs++;
         }
         for (const row of sqlite.prepare("SELECT * FROM entries ORDER BY rowid").iterate()) {

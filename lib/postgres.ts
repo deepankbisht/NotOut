@@ -1,7 +1,9 @@
+import {anonymous, namingLimit, withTeamName} from "./team-name";
+import type {RunResult} from "./simulation";
 import type {Report} from "./reports";
 import {Pool} from "pg";
 import {browserId} from "./browser-session";
-import type {Board, Position, Ranking, RankingView} from "./leaderboard";
+import type {Board, Ranking, RankingView} from "./leaderboard";
 import {publicXI, type StoredRun} from "./ranking-data";
 import {leagueVersion} from "./rules";
 import {unpackRun} from "./run-codec";
@@ -45,8 +47,10 @@ export async function saveReport(report: Report, browser: string) {
 }
 
 export async function checkLeaderboard() {
-  const check = await database().query("SELECT has_table_privilege('cricket.reports', 'INSERT') AS writable");
-  if (!check.rows[0]?.writable) throw new Error("Report inbox unavailable");
+  const check = await database().query(`SELECT has_table_privilege('cricket.reports', 'INSERT')
+    AND has_column_privilege('cricket.runs', 'team_name', 'UPDATE')
+    AND has_column_privilege('cricket.runs', 'name_pending', 'UPDATE') AS writable`);
+  if (!check.rows[0]?.writable) throw new Error("Ranking or report permissions unavailable");
   await database().query("SELECT nrr, public_xi IS NOT NULL FROM cricket.runs LIMIT 1");
   await sessionKey();
 }
@@ -62,8 +66,12 @@ export async function claimLegacyBrowser(uuid: string, replacement: string) {
 
 export async function findRun(day: string, browser: string): Promise<string | null> {
   const {rows} = await database().query(`
-    SELECT result FROM cricket.runs WHERE version=$1 AND day=$2 AND browser=$3`, [leagueVersion, day, browser]);
-  return rows[0] ? unpackRun(rows[0].result) : null;
+    SELECT result,team_name FROM cricket.runs WHERE version=$1 AND day=$2 AND browser=$3`, [leagueVersion, day, browser]);
+  if (!rows[0]) return null;
+  const json = await unpackRun(rows[0].result);
+  // The original packed scorecard stays intact. Only a published name needs an overlay.
+  return rows[0].team_name === anonymous ? json
+    : JSON.stringify(withTeamName(JSON.parse(json) as RunResult, rows[0].team_name));
 }
 
 type Write = {
@@ -94,16 +102,16 @@ async function flush() {
     if (!unique.has(id)) unique.set(id, item);
   }
   try {
-    const params: Array<string | number> = [];
+    const params: Array<string | number | boolean> = [];
     // Consistent key order also avoids crossed locks on overlapping batches across replicas.
     const ordered = Array.from(unique.values()).sort((a, b) => a.day.localeCompare(b.day) || a.browser.localeCompare(b.browser));
     const tuples = ordered.map(({day, browser, result}) => {
       const fields = [leagueVersion, day, browser, result.name, result.stage, result.wins, result.leagueWins,
-        result.teamRating, result.nrr, result.xi, result.packed ?? result.json];
+        result.teamRating, result.nrr, result.xi, result.packed ?? result.json, result.name === anonymous];
       return "(" + fields.map(field => "$" + params.push(field)).join(",") + ")";
     });
     const {rows} = await database().query(`
-      INSERT INTO cricket.runs (version, day, browser, team_name, stage, wins, league_wins, team_rating, nrr, public_xi, result)
+      INSERT INTO cricket.runs (version, day, browser, team_name, stage, wins, league_wins, team_rating, nrr, public_xi, result, name_pending)
       VALUES ${tuples.join(",")} ON CONFLICT (version,day,browser) DO NOTHING RETURNING day,browser`, params);
     if (rows.length) await invalidateBoards();
     const inserted = new Set(rows.map(row => row.day + ":" + row.browser));
@@ -127,15 +135,35 @@ const columns = "id, day, browser, team_name, stage, wins, league_wins, team_rat
 const period = (view: Period) => view === "daily" ? "version=$1 AND day=$2" : "version=$1 AND day<=$2";
 const better = "(wins,team_rating,nrr) > (me.wins,me.team_rating,me.nrr)";
 
-export async function positions(day: string, browser: string): Promise<Record<Period, Position | null>> {
+export async function nameState(day: string, browser: string) {
+  const {rows} = await database().query("SELECT team_name,name_pending FROM cricket.runs WHERE version=$1 AND day=$2 AND browser=$3",
+    [leagueVersion, day, browser]);
+  return rows[0] ? {teamName: String(rows[0].team_name), namePending: Boolean(rows[0].name_pending)} : undefined;
+}
+
+export async function nameRun(day: string, browser: string, name: string) {
+  // Daily is a subset of All-time with identical score ordering. Checking
+  // today's better scores covers either top 100 and leaves tied ranks equal.
+  const {rowCount} = await database().query(`
+    UPDATE cricket.runs AS me SET team_name=$4, name_pending=false
+    WHERE version=$1 AND day=$2 AND browser=$3 AND name_pending
+    AND NOT EXISTS (SELECT 1 FROM cricket.runs AS other
+      WHERE other.version=me.version AND other.day=me.day
+      AND (other.wins,other.team_rating,other.nrr) > (me.wins,me.team_rating,me.nrr)
+      LIMIT 1 OFFSET $5)`, [leagueVersion, day, browser, name, namingLimit - 1]);
+  if (rowCount) await invalidateBoards();
+  return rowCount === 1;
+}
+
+export async function positions(day: string, browser: string) {
   const {rows} = await database().query(`
-    SELECT (SELECT count(*)+1 FROM cricket.runs WHERE ${period("daily")} AND ${better}) AS daily,
+    SELECT me.team_name, me.name_pending, (SELECT count(*)+1 FROM cricket.runs WHERE ${period("daily")} AND ${better}) AS daily,
       (SELECT count(*)+1 FROM cricket.runs WHERE ${period("all")} AND ${better}) AS overall,
       (SELECT count(*) FROM cricket.runs WHERE ${period("daily")}) AS today,
       (SELECT count(*) FROM cricket.runs WHERE ${period("all")}) AS total
     FROM cricket.runs me WHERE version=$1 AND day=$2 AND browser=$3`, [leagueVersion, day, browser]);
   const me = rows[0];
-  return me ? {daily: {rank: Number(me.daily), total: Number(me.today)},
+  return me ? {teamName: String(me.team_name), namePending: Boolean(me.name_pending), daily: {rank: Number(me.daily), total: Number(me.today)},
     all: {rank: Number(me.overall), total: Number(me.total)}} : {daily: null, all: null};
 }
 
