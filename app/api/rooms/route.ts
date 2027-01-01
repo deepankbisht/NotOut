@@ -7,7 +7,7 @@ import {localRoom, saveLocalRoom} from "../../../lib/leaderboard";
 import {reserveRoomAction, sharedRoom, saveSharedRoom} from "../../../lib/shared-cache";
 import {simulationLimiter} from "../../../lib/simulation-limit";
 import {QueueFull, runTournament, withCapacity} from "../../../lib/workers";
-import {changeRoom, newRoom, roomView, RoomError, type Room} from "../../../lib/room-engine";
+import {changeRoom, newFriendDraft, newRoom, roomView, RoomError, type Room} from "../../../lib/room-engine";
 import {roomSizes, validRoomCode} from "../../../lib/multiplayer";
 import type {Lineup} from "../../../lib/draft";
 
@@ -48,14 +48,15 @@ async function requestRoom(request: NextRequest, write: boolean) {
     if ("status" in data) return reply({error:data.error}, data.status);
     const input = data.value as Record<string, unknown>;
     if (write) {
-      const entry = input.action === "create" || input.action === "join";
+      const personal = input.action === "beginChallenge";
+      const entry = personal || input.action === "create" || input.action === "join";
       const wait = scaled ? await reserveRoomAction(browser.id, entry) : (entry ? entryLimit : writeLimit)(browser.id);
       if (wait) return reply({error:"Too many actions. Try again in " + wait + " seconds."}, 429);
-      if (input.action === "create") {
-        const hash = await password(input.password);
+      if (personal || input.action === "create") {
+        const hash = personal ? undefined : await password(input.password);
         for (let i = 0; i < 4; i++) {
           const code = Array.from({length:7}, () => letters[randomInt(letters.length)]).join("");
-          const room = newRoom(code, browser.id, input, hash);
+          const room = personal ? newFriendDraft(code,browser.id,input.formation) : newRoom(code, browser.id, input, hash);
           if (await save(code, null, JSON.stringify(room), room.expires)) return reply({room:roomView(room,0)}, 201);
         }
         throw new RoomError("Couldn’t allocate a room. Try again.", 503);

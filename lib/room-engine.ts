@@ -1,12 +1,14 @@
 import {randomUUID} from "node:crypto";
 import {battingPositions, canBowl, defaultBowlingOrder, isFormation, maxOverseas, playersById, playsAt, randomFor,
-  rerollLimit, roleCounts, roomCompletion, shuffle, squads, validateLineup, type Lineup, type Player} from "./draft";
+  rerollLimit, roleCounts, roomCompletion, shuffle, squads, squadsById, validateLineup, type Lineup, type Player} from "./draft";
+import {ownSide} from "./team-name";
 import {minimumBowlingOptions} from "./rules";
 import {isBowlingPlan} from "./bowling-plan";
-import {roomLifetime, roomSizes, roundName, turnSeconds, type RoomState, type RoomView, type Seat} from "./multiplayer";
+import {draftedBy, roomLifetime, roomSizes, roundName, turnSeconds, type RoomState, type RoomView, type Seat, type SquadChange} from "./multiplayer";
 import type {RunResult} from "./simulation";
 
 export interface Room extends RoomState {
+  personal?: boolean;
   members: string[];
   seed: string;
   passwordHash?: string;
@@ -24,10 +26,8 @@ function check(condition: unknown, error: string, status = 400): asserts conditi
   if (!condition) throw new RoomError(error, status);
 }
 
-function seat(name: unknown, setupRevision = 1): Seat {
-  check(typeof name === "string" && name.trim().length <= 24 && /[\p{L}\p{N}]/u.test(name) &&
-    !/[\p{Bidi_Control}\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(name), "Use a team name of 1–24 characters.");
-  return {lineup:{name:name.trim(), ids:battingPositions.map(() => ""), keeper:"", captain:""},
+function seat(name: string, setupRevision = 1): Seat {
+  return {lineup:{name, ids:battingPositions.map(() => ""), keeper:"", captain:""},
     ready:false, setupRevision, confirmed:false, rerolls:rerollLimit};
 }
 
@@ -40,7 +40,7 @@ export function newRoom(code: string, browser: string, data: Input, passwordHash
   const seconds = turnSeconds.find(n => n === data.seconds);
   check(size && seconds && typeof data.blind === "boolean", "Choose a valid tournament, difficulty and pace.");
   return {code, size, seconds, blind:data.blind, locked:Boolean(passwordHash), passwordHash,
-    expires:Date.now() + roomLifetime, phase:"lobby", members:[browser], seats:[seat(data.name)],
+    expires:Date.now() + roomLifetime, phase:"lobby", members:[browser], seats:[seat("Player 1")],
     turn:0, turnAt:0, revision:1, seed:randomUUID(), reserves:[], drawn:[], seen:[], fixtures:[]};
 }
 
@@ -87,31 +87,37 @@ function start(room: Room) {
   room.turnAt = Date.now();
 }
 
-function draw(room: Room, index: number) {
+// Probe alternatives on a copy. A rejected candidate must never reassign a
+// rival's reserved XI or spend a change from the current player's allowance.
+function findDraw(room: Room, index: number, change?: SquadChange, probe = false) {
+  const current = room.squad ? squadsById.get(room.squad) : undefined;
   const {lineup} = room.seats[index];
   const slots = players(lineup.ids);
-  const taken = new Set(room.seats.flatMap(s => s.lineup.ids.filter(Boolean).map(person)));
+  const taken = draftedBy(room.seats);
   const picked = slots.filter(p=>p!==undefined);
   const filled = roleCounts(picked);
   const domesticOnly = picked.filter(p=>p.overseas).length >= maxOverseas;
   const needsBowler = minimumBowlingOptions - picked.filter(canBowl).length;
-  const seen = room.seen[index] ??= [];
+  const seen = room.seen[index] ?? [];
   const random = randomFor([room.seed,"draw",index,picked.length,room.drawn.length].join("/"));
   // Prefer fresh squads. Revisit earlier turns only if none of the unseen
   // squads can fill a rare remaining slot. Never repeat in the same turn.
   const order = shuffle(squads, random).sort((a,b) => Number(seen.includes(a.id)) - Number(seen.includes(b.id)));
   for (const squad of order) {
     if (room.drawn.includes(squad.id)) continue;
+    if (change === "team" && (squad.year !== current?.year || squad.short === current.short)) continue;
+    if (change === "year" && (squad.short !== current?.short || squad.year === current.year)) continue;
     const candidates = squad.players.filter(p => p.matches && !taken.has(p.person) && !(domesticOnly && p.overseas)
       && (!lineup.formation || filled[p.role] < lineup.formation[p.role])
       && Math.max(0, needsBowler - Number(canBowl(p))) + Number(!filled.WK && p.role !== "WK") <= slots.length - picked.length - 1
       && battingPositions.some(pos => !slots[pos-1] && playsAt(p,pos)));
     if (!candidates.length) continue;
     const offered = new Set(candidates.map(p => p.person));
-    room.reserves.forEach((xi, i) => {
-      if (i !== index && xi.some(id => offered.has(person(id)))) reserveXI(room, i, candidates);
+    const trial = {...room, reserves:room.reserves.slice()};
+    trial.reserves.forEach((xi, i) => {
+      if (i !== index && xi.some(id => offered.has(person(id)))) reserveXI(trial, i, candidates);
     });
-    const blocked = unavailable(room, index);
+    const blocked = unavailable(trial, index);
     const solve = roomCompletion(blocked, lineup.formation);
     const options: Record<string, number[]> = {};
     for (const p of candidates) {
@@ -122,29 +128,63 @@ function draw(room: Room, index: number) {
         next[pos-1] = p;
         return !!solve(next);
       });
-      if (legal.length) options[p.id] = legal;
+      if (legal.length) {
+        options[p.id] = legal;
+        if (probe) break;
+      }
     }
     if (!Object.keys(options).length) continue;
-    room.squad = squad.id;
-    room.drawn.push(squad.id);
-    seen.push(squad.id);
-    room.options = options;
-    return;
+    return {squad:squad.id, options, reserves:trial.reserves};
   }
-  throw new RoomError("No other squad fits. Keep your current pick.");
+}
+
+function draw(room: Room, index: number, change?: SquadChange) {
+  const next = findDraw(room,index,change);
+  check(next, "No other eligible squad for that change. Keep your pick or try the other option.");
+  Object.assign(room,next);
+  room.drawn.push(next.squad);
+  (room.seen[index] ??= []).push(next.squad);
+  const seat=room.seats[index];
+  if (change) seat.rerolls--;
+  room.changes = {
+    team: seat.rerolls > 0 && !!findDraw(room,index,"team",true),
+    year: seat.rerolls > 0 && !!findDraw(room,index,"year",true),
+  };
+}
+
+// An asynchronous friend challenge has one private draft per participant.
+// Use the live room rules without adding a CPU opponent or opening a lobby.
+export function newFriendDraft(code:string, browser:string, formation:unknown) {
+  check(formation === undefined || isFormation(formation), "Choose a valid formation.");
+  const room = newRoom(code,browser,{blind:false,seconds:30,size:2});
+  room.seats[0].lineup.name = ownSide;
+  room.personal = true;
+  room.phase = "draft";
+  room.seats[0].lineup.formation = formation;
+  check(reserveXI(room,0), "Choose a formation that can fill your XI.");
+  draw(room,0);
+  return room;
 }
 
 function pick(room: Room, index: number, data: Input) {
   const {id, position} = data;
-  check(typeof id === "string" && typeof position === "number" && room.options &&
-    Object.hasOwn(room.options, id) && room.options[id].includes(position), "Choose an available player and batting slot.");
+  const invalid = "Choose an available player and batting slot.";
+  check(typeof id === "string" && typeof position === "number" && room.options, invalid);
+  const player = playersById.get(id);
+  check(player, invalid);
+  const owner = draftedBy(room.seats).get(player.person);
+  if (owner) {
+    throw new RoomError(`${owner.team} already picked ${owner.player.name} (${owner.player.club} ${owner.player.year}). Choose another player.`, 409);
+  }
+  check(Object.hasOwn(room.options, id) && room.options[id].includes(position), invalid);
   const {lineup} = room.seats[index];
   lineup.ids[position - 1] = id;
   room.lastPick = {team:index,id,position};
-  if (!lineup.keeper && playersById.get(id)?.role === "WK") lineup.keeper = id;
+  if (!lineup.keeper && player.role === "WK") lineup.keeper = id;
   check(reserveXI(room, index), "This pick would leave an incomplete XI.");
   delete room.squad;
   delete room.options;
+  delete room.changes;
   room.drawn = [];
   room.turn = (index + 1) % room.members.length;
   room.turnAt = Date.now();
@@ -207,8 +247,10 @@ export async function changeRoom(room: Room, me: number, data: Input, duel: Duel
   const action = data.action;
   if (action === "join") {
     check(me < 0 && browser && room.phase === "lobby" && room.seats.length < room.size, "This room is full or has started.", 409);
-    const player = seat(data.name, room.revision + 1);
-    check(!nameTaken(room, player.lineup.name), "Choose a different team name.");
+    // Keep existing seat labels stable if a guest leaves before the draft.
+    let number = 2;
+    while (nameTaken(room, "Player " + number)) number++;
+    const player = seat("Player " + number, room.revision + 1);
     room.members.push(browser);
     room.seats.push(player);
   } else {
@@ -237,13 +279,21 @@ export async function changeRoom(room: Room, me: number, data: Input, duel: Duel
       check(room.turn === me, "Wait for your turn.", 403);
       if (action === "pick") pick(room, me, data);
       else {
-        const reroll = action === "reroll";
-        check(reroll ? room.squad && s.rerolls > 0 : action === "roll" && !room.squad, "That roll is unavailable.");
-        draw(room, me);
-        if (reroll) s.rerolls--;
+        const {change} = data;
+        check(!["squad","squadId","team","club","year","seed"].some(key=>Object.hasOwn(data,key)),
+          "The game rolls your squad.");
+        if (action === "roll") {
+          check(!room.squad && change === undefined, "Pick from the current squad first.");
+          draw(room,me);
+        } else {
+          check(action === "reroll" && room.squad && s.rerolls > 0, "That change is unavailable.");
+          check(change === "team" || change === "year", "Change either team or year.");
+          check(room.changes?.[change] !== false, "No eligible squad for this change.");
+          draw(room,me,change);
+        }
       }
     } else {
-      check(room.phase === "confirm" && action === "confirm", "This action is no longer available.", 409);
+      check(!room.personal && room.phase === "confirm" && action === "confirm", "This action is no longer available.", 409);
       confirm(s, data);
       if (room.seats.every(player => player.confirmed)) await tournament(room, duel);
     }
