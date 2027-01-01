@@ -1,6 +1,6 @@
 import {test, expect, type APIRequestContext} from "@playwright/test";
 import type {RoomView} from "../lib/multiplayer";
-import {playersById} from "../lib/draft";
+import {playersById,squadsById} from "../lib/draft";
 import {verifyInnings} from "./verify-innings";
 
 const url = "/api/rooms";
@@ -34,7 +34,9 @@ test("sixteen simultaneous entrants draft unique XIs and finish the same 15-matc
     expect(room.phase).toBe("draft");
     expect(room.seats.every((s:RoomView["seats"][number])=>s.ready && !s.cpu)).toBe(true);
     // Join order can differ from the order the requests were sent.
-    const owners = room.seats.map(({lineup},i)=> i ? guests[Number(lineup.name.split(" ")[1])] : request);
+    const owners = [request];
+    for (const [index, join] of joins.entries()) owners[(await join.json()).room.me] = guests[index];
+    expect(room.seats.map(s=>s.lineup.name)).toEqual(Array.from({length:16},(_,i)=>"Player "+(i+1)));
     const update = async (api:APIRequestContext, action:string, fields={}) => {
       const res = await api.post(url,{data:{action,code,revision:room.revision,...fields}});
       expect(res.status()).toBe(200);
@@ -115,7 +117,29 @@ test("a private room protects its state, accepts one competing pick and shares o
     for(let i=0;i<22;i++) {
       const api = i%2 ? guest : request;
       await update(api,"roll");
-      if(i===0) await update(api,"reroll");
+      if(i===0) {
+        const first=squadsById.get(room.squad!)!;
+        expect((await action(api,"roll")).status()).toBe(400);
+        expect((await action(api,"reroll",{change:"team",team:"MI"})).status()).toBe(400);
+        expect((await action(api,"reroll",{change:"both"})).status()).toBe(400);
+        const pair=await Promise.all([1,2].map(()=>action(api,"reroll",{change:"team"})));
+        expect(pair.map(r=>r.status()).sort()).toEqual([200,409]);
+        room=(await (await api.get(read)).json()).room;
+        expect(room.seats[0].rerolls).toBe(2);
+        expect(squadsById.get(room.squad!)!.year).toBe(first.year);
+        expect(squadsById.get(room.squad!)!.short).not.toBe(first.short);
+      }
+      if (i === 1) {
+        const prior = room.lastPick!;
+        const duplicate = await action(guest, "pick", {id: prior.id, position: prior.position});
+        expect(duplicate.status()).toBe(409);
+        expect((await duplicate.json()).error).toContain("Player 1 already picked " + playersById.get(prior.id)!.name);
+        const current: RoomView = (await (await guest.get(read)).json()).room;
+        expect(current.revision).toBe(room.revision);
+        expect(current.turn).toBe(1);
+        expect(current.seats).toEqual(room.seats);
+        expect(current.options).toEqual(room.options);
+      }
       const options = Object.entries(room.options!);
       for (const [id] of options) expect(taken.has(playersById.get(id)!.person)).toBe(false);
       const [[id,[position]]] = options;
