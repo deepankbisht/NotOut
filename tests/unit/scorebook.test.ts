@@ -7,6 +7,41 @@ import {tournamentFigures} from "../../lib/tournament-stats";
 import {practiceLineup, practiceScenarios} from "../lineups";
 import {clearRun, readRun, rememberPlayback, rememberRun} from "../../app/results/run-storage";
 
+test("Warner's 516-run season and Pathirana's short season keep their ratings throughout the tournament", () => {
+  // Historical fixtures are for the simulation only. A hand-picked team cannot enter via the game API.
+  const xi = practiceLineup();
+  const warner = "dc-2023-dcce6f09";
+  const pathirana = "csk-2024-64839cb3";
+  xi.ids[2] = xi.ids[0];
+  xi.ids[0] = warner;
+  xi.bowlingOrder = xi.bowlingOrder!.map(id => id === xi.ids[10] ? pathirana : id);
+  xi.ids[10] = pathirana;
+  const result = simulateTournament(xi, "season-figures");
+  const rating = {role: "BAT", performance: 88, impact: 80, overall: 86};
+  assert.ok(result.matches.length >= 14);
+  const batter = result.playerRatings?.find(p => p.id === warner);
+  const bowler = result.playerRatings?.find(p => p.id === pathirana);
+  assert.equal(batter?.gamesRated, 14);
+  assert.deepEqual(batter?.rating, rating);
+  assert.equal(bowler?.gamesRated, 6);
+  assert.equal(bowler?.rating?.overall, 89);
+  for (const match of result.matches) {
+    assert.deepEqual(match.stats.find(p => p.id === warner)?.rating, rating);
+    assert.equal(match.stats.find(p => p.id === pathirana)?.rating?.overall, 89);
+  }
+});
+
+test("a lower-order bowler without a batting appearance is included in a five-option rotation", () => {
+  const xi = practiceLineup();
+  delete xi.bowlingOrder;
+  xi.ids[7] = "mi-2020-81049310";
+  xi.ids[8] = "mi-2020-dbe50b21";
+  const result = simulateTournament(xi, "rotation");
+  assert.equal(result.lineup.bowlingOrder?.length, 5);
+  assert.ok(!result.lineup.bowlingOrder?.includes(xi.ids[8]));
+  assert.equal(result.matches[0].stats[7].id, xi.ids[7]);
+});
+
 test("replacing or clearing a tournament discards late playback updates", () => {
   const result = simulateTournament(practiceLineup(), "resume");
   const progress = {revealed: 3, automatic: true, speed: "Ultra fast" as const, live: {step: 22, paused: true}};
