@@ -76,6 +76,8 @@
 .mp-roll>svg { color:var(--accent); }
 .mp-roll h3 {font-size:1.35rem;}
 .mp-roll p,.mp-locked {color:var(--muted);font-size:.88rem;}
+.mp-draft section.mp-locked {display:grid;gap:4px;max-height:8rem;overflow-y:auto;line-height:1.45;}
+.mp-locked strong {color:var(--text);}
 .mp-roster li {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;border-top:1px solid var(--line-soft);padding:14px 0;}
 .mp-roster :is(span,small) {display:block;font-size:.75rem;}
 .mp-rating {color:var(--accent);font-size:1.2rem;}

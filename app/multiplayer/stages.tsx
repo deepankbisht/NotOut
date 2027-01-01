@@ -1,11 +1,12 @@
 "use client";
 
 import {useEffect, useRef, useState} from "react";
-import {ArrowRight, Check, Clock3, Dices, RotateCcw, Trophy} from "lucide-react";
-import {battingBands, canBowl, playersById, playsAt, roles, squadsById, type Player} from "../../lib/draft";
-import type {RoomView} from "../../lib/multiplayer";
+import {ArrowRight, Check, Clock3, Dices, LockKeyhole, Trophy} from "lucide-react";
+import {battingBands, battingSlotIssue, canBowl, playersById, playsAt, roles, squadsById, type Player} from "../../lib/draft";
+import {draftedBy, type RoomView} from "../../lib/multiplayer";
 import {Scorecard} from "../results/scorecard";
 import {LiveMatch} from "../results/live-match";
+import {SquadChangeButtons} from "../squad-changes";
 import {PlayerOrder} from "../player-order";
 import type {Send} from "./room";
 
@@ -52,10 +53,17 @@ export function Draft({room,send}: {room:RoomView;send:Send}) {
   const mine = room.me === room.turn;
   const xi = room.seats[room.me].lineup;
   const squad = room.squad && squadsById.get(room.squad);
-  const taken = new Map(room.seats.flatMap(s=>s.lineup.ids.filter(Boolean).map(id=>[playersById.get(id)!.person,s.lineup.name] as const)));
+  const taken = draftedBy(room.seats);
   const options = room.options ?? {};
-  const roster = squad ? squad.players.filter(p=>options[p.id]).sort((a,b)=>room.blind ?
-    a.name.localeCompare(b.name) : b.rating!.overall-a.rating!.overall) : [];
+  const squadPlayers = squad ? squad.players : [];
+  const locked = squadPlayers.flatMap(p => {
+    const pick = taken.get(p.person);
+    return pick ? [pick] : [];
+  });
+  const unpicked = squadPlayers.filter(p => !taken.has(p.person));
+  const unavailable = unpicked.filter(p => !options[p.id]?.length);
+  const roster = unpicked.filter(p => options[p.id]?.length).sort((a,b)=>room.blind ?
+    a.name.localeCompare(b.name) : b.rating!.overall-a.rating!.overall);
   const own = xi.ids.filter(Boolean).map(id=>playersById.get(id)!);
   const last = room.lastPick && playersById.get(room.lastPick.id);
   const [filter,setFilter] = useState("All");
@@ -77,14 +85,21 @@ export function Draft({room,send}: {room:RoomView;send:Send}) {
       {!squad ? <div className="mp-roll">
         <Dices size={46} strokeWidth={1.4}/>
         {mine ? <><h3>Draw your next IPL squad</h3>
-          <p>Each pick is final. Unusable squads are skipped for free.</p>
+          <p>Once picked, a cricketer is unavailable to everyone else across all teams and seasons.</p>
           <button className="primary" onClick={()=>send("roll")}>Roll squad <ArrowRight size={17}/></button></>
           : <><h3>Waiting for the roll</h3><p>The squad will appear here when {active.lineup.name} rolls.</p></>}
       </div> : <>
         <div className="mp-split mp-franchise"><div><p className="eyebrow">{squad.year} IPL · {roster.length} available</p>
           <h3>{squad.club}</h3></div>
-          {mine && <button className="outline" disabled={!active.rerolls} onClick={()=>send("reroll")}>
-            <RotateCcw size={15}/> Re-roll ({active.rerolls})</button>}</div>
+        </div>
+        {locked.length > 0 && <section className="mp-locked" aria-label="Already drafted">
+          <p className="mp-note"><LockKeyhole size={14} aria-hidden="true"/>Already drafted</p>
+          {locked.map(({player, team}) => <p key={player.person}>
+            <strong>{player.name}</strong> · {team} ({player.club} {player.year})
+          </p>)}
+        </section>}
+        {mine && <SquadChangeButtons squad={squad} left={active.rerolls} available={room.changes}
+          onChange={change=>send("reroll",{change})}/>}
         <p className="mp-note">{mine ? "Tap a batting slot to lock that player." : "Watching the active team’s choices."} {room.blind && "Ratings are hidden."}</p>
         <div className="segments" role="group" aria-label="Filter by role">
           {["All", ...roles].map(role=><button key={role} aria-pressed={filter===role}
@@ -99,9 +114,8 @@ export function Draft({room,send}: {room:RoomView;send:Send}) {
               <button className="outline" key={position} aria-label={"Pick "+p.name+" at No. "+position}
                 onClick={()=>send("pick",{id:p.id,position})}>{position}</button>)}</div>}
           </li>)}</ul>
-        {squad.players.length > roster.length && <details className="mp-locked"><summary>Unavailable players ({squad.players.length-roster.length})</summary>
-          {squad.players.filter(p=>!options[p.id]).map(p=><p key={p.id}>{p.name} · {taken.has(p.person) ?
-            "Picked by "+taken.get(p.person) : !p.matches ? "Did not play" : "No valid place in this draft"}</p>)}</details>}
+        {unavailable.length > 0 && <details className="mp-locked"><summary>Unavailable players ({unavailable.length})</summary>
+          {unavailable.map(p=><p key={p.id}>{p.name} · {!p.matches ? "Did not play" : "No valid place in this draft"}</p>)}</details>}
       </>}
     </section>
     <aside className="mp-side">
@@ -128,9 +142,10 @@ export function LockXI({room,send}: {room:RoomView;send:Send}) {
   function swap(from:number,to:number) {
     const next = (rotation ? bowling : ids).slice();
     [next[from],next[to]] = [next[to],next[from]];
-    if (!rotation && !next.every((id,i)=>playsAt(playersById.get(id)!,i+1))) return "That player did not play at this position.";
-    if (rotation) setBowling(next);
-    else setIds(next);
+    if (rotation) return setBowling(next);
+    const invalid = next.findIndex((id, i) => !playsAt(playersById.get(id)!, i + 1));
+    if (invalid >= 0) return battingSlotIssue(playersById.get(next[invalid])!, invalid + 1);
+    setIds(next);
   }
   return <div className="mp-columns">
     <section className="mp-card">

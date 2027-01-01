@@ -147,7 +147,6 @@ function Setup({initialCode,last,send,startJoining,clearMessage}: {
 }) {
   const [join,setJoin] = useState(startJoining);
   const [code,setCode] = useState(initialCode);
-  const [name,setName] = useState("");
   const [password,setPassword] = useState("");
   const [cup,setCup] = useState(false);
   const [cupSize,setCupSize] = useState(4);
@@ -155,8 +154,8 @@ function Setup({initialCode,last,send,startJoining,clearMessage}: {
   const [blind,setBlind] = useState(false);
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (join) send("join",{code,name,password});
-    else send("create",{name,password,size:cup ? cupSize : 2,seconds,blind});
+    if (join) send("join",{code,password});
+    else send("create",{password,size:cup ? cupSize : 2,seconds,blind});
   }
   return <div className="mp-columns mp-setup">
     <form className="mp-card" onSubmit={submit}>
@@ -173,11 +172,8 @@ function Setup({initialCode,last,send,startJoining,clearMessage}: {
             <span>{i ? "4, 8 or 16 teams · Knockout" : "2 friends · One T20"}</span>
           </button>)}
         </div>}
-      <div className="mp-form-row">
-        <label className="mp-field">Team name<input autoComplete="off" placeholder="Your XI" maxLength={24} required value={name} onChange={e=>setName(e.target.value)}/></label>
-        <label className="mp-field">Room password<input placeholder={join ? "If required" : "Optional"} type="password" autoComplete="new-password"
-          minLength={4} maxLength={64} value={password} onChange={e=>setPassword(e.target.value)} /></label>
-      </div>
+      <label className="mp-field">Room password<input placeholder={join ? "If required" : "Optional"} type="password" autoComplete="new-password"
+        minLength={4} maxLength={64} value={password} onChange={e=>setPassword(e.target.value)} /></label>
       {!join && <>
         {cup && <div className="mp-pair"><span>Teams</span><div className="segments">{roomSizes.slice(1).map(n =>
           <button key={n} type="button" aria-pressed={cupSize===n} onClick={()=>setCupSize(n)}>{n}</button>)}</div></div>}
@@ -197,7 +193,7 @@ function Setup({initialCode,last,send,startJoining,clearMessage}: {
       <div className="mp-photo"><span>NOTOUT / LIVE</span><strong>One player.<br/>One team.</strong></div>
       <ol>
         <li><b>Invite your friends</b>Share a code or link. Two people can start a cup, with CPU teams filling the other places.</li>
-        <li><b>Draft in turns</b>Choose your formation, roll an IPL squad and pick one player. You have three re-rolls.</li>
+        <li><b>Draft in turns</b>Roll a random team and year for each pick. You can change the team or the year three times in total across your XI.</li>
         <li><b>Play for the trophy</b>Confirm your captain and XI. Everyone gets the same bracket and full scorecards.</li>
       </ol>
       <p className="mp-note"><Clock3 size={15}/> Rooms last four hours. Matches are unranked.</p>
