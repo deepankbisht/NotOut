@@ -101,9 +101,12 @@ test("local HTTPS edge serves the release and game, protects cookies and denies 
       const day = JSON.parse(initial.body).challenge.day;
       const locked = await call("/api/game", {cookie, origin}, JSON.stringify({mode: "daily", day, lineup: dailyLineup(day, "Proxy XI")}));
       assert.equal(locked.status, 200);
-      assert.equal(JSON.parse(locked.body).result.name, "Proxy XI");
+      assert.equal(JSON.parse(locked.body).result.name, "Anonymous");
       const restored = await call("/api/game", {cookie});
       assert.deepEqual(JSON.parse(restored.body).result, JSON.parse(locked.body).result);
+      const published = await call("/api/game?name=1", {cookie, origin}, JSON.stringify({day, name:"Proxy XI"}));
+      assert.equal(published.status, 200);
+      assert.equal(JSON.parse(published.body).name, "Proxy XI");
       const report = JSON.stringify({kind: "remove", board: "daily", day, team: "Proxy XI"});
       assert.equal((await call("/api/report", {cookie, origin}, report)).status, 202);
       assert.equal((await call("/api/report", {cookie, origin}, report)).status, 202);
@@ -136,9 +139,9 @@ test("local HTTPS edge serves the release and game, protects cookies and denies 
           const [reopen, rank] = await Promise.all([call("/api/game", headers), call("/api/game?rankings=all", headers)]);
           assert.equal(reopen.status, 200);
           assert.equal(rank.status, 200);
-          assert.equal(JSON.parse(reopen.body).result.name, name);
+          assert.equal(JSON.parse(reopen.body).result.name, "Anonymous");
           assert.deepEqual(JSON.parse(reopen.body).result, JSON.parse(play.body).result);
-          assert.equal(JSON.parse(rank.body).rankings.find((row: {mine: boolean}) => row.mine).name, name);
+          assert.equal(JSON.parse(rank.body).rankings.find((row: {mine: boolean}) => row.mine).name, "Anonymous");
         }));
       }
       // Exercise the included per-client limit without sending a burst of real simulations.

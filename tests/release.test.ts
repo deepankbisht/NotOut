@@ -105,6 +105,13 @@ test("a detached release serves its own assets and restores a ranked run after r
     });
     assert.equal(response.status, 200);
     saved = (await response.json()).result;
+    assert.equal(saved.name, "Anonymous");
+    const named = await fetch(url + "/api/game?name=1", {
+      method: "POST", headers: {cookie, "Content-Type": "application/json"},
+      body: JSON.stringify({day, name:"Release XI"}),
+    });
+    assert.equal(named.status, 200);
+    saved = (await (await fetch(url + "/api/game", {headers: {cookie}})).json()).result;
     assert.equal(saved.name, "Release XI");
   });
 
