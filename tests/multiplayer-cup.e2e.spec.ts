@@ -6,7 +6,7 @@ import type {RoomView} from "../lib/multiplayer";
 import {verifyInnings} from "./verify-innings";
 
 const button = (p:Page, name:string) => p.getByRole("button", {name, exact:true});
-const team = ["Kochi Kings","Delhi Stars","Jaipur XI","Pune Falcons"];
+const team = ["Player 1","Player 2","Player 3","Player 4"];
 
 async function fits(p: Page) {
   expect.soft(await p.evaluate(()=>document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
@@ -43,7 +43,7 @@ test("four independent captains draft, reorder, play and review the entire cup",
     await button(host,"16").click();
     await button(host,"4").click();
     await button(host,"20s").click();
-    await host.getByLabel("Team name").fill(team[0]);
+    await expect(host.getByLabel("Team name")).toHaveCount(0);
     await button(host,"Create multiplayer room").click();
     await expect(button(host,"Start draft")).toBeDisabled();
     const invite = host.getByLabel("Invite link");
@@ -57,7 +57,7 @@ test("four independent captains draft, reorder, play and review the entire cup",
           await button(p,"Join with code").click();
           await p.getByLabel("Room code").fill(code.toLowerCase());
         } else await p.goto(link);
-        await p.getByLabel("Team name").fill(team[i]);
+        await expect(p.getByLabel("Team name")).toHaveCount(0);
         await button(p,"Join room").click();
         await expect(p.getByRole("heading",{name:"Room lobby"})).toBeVisible();
         await expect(button(p,"Start draft")).toHaveCount(0);
@@ -93,17 +93,20 @@ test("four independent captains draft, reorder, play and review the entire cup",
       if(n===0) {
         const squads = new Set<string>();
         for(let remaining=3;remaining>=0;remaining--){
-          const reroll=button(p,"Re-roll ("+remaining+")");
-          await expect(reroll).toBeVisible();
+          await expect(p.locator(".squad-changes")).toContainText(remaining+" change");
           squads.add((await view(p)).squad!);
-          if(remaining) await reroll.click();
-          else await expect(reroll).toBeDisabled();
+          if(remaining) {
+            const year=button(p,"Change year");
+            await (remaining===2 && await year.isEnabled() ? year : button(p,"Change team")).click();
+          } else await expect(button(p,"Change team")).toBeDisabled();
         }
         expect(squads.size).toBe(4);
         await expect(guest.locator(".mp-roster")).toBeVisible();
         await expect(guest.locator(".mp-positions")).toHaveCount(0);
         await p.reload();
-        await expect(button(p,"Re-roll (0)")).toBeDisabled();
+        await expect(button(p,"Change team")).toBeDisabled();
+        await expect(button(p,"Change year")).toBeDisabled();
+        await expect(button(guest,"Change year")).toHaveCount(0);
       }
       if(n<4){
         await fits(p);

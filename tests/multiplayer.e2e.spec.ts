@@ -1,4 +1,5 @@
 import {test,expect,type Page} from "@playwright/test";
+import {changeRoom, newRoom, roomView} from "../lib/room-engine";
 
 const button = (page:Page,name:string) => page.getByRole("button",{name,exact:true});
 async function fits(page: Page) {
@@ -14,7 +15,7 @@ test("private lobby handles invalid links, reconnection, setup edits, host hando
     await button(page,"8").click();
     await cup.click();
     await expect.soft(button(page,"8")).toHaveAttribute("aria-pressed","true",{timeout:400});
-    await page.getByLabel("Team name").fill("Hill XI");
+    await expect(page.getByLabel("Team name")).toHaveCount(0);
     await page.getByLabel("Room password").fill("monsoon");
     await button(page,"Create multiplayer room").click();
     const invite = page.getByLabel("Invite link");
@@ -28,16 +29,13 @@ test("private lobby handles invalid links, reconnection, setup edits, host hando
     await expect.soft(phone.locator(".mp [role=alert]")).toContainText("seven-character",{timeout:1500});
     await phone.goto(url);
     await expect(phone.locator(".mp [role=alert]")).toContainText("password");
-    await phone.getByLabel("Team name").fill("Hill XI");
+    await expect(phone.getByLabel("Team name")).toHaveCount(0);
     await phone.getByLabel("Room password").fill("incorrect");
     await button(phone,"Join room").click();
     await expect(phone.locator(".mp [role=alert]")).toContainText("Incorrect");
     await phone.getByLabel("Room password").fill("monsoon");
     await button(phone,"Join room").click();
-    await expect(phone.locator(".mp [role=alert]")).toContainText("different team name");
-    await phone.getByLabel("Team name").fill("River XI");
-    await button(phone,"Join room").click();
-    await expect(page.locator(".mp-teams")).toContainText("River XI");
+    await expect(page.locator(".mp-teams")).toContainText("Player 2");
     await phone.context().setOffline(true);
     await expect(phone.getByText(/Reconnecting/)).toBeVisible();
     await button(page,"Mark ready").click();
@@ -64,6 +62,33 @@ test("private lobby handles invalid links, reconnection, setup edits, host hando
   } finally {await phone.close();}
 });
 
+test("a returning player sees who locked a cricketer from another season and can only pick someone else", async ({page}) => {
+  const room = newRoom("ABCDEFG", "host", {size: 2, seconds: 30, blind: true});
+  room.seed = "locked-0";
+  const play = (i: number, action: string, fields = {}) =>
+    changeRoom(room, i, {action, ...fields}, async () => {throw new Error("Unexpected match");}, "guest");
+  await play(-1, "join");
+  for (const i of [0, 1]) await play(i, "ready", {plan: "balanced"});
+  await play(0, "start");
+  await play(0, "roll");
+  await play(0, "pick", {id: "csk-2021-4a8a2e3b", position: 4});
+  await play(1, "roll");
+  // A stale choice in a restored view must not become a clickable button.
+  room.options!["rps-2017-4a8a2e3b"] = [4];
+  await page.route("**/api/rooms?*", route => route.fulfill({json: {room: roomView(room, 1)}}));
+  await page.goto("/multiplayer?room=ABCDEFG");
+  for (const width of [390, 1366]) {
+    await page.setViewportSize({width, height: 844});
+    const locked = page.getByLabel("Already drafted");
+    await expect(locked).toContainText("MS Dhoni");
+    await expect(locked).toContainText("Player 1");
+    await expect(locked).toContainText("CSK 2021");
+    await expect(page.getByRole("button", {name: /^Pick MS Dhoni /})).toHaveCount(0);
+    await expect(page.getByRole("button", {name: /^Pick .* at No\. /}).first()).toBeEnabled();
+    await fits(page);
+  }
+});
+
 for (const cup of [false,true]) test(cup ? "laptop and phone play a password-protected Classic Full Cup" :
   "laptop and phone share a Blind final from invite through replay",async ({page,browser,baseURL}, info)=>{
   test.setTimeout(115000);
@@ -83,7 +108,6 @@ for (const cup of [false,true]) test(cup ? "laptop and phone play a password-pro
       await button(page,"45s").click();
       await page.getByLabel("Room password").fill("powerplay");
     } else await button(page,"Blind").click();
-    await page.getByLabel("Team name").fill("Goa");
     await button(page,"Create multiplayer room").click();
     await expect(page.getByRole("heading",{name:"Room lobby"})).toBeVisible();
     const invite = page.getByLabel("Invite link");
@@ -95,7 +119,6 @@ for (const cup of [false,true]) test(cup ? "laptop and phone play a password-pro
       await phone.getByLabel("Room password").fill("powerplay");
     } else await phone.goto(await invite.inputValue());
     await phone.getByRole("button",{name:"Switch to Light mode"}).click();
-    await phone.getByLabel("Team name").fill("Mumbai");
     await button(phone,"Join room").click();
     await button(phone,"Mark ready").click();
     await button(page,"Set formation").click();
@@ -114,10 +137,11 @@ for (const cup of [false,true]) test(cup ? "laptop and phone play a password-pro
       const active = i%2 ? phone : page;
       await button(active,"Roll squad").click();
       if (!i) {
-        await button(page,"Re-roll (3)").click();
-        await expect(button(page,"Re-roll (2)")).toBeVisible();
+        await button(page,"Change team").click();
+        await expect(page.locator(".squad-changes")).toContainText("2 changes left");
         await page.reload();
-        await expect(button(page,"Re-roll (2)")).toBeVisible();
+        await expect(page.locator(".squad-changes")).toContainText("2 changes left");
+        await expect(button(page,"Change year")).toBeVisible();
         await page.screenshot({path:info.outputPath("draft.png"),fullPage:true});
       }
       const option = active.getByRole("button",{name:/^Pick .* at No\. /}).first();
