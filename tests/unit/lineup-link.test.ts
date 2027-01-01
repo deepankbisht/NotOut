@@ -10,7 +10,7 @@ test("shared XIs preserve the batting and bowling order without carrying a name,
   const code = new URL(link, "https://example.test").searchParams.get("xi")!;
   assert.equal(link.includes("Private"), false);
   assert.equal(link.includes("private-seed"), false);
-  assert.deepEqual(readSharedXI(code), practiceLineup("My IPL XI"));
+  assert.deepEqual(readSharedXI(code), practiceLineup("Your XI"));
   assert.equal(readSharedXI(code.replace(lineup.ids[0], lineup.ids[1])), null);
   assert.equal(readSharedXI(code + "x"), null);
   assert.equal(readSharedXI([code, code]), null);

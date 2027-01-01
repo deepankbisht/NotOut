@@ -38,7 +38,7 @@ test("challenge codes preserve the XI and tactics, never names or roll history",
   const link = challengeLink(xi);
   assert.doesNotMatch(link, /Hidden|private/);
   assert.equal(new URL(link, "https://example.com").searchParams.get("challenge"), lineupCode(xi));
-  assert.deepEqual(readSharedXI(lineupCode(xi)), {...practiceLineup("My IPL XI"), bowlingPlan: "death"});
+  assert.deepEqual(readSharedXI(lineupCode(xi)), {...practiceLineup("Your XI"), bowlingPlan: "death"});
   for (const plan of ["__proto__", "constructor", "death~", ""]) {
     assert.equal(readSharedXI(lineupCode(practiceLineup()) + "~" + plan), null);
   }

@@ -24,6 +24,11 @@ test("the validator checks historical positions and unique bowling slots", () =>
   assert.match(validateLineup({...lineup, bowlingOrder}, "practice", day) ?? "", /bowling order/);
 });
 
+test("practice checks each pick against the roll, even when the XI is otherwise legal", () => {
+  const xi = dailyLineup("2026-01-10", "Out of deck");
+  assert.match(validateLineup(xi, "practice", "") ?? "", /rolled squad/);
+});
+
 test("a daily squad pick must belong to its recorded draw", () => {
   const day = "2026-12-16";
   const lineup = dailyLineup(day, "Daily test XI");

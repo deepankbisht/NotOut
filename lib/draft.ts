@@ -1,3 +1,4 @@
+import {ownSide, teamNameIssue} from "./team-name";
 import {isBowlingPlan, type BowlingPlan} from "./bowling-plan";
 import pool from "../data/draft-pool.json";
 import type {Rating} from "./season-rating";
@@ -24,7 +25,6 @@ export function isFormation(value: unknown): value is Formation {
 }
 
 export type Mode = "daily" | "solo" | "practice";
-export type RollMode = Exclude<Mode, "practice">;
 export const rerollLimit = 3;
 export const battingPositions = Array.from({length: 11}, (_, index) => index + 1);
 export const lowerOrderStart = 8;
@@ -158,8 +158,8 @@ export function shuffle<T>(items: readonly T[], random: () => number) {
   return shuffled;
 }
 
-export function rollDeck(mode: RollMode, day: string, seed: string) {
-  const random = randomFor(mode === "daily" ? `ipl-draft/${day}` : `ipl-solo/${seed}`);
+export function rollDeck(mode: Mode, day: string, seed: string) {
+  const random = randomFor(mode === "daily" ? `ipl-draft/${day}` : `ipl-${mode}/${seed}`);
   return shuffle(squads, random).slice(0, battingPositions.length + rerollLimit);
 }
 
@@ -282,6 +282,25 @@ export function nextPlayableRoll(slots: BattingXI, deck: readonly Squad[], start
     if (squad.players.some(player => available.issues.get(player.id) === null)) return {draw, squad, available};
     if (!available.canReroll) break;
   }
+}
+
+// Quick fill takes the same next playable squad as a manual roll, including
+// an already revealed squad. It cannot shop ahead for a higher-rated season.
+export function fillRolledDraft(existing: BattingXI, deck: readonly Squad[], start: number, formation?: Formation) {
+  const slots = [...existing];
+  const picks: RollPick[] = [];
+  let next = start;
+  while (slots.includes(undefined)) {
+    const roll = nextPlayableRoll(slots, deck, next, formation);
+    if (!roll) return null;
+    const {draw, squad, available: {placements}} = roll;
+    const player = preferredRatedPlayer(squad.players.filter(p => placements.get(p.id)?.length), p => p.rating?.overall);
+    if (!player) return null;
+    slots[placements.get(player.id)![0] - 1] = player;
+    picks.push({draw, id: player.id});
+    next = draw + 1;
+  }
+  return {players: slots as Player[], picks, next};
 }
 
 // A slot search needs one placement per player. Stop after the visible results
@@ -530,11 +549,9 @@ export function validateLineup(lineup: Lineup, mode: Mode, day: string) {
     return "Designate a wicketkeeper from your XI.";
   }
   if (!lineup.ids.includes(lineup.captain)) return "Appoint a captain from your XI.";
-  if (!lineup.name.trim() || lineup.name.trim().length > 32) return "Use a team name of 1–32 characters.";
-  if (/[\p{Bidi_Control}\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(lineup.name) || !/[\p{L}\p{N}\p{S}\p{P}]/u.test(lineup.name)) {
-    return "Choose a visible team name without control characters.";
-  }
-  if (mode !== "practice" && !validRolls(lineup, mode, day)) {
+  const nameIssue = teamNameIssue(lineup.name);
+  if (nameIssue) return nameIssue;
+  if ((mode !== "practice" || lineup.draft) && !validRolls(lineup, mode, day)) {
     return "Draft one player from each rolled squad before submitting.";
   }
   return null;
@@ -548,12 +565,12 @@ export function readSharedXI(value: unknown): Lineup | null {
   if (plan !== undefined && !isBowlingPlan(plan)) return null;
   const ids = batting.split(",");
   const at = (position: string) => /^(?:[1-9]|1[01])$/.test(position) ? ids[Number(position) - 1] : "";
-  const lineup = {ids, ...(plan && {bowlingPlan: plan}), name: "My IPL XI", captain: at(captain), keeper: at(keeper),
+  const lineup = {ids, ...(plan && {bowlingPlan: plan}), name: ownSide, captain: at(captain), keeper: at(keeper),
     bowlingOrder: rotation ? rotation.split(",").map(at) : undefined};
   return validateLineup(lineup, "practice", "") ? null : lineup;
 }
 
-function validRolls(lineup: Lineup, mode: RollMode, day: string) {
+function validRolls(lineup: Lineup, mode: Mode, day: string) {
   const draft = lineup.draft;
   if (!draft || draft.picks.length !== 11 || (mode === "daily" && draft.seed !== day)) return false;
   const deck = rollDeck(mode, day, draft.seed);

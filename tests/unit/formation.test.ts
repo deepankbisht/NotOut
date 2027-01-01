@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {battingPositions, canBowl, canCompleteDraft, completeDraft, draftAvailability, freeSlotMatches, isFormation,
-  nextPlayableRoll, playersById, roleCounts, rollDeck, seasonXI, squadsById, validateLineup, type Formation, type Player} from "../../lib/draft";
+  fillRolledDraft, nextPlayableRoll, playersById, roleCounts, rollDeck, seasonXI, squadsById, validateLineup, type Formation, type Player} from "../../lib/draft";
 import {practiceLineup} from "../lineups";
 
 const empty = () => battingPositions.map<Player | undefined>(() => undefined);
@@ -64,7 +64,7 @@ test("rolls skip squads that would strand a later slot and keep the original dra
 });
 
 test("rolled drafts can complete all eleven slots without exceeding the reroll budget", () => {
-  for (const mode of ["solo", "daily"] as const) {
+  for (const mode of ["solo", "daily", "practice"] as const) {
     const seed = "2026-10-15";
     const deck = rollDeck(mode, seed, seed);
     const slots = empty();
@@ -87,6 +87,28 @@ test("rolled drafts can complete all eleven slots without exceeding the reroll b
   }
   const season = seasonXI(2016, mix)!;
   assert.deepEqual(roleCounts(season.ids.map(id => playersById.get(id)!)), mix);
+});
+
+test("Quick fill respects the revealed roll, earlier picks, rerolls and formation", () => {
+  for (const seed of ["1", "338", "practice", "strikers"]) {
+    const deck = rollDeck("practice", "", seed);
+    const slots = empty();
+    const first = nextPlayableRoll(slots, deck, 0, mix)!;
+    const [id, [position]] = first.available.placements.entries().next().value!;
+    slots[position - 1] = playersById.get(id);
+    // Re-roll once for the second pick. Quick fill must keep that newly displayed roster.
+    const revealed = nextPlayableRoll(slots, deck, first.draw + 2, mix)!;
+    const fill = fillRolledDraft(slots, deck, revealed.draw, mix)!;
+    assert.equal(fill.picks.length, 10);
+    assert.equal(fill.picks[0].draw, revealed.draw);
+    assert.equal(fill.players[position - 1]?.id, id);
+    assert.deepEqual(roleCounts(fill.players), mix);
+    const draft = {seed, picks: [{id, draw: first.draw}, ...fill.picks]};
+    const ids = fill.players.map(p => p.id);
+    assert.equal(validateLineup({ids, draft, formation: mix, captain:id, name:"Team",
+      keeper:fill.players.find(p=>p.role === "WK")!.id}, "practice",""), null);
+    assert.equal(fillRolledDraft(slots, deck, deck.length - 1, mix), null);
+  }
 });
 
 test("role reservations protect scarce positions and slot search agrees with manual placement", () => {

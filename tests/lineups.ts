@@ -1,4 +1,4 @@
-import {battingPositions, nextPlayableRoll, randomFor, rollDeck, validateLineup, type Lineup, type Player, type RollPick} from "../lib/draft";
+import {battingPositions, canBowl, defaultBowlingOrder, fillRolledDraft, nextPlayableRoll, randomFor, rollDeck, validateLineup, type Lineup, type Player, type RollPick} from "../lib/draft";
 
 // Deterministic scenarios for the practice XI, shared across scorecard and replay tests.
 export const practiceScenarios = {
@@ -22,6 +22,16 @@ export function practiceLineup(name = "Scorecard Test XI"): Lineup {
       "srh-2018-5f547c8b", "rr-2018-5574750c", "kxip-2019-495d42a5",
     ],
   };
+}
+
+export function rolledLineup(seed: string, name = "Practice XI", mode: "practice" | "solo" = "practice"): Lineup {
+  const deck = rollDeck(mode, "", seed);
+  const filled = fillRolledDraft(battingPositions.map(() => undefined), deck, 0);
+  if (!filled) throw new Error("Expected a playable deck");
+  const {players, picks} = filled;
+  const ids = players.map(p => p.id);
+  return {ids, name, captain: ids[0], keeper: players.find(p => p.role === "WK")!.id,
+    bowlingOrder: defaultBowlingOrder(players.filter(canBowl)).map(p => p.id), draft: {seed, picks}};
 }
 
 export function dailyLineup(day: string, name: string, variant = 0): Lineup {
