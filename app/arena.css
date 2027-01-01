@@ -141,10 +141,6 @@
 .squad-title { display: grid; min-width: 0; margin-right: auto; gap: 2px; }
 .squad-title strong { font-size: 1rem; line-height: 1.2; }
 .squad-title span { color: var(--muted); font-size: .79rem; }
-.squad-select { position: relative; min-width: 0; flex: 0 1 230px; }
-.squad-select select { border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--text); }
-.squad-select select { appearance: none; width: 100%; padding: 7px 24px 7px 8px; text-overflow: ellipsis; font-size: .82rem; cursor: pointer; }
-.squad-select svg { position: absolute; pointer-events: none; right: 5px; top: 50%; transform: translateY(-50%); color: var(--muted); }
 .roster-header { display: contents; }
 .roster-tools { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 0 9px; }
 .filters { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -245,9 +241,6 @@ button.pitch-slot:is(:not(.pitch-filter), :hover, :focus-visible, [aria-pressed=
 .order-arrows { display: flex; }
 .order-arrows .icon-action { min-width: 21px; padding: 0 1px; }
 .lineup-features { margin: 10px 0; font-size: .75rem; color: var(--muted); }
-.name-field { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin: 9px 0;
-  font-size: .84rem; color: var(--muted); }
-.name-field input { min-width: 0; width: 60%; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; color: var(--text); background: var(--surface); }
 .simulate { width: 100%; }
 .lineup-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 5px; }
 .lineup-actions .quiet { font-size: .79rem; }
@@ -420,7 +413,6 @@ button.pitch-slot:is(:not(.pitch-filter), :hover, :focus-visible, [aria-pressed=
   .archive-match-row > svg { grid-column: 3; grid-row: 1 / 3; }
   .draft-panel, .lineup-panel { padding: 8px; }
   .squad-banner { display: grid; grid-template-columns: 41px 1fr auto; gap: 5px 7px; padding: 7px; }
-  .squad-select { grid-column: 1 / -1; }
   .draft-table th, .draft-table td { padding: 6px 4px; }
   .draft-matches { display: none; }
   .pick-button { min-width: 39px; }

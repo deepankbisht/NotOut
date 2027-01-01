@@ -28,7 +28,7 @@ export default async function SquadPage({params}: {params: Promise<{id: string}>
     <Link className="quiet" href={`/seasons/${year}`}><ArrowLeft size={15} /> IPL {year}</Link>
     <header className="section-heading">
       <div><h1>{team.name}</h1><p>{year} IPL · {matches.length} recorded matches</p></div>
-      <Link className="primary" href={`/free?squad=${id}`}>Draft from this squad</Link>
+      <Link className="primary" href="/free">Open Free Draft</Link>
     </header>
     <dl className="archive-facts panel">
       <div><dt>League games</dt><dd>{team.played}</dd></div>

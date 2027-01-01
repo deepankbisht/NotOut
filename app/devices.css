@@ -41,7 +41,7 @@ footer.shell { padding-bottom: calc(21px + env(safe-area-inset-bottom)); }
   .lineup-panel .role-strength { padding-top: 5px; margin-top: 5px; }
   .lineup-panel .role-strength div { display: flex; align-items: center; justify-content: space-around; }
   .lineup-panel .strength-total strong { font-size: 1.35rem; }
-  .lineup-panel .lineup-features, .lineup-panel .name-field, .lineup-panel .order-hint { margin-block: 5px; }
+  .lineup-panel .lineup-features, .lineup-panel .order-hint { margin-block: 5px; }
   .lineup-panel .lineup-actions { margin: 0; }
   .lineup-panel .lineup-submit[data-full=true] { bottom: -9px; }
 }
@@ -55,7 +55,7 @@ footer.shell { padding-bottom: calc(21px + env(safe-area-inset-bottom)); }
   .order-player { scroll-margin-block: 80px 165px; }
   .order-tabs button { padding-inline: 7px; }
   .order-player-name > span { font-size: .75rem; }
-  .name-field input, .search-field input, .squad-select select, .eligibility-bar select { font-size: 1rem; min-height: 40px; }
+  .search-field input, .eligibility-bar select { font-size: 1rem; min-height: 40px; }
   .mobile-review.primary, .primary, .outline { min-height: 44px; }
   .roster-tools { flex-wrap: wrap; }
   .draft-panel .filters { gap: 3px; }
@@ -69,7 +69,6 @@ footer.shell { padding-bottom: calc(21px + env(safe-area-inset-bottom)); }
   .lineup-submit[data-full=true] { padding: 3px 0 calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
   .lineup-panel:has(.lineup-submit[data-full=true]) .player-order { max-height: min(340px, 46dvh); }
   .lineup-panel .simulate { scroll-margin-bottom: calc(12px + env(safe-area-inset-bottom)); }
-  .lineup-submit .name-field { margin: 3px 0 8px; }
   .lineup-submit .lineup-hint { margin: 0 0 5px; }
   .lineup-panel :is(.icon-action, .order-player) { scroll-margin-bottom: 160px; }
   .draft-masthead { align-items: center; padding-bottom: 10px; margin-bottom: 10px; gap: 7px; }
@@ -101,11 +100,8 @@ footer.shell { padding-bottom: calc(21px + env(safe-area-inset-bottom)); }
   .draft-panel .filters button span { display: none; }
   .draft-panel .section-heading h2 { font-size: 1.24rem; }
   .squad-banner { grid-template-columns: 41px minmax(0, 1fr) auto; }
-  .squad-banner:has(.squad-select) { display: grid; grid-template-columns: 41px minmax(0, 1fr); padding: 6px; }
-  .squad-banner:has(.squad-select) .squad-title { display: none; }
-  .squad-banner .squad-select { grid-column: 2; }
   .draft-panel .section-heading { margin-bottom: 9px; }
-  .draft-panel .formation-picker, .draft-panel .player-search { margin-bottom: 8px; }
+  .draft-panel .formation-picker { margin-bottom: 8px; }
   .draft-panel .formation-explainer { display: none; }
   .eligibility-bar { gap: 5px 10px; }
   .eligibility-bar > span { margin-left: auto; }
@@ -164,7 +160,6 @@ footer.shell { padding-bottom: calc(21px + env(safe-area-inset-bottom)); }
   .tournament-controls .reveal-count, .tournament-controls > .outline { font-size: .76rem; }
   .tournament-controls > .outline { padding-inline: 8px; }
   .match-innings-tables .performance-table :is(th, td), .archive-innings-tables .performance-table :is(th, td) { padding-inline: 3px; }
-  .name-field input { width: 61%; }
 }
 @media (max-height: 480px) {
   .lineup-submit[data-full=true] { position: static; }

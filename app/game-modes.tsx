@@ -10,10 +10,10 @@ export function GameModes({seasons, squads}: {seasons: number; squads: number}) 
       text: "Roll a new squad for every pick.", detail: "Choose Classic or hide the ratings in Blind."},
     {href: "/daily", name: "Daily Draft", Icon: CalendarDays, action: "Play daily draft", tag: "ONE SHOT. EVERY DAY.",
       text: "One ranked attempt. Same draw for everyone.", detail: "Compete on the daily and all-time boards."},
-    {href: "/free", name: "Free Draft", Icon: UsersRound, action: "Start free draft", tag: "NO ROLLS. YOUR RULES.",
-      text: `Pick any player from ${squads} IPL squads.`, detail: "Choose a franchise and season for each pick."},
+    {href: "/free", name: "Free Draft", Icon: UsersRound, action: "Start free draft", tag: "PRACTICE AT YOUR PACE",
+      text: "Pick one player per roll or use Quick fill.", detail: `Practise with random draws from ${squads} IPL squads.`},
     {href: "/free?invite=1", name: "Challenge a friend", Icon: Swords, action: "Build your XI", tag: "SETTLE IT ON THE PITCH",
-      text: "Play a single T20 against their XI.", detail: "Pick your team and send a challenge link to a friend."},
+      text: "Play a single T20 against their XI.", detail: "Roll an XI and share a link. Each player gets three team or year changes."},
     {href: "/multiplayer", name: "Multiplayer", Icon: Trophy, action: "Open multiplayer", tag: "ONE ROOM. ONE CUP.",
       text: "Draft live with friends.", detail: "Play a final or a knockout cup with up to 16 teams."},
   ];

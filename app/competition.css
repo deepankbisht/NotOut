@@ -79,7 +79,6 @@
 .eligibility-bar label { display: flex; align-items: center; gap: 6px; color: var(--accent-dark); font-weight: 700; cursor: pointer; }
 .eligibility-bar input { margin: 0; width: 17px; height: 17px; accent-color: var(--accent); }
 .player-identity span.pick-blocked { display: block; color: var(--danger); font-size: .72rem; }
-.player-search { margin-bottom: 10px; }
 .submission-status {
   position: fixed; z-index: 8; left: 50%; transform: translateX(-50%);
   bottom: calc(14px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100% - 28px);
@@ -88,14 +87,6 @@
   border-radius: 6px; font-size: .87rem; font-weight: 650; pointer-events: none;
 }
 .submission-status svg { color: var(--highlight); }
-.player-hits { max-height: min(340px, 46vh); overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; margin-top: 5px; }
-.player-hits p { padding: 8px; color: var(--muted); font-size: .8rem; background: var(--card); }
-.player-hits button { display: flex; gap: 12px; align-items: center; justify-content: space-between; width: 100%; background: var(--surface);
-  font-size: .86rem; text-align: left; padding: 9px 12px; border: 0; border-top: 1px solid var(--line-soft); color: var(--text); font-weight: 700; }
-.player-hits button:hover:not(:disabled) { background: var(--accent-soft); }
-.player-hits button:disabled, .player-hits small { color: var(--muted); }
-.player-hits small { display: block; font-weight: 500; }
-.player-hits button:focus-visible { outline-offset: -3px; }
 .xi-strength { background: var(--header); color: #fff; border-radius: 9px; margin: 7px 0 10px; padding: 9px 12px; }
 .strength-total { justify-content: space-between; font-weight: 750; font-size: .9rem; }
 .strength-total strong { font: 800 1.62rem/1 var(--heading); color: var(--highlight); }
@@ -107,7 +98,6 @@
 @media (max-width: 760px) {
   .draft-column { display: contents; }
   .draft-rankings { order: 3; min-width: 0; }
-  .player-search .search-field input { font-size: 1rem; }
 }
 .finish-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .finish-card .result-metrics { flex-direction: column; }

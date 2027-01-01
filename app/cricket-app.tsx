@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import {anonymous, ownSide} from "../lib/team-name";
 import {useRouter} from "next/navigation";
 import {useEffect, useMemo, useRef, useState, type CSSProperties} from "react";
 import {
-  ArrowUp, Check, ChevronsUpDown, Clock3, Dices, Flag, Globe2,
+  ArrowUp, Check, Clock3, Dices, Flag, Globe2,
   ListOrdered, RotateCcw, Shield, Target, Trophy, X,
 } from "lucide-react";
 import {
-  battingBands, battingPositions, battingSlotIssue, canBowl, canCompleteDraft, clubColors, completeDraft, defaultBowlingOrder,
-  draftAvailability, lowerOrderStart, maxOverseas, nextPlayableRoll, playersById, playsAt, rerollLimit, roleNames, roles, rollDeck, squads, squadsById, validateLineup,
+  battingBands, battingPositions, battingSlotIssue, canBowl, canCompleteDraft, clubColors, defaultBowlingOrder,
+  fillRolledDraft, lowerOrderStart, maxOverseas, nextPlayableRoll, playersById, playsAt, rerollLimit, roleNames, roles, rollDeck, squadsById, validateLineup,
   type Challenge, type Formation, type Lineup, type Mode, type Player, type Role,
 } from "../lib/draft";
 import type {RunResult} from "../lib/simulation";
@@ -21,36 +22,41 @@ import {PlayerOrder} from "./player-order";
 import {Countdown} from "./countdown";
 import {gameRequest, RetryLater, recoverDaily} from "./game-request";
 import {useRetryDelay} from "./use-retry-delay";
-import {DraftSummary, PlayerSearch, Strength} from "./draft-tools";
+import {DraftSummary, Strength} from "./draft-tools";
 import {Rankings, MyRanks} from "./rankings/board";
 import {bowlingPlans, scheduledOvers, type BowlingPlan} from "../lib/bowling-plan";
-import {lineupCode} from "../lib/lineup-link";
-import {ChallengeButton, RivalPreview, SeasonPicker} from "./challenge";
+import {challengeLink, lineupCode} from "../lib/lineup-link";
+import {ChallengeButton, RivalPreview, requestFriendDraft} from "./challenge";
+import {SquadChangeButtons} from "./squad-changes";
+import type {SquadChange} from "../lib/multiplayer";
 import {FormationPicker} from "./formation-picker";
 import {Pitch} from "./pitch";
 
-const newSoloSeed = () => crypto.getRandomValues(new Uint32Array(3)).join("-");
-const blank: Lineup = {ids: battingPositions.map(() => ""), captain: "", keeper: "", name: "My IPL XI"};
+const blank: Lineup = {ids: battingPositions.map(() => ""), captain: "", keeper: "", name: ownSide};
 const headings: Record<Mode, string> = {solo: "Solo draft", daily: "Daily draft", practice: "Free draft"};
 
-function newDraft(mode: Mode, day: string, squadId?: string): DraftState {
+function newDraft(mode: Mode, day: string, friendMode = false): DraftState {
   return {
-    lineup: {...blank, draft: mode === "practice" ? undefined : {seed: mode === "daily" ? day : "", picks: []}},
-    squadId,
+    lineup: {...blank, draft: friendMode ? undefined : {seed: mode === "daily" ? day : "", picks: []}},
     draw: 0,
     rerollsLeft: rerollLimit,
-    revealed: mode === "practice",
+    revealed: false,
   };
 }
 
-export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, rival, inviting}: {
-  mode: Mode; initialChallenge: Challenge; initialSquad?: string; sharedXI?: Lineup | null; rival?: Lineup | null; inviting?: boolean;
+export function CricketApp({mode, initialChallenge, sharedXI, rival, inviting}: {
+  mode: Mode; initialChallenge: Challenge; sharedXI?: Lineup | null; rival?: Lineup | null; inviting?: boolean;
 }) {
   const router = useRouter();
   const [day, setDay] = useState(initialChallenge.day);
   const [deadline, setDeadline] = useState<number>();
-  const linkedSquad = initialSquad && squadsById.has(initialSquad) ? initialSquad : undefined;
-  const [draft, setDraft] = useState(() => newDraft(mode, initialChallenge.day, linkedSquad));
+  const friendMode = !!rival || !!inviting;
+  const challenge = rival ? lineupCode(rival) : undefined;
+  const draftKey = friendMode ? "friend/" + (challenge ?? "invite") : mode;
+  const freeMode = mode === "practice" && !friendMode;
+  const [draft, setDraft] = useState(() => newDraft(mode, initialChallenge.day, friendMode));
+  const [drawAttempt, setDrawAttempt] = useState(0);
+  const [drawError, setDrawError] = useState("");
   const [role, setRole] = useState<Role | "all">("all");
   const [eligibleOnly, setEligibleOnly] = useState(false);
   const [battingSlot, setBattingSlot] = useState(0);
@@ -65,7 +71,6 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   const [dailyRequest, setDailyRequest] = useState(0);
   const {retry: dailyRetry, waitForRetry: delayDaily} = useRetryDelay();
   const {waiting, retry: playRetry, waitForRetry} = useRetryDelay();
-  const [searchVersion, setSearchVersion] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState("");
@@ -74,21 +79,34 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   const activeDay = useRef(initialChallenge.day);
   const lineupPanel = useRef<HTMLElement>(null);
   const rollHeading = useRef<HTMLHeadingElement>(null);
-  const fieldMode = mode !== "practice";
+  const [changing, setChanging] = useState(false);
+  const friendRequest = useRef<AbortController | null>(null);
   const {lineup} = draft;
   const blind = Boolean(draft.blind);
   const plan = lineup.bowlingPlan ?? "balanced";
-  const challenge = rival ? lineupCode(rival) : undefined;
 
   useEffect(() => {
     setLastRun(readRun(mode));
-    const saved = readDraft(mode, initialChallenge.day);
-    if (linkedSquad) {
-      const next = {...(saved ?? newDraft(mode, initialChallenge.day)), squadId: linkedSquad};
-      rememberDraft(mode, initialChallenge.day, next);
-      setDraft(next);
-    } else if (saved) setDraft(saved);
-  }, [mode, initialChallenge.day, linkedSquad]);
+    const saved = readDraft(draftKey, initialChallenge.day);
+    if (saved) setDraft(saved);
+  }, [draftKey, mode, initialChallenge.day]);
+
+  const seed = lineup.draft?.seed ?? "";
+  const needsDraw = !friendMode && mode !== "daily" && !seed;
+  useEffect(() => {
+    if (!needsDraw || readDraft(draftKey, day)?.lineup.draft?.seed) return;
+    const controller = new AbortController();
+    gameRequest<{seed: string}>(controller.signal, "?draw=" + mode).then(({response, data}) => {
+      if (!response.ok || !data.seed) throw new Error();
+      if (controller.signal.aborted) return;
+      setDraft(current => ({...current, lineup: {...current.lineup, draft: {seed: data.seed, picks: []}}}));
+    }).catch(() => {
+      if (!controller.signal.aborted) setDrawError("Couldn’t get a new draw. Check your connection and try again.");
+    });
+    return () => controller.abort();
+  }, [needsDraw, mode, drawAttempt, draftKey, day]);
+
+  useEffect(() => () => friendRequest.current?.abort(), []);
 
   useEffect(() => () => submission.current?.abort(), [mode, day]);
 
@@ -155,17 +173,21 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
     return () => clearTimeout(timer);
   }, [mode, deadline]);
 
-  const seed = lineup.draft?.seed ?? "";
-  const deck = useMemo(() => mode === "practice" ? [] : rollDeck(mode, day, seed), [mode, day, seed]);
+  const deck = useMemo(() => seed ? rollDeck(mode, day, seed) : [], [mode, day, seed]);
   const slots = useMemo(() => lineup.ids.map((id) => playersById.get(id)), [lineup.ids]);
   const picked = slots.filter((player) => player !== undefined);
   const current = useMemo(() => {
-    if (mode === "practice") {
-      const squad = squadsById.get(draft.squadId ?? "mi-2020")!;
-      return {draw: draft.draw, squad, available: draftAvailability(slots, squad.players, undefined, lineup.formation)};
+    if (friendMode) {
+      const room = draft.friend;
+      const squad = room?.squad && squadsById.get(room.squad);
+      if (!squad || !room.options) return;
+      const options = room.options;
+      const issues = new Map(squad.players.map(player => [player.id, options[player.id]
+        ? null : player.matches ? "No valid place in your current XI." : "No match appearance was recorded for this season."] as const));
+      return {draw:draft.draw, squad, available:{issues,placements:new Map(Object.entries(options)),canReroll:false}};
     }
     if (draft.revealed) return nextPlayableRoll(slots, deck, draft.draw, lineup.formation);
-  }, [mode, draft.squadId, draft.revealed, draft.draw, deck, slots, lineup.formation]);
+  }, [friendMode, draft.friend, draft.revealed, draft.draw, deck, slots, lineup.formation]);
   const {squad, available, draw = draft.draw} = current ?? {};
   const bowlers = lineup.bowlingOrder?.map((id) => playersById.get(id)!) ?? defaultBowlingOrder(picked.filter(canBowl));
   const bowlingOptions = bowlers.length;
@@ -174,6 +196,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   const locked = mode === "daily" && Boolean(dailyResult);
   const full = picked.length === 11;
   const rerolls = draft.rerollsLeft;
+  const rerollCount = <span className="reroll-count">{rerolls} re-roll{rerolls === 1 ? "" : "s"} left</span>;
   const canReroll = rerolls > 0 && Boolean(available?.canReroll);
   const selected = pending ? playersById.get(pending) : undefined;
   const placements = selected ? (available?.placements.get(selected.id) ?? [])
@@ -200,7 +223,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
     if (!next.lineup.ids.some(Boolean)) setOrderTab("batting");
     setDraft(next);
     setMessage("");
-    rememberDraft(mode, day, next);
+    rememberDraft(draftKey, day, next);
   }
 
   function updateLineup(next: Lineup) {
@@ -225,56 +248,58 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   }
 
   function applyFormation(formation?: Formation) {
-    // Fix the solo deck before checking feasibility so the first roll uses that same draw.
-    const roll = formation && mode === "solo" && lineup.draft && !lineup.draft.seed
-      ? {...lineup.draft, seed: newSoloSeed()} : lineup.draft;
-    const remaining = mode === "practice" ? undefined : rollDeck(mode, day, roll!.seed).slice(draw);
+    const remaining = friendMode ? undefined : deck.slice(draw);
     if (formation && !canCompleteDraft(slots, remaining, formation)) {
-      return fieldMode ? "The remaining rolls can’t fill this formation. Try another mix or use a flexible XI."
-        : "This mix can’t fill the open batting slots with five bowling options. Adjust the counts or your picks.";
+      return "The remaining rolls can’t fill this formation. Try another mix or use a flexible XI.";
     }
     setPending(undefined);
     setRole("all");
     setBattingSlot(0);
-    updateLineup({...lineup, formation, draft: roll});
+    updateLineup({...lineup, formation});
     return undefined;
   }
 
-  function openDraw(reroll = false) {
-    if (!fieldMode || locked || full || (reroll && !canReroll)) return;
-    setPending(undefined);
-    setRole("all");
-    const seed = lineup.draft?.seed || (mode === "daily" ? day : newSoloSeed());
-    const next = {...draft, draw: draw + Number(reroll), rerollsLeft: rerolls - Number(reroll), revealed: true};
-    save({...next, lineup: {...lineup, draft: {seed, picks: lineup.draft?.picks ?? []}}});
+  async function friendAction(action: "roll" | "reroll" | "pick", data: {change?: SquadChange; id?: string; position?: number} = {}) {
+    if (!friendMode || friendRequest.current || full) return;
+    const controller = new AbortController();
+    friendRequest.current = controller;
+    setChanging(true);
+    setMessage("");
+    try {
+      const room = await requestFriendDraft(draft.friend, lineup.formation, action, data, controller.signal);
+      if (controller.signal.aborted) return;
+      const seat = room.seats[0];
+      const {ids,keeper} = seat.lineup;
+      setRole("all");
+      setBattingSlot(0);
+      setPending(undefined);
+      save({...draft, friend:room, revealed:!!room.squad, rerollsLeft:seat.rerolls,
+        lineup:{...lineup, ids, keeper:lineup.keeper || keeper}});
+      if (room.phase === "confirm") requestAnimationFrame(reviewLineup);
+      else if (!room.squad) focusDraft();
+    } catch (error) {
+      if (!controller.signal.aborted) setMessage(error instanceof Error ? error.message : "Try your roll again.");
+    } finally {
+      friendRequest.current = null;
+      if (!controller.signal.aborted) setChanging(false);
+    }
   }
 
-  function removePlayer(id: string) {
-    const ids = lineup.ids.map((playerId) => playerId === id ? "" : playerId);
-    const keeper = lineup.keeper === id ? ids.find((playerId) => playersById.get(playerId)?.role === "WK") ?? "" : lineup.keeper;
-    const next = {...lineup, ids, keeper, captain: lineup.captain === id ? "" : lineup.captain};
-    if (full) {
-      save({...draft, squadId: playersById.get(id)?.squad, lineup: next});
-      setRole("all");
-      setBattingSlot(lineup.ids.indexOf(id) + 1);
-      setOrderTab("batting");
-      focusDraft();
-    } else {
-      updateLineup(next);
-    }
+  function openDraw(reroll = false) {
+    if (friendMode) return void friendAction("roll");
+    if (!seed || locked || full || (reroll ? !canReroll : draft.revealed)) return;
+    setPending(undefined);
+    setRole("all");
+    save({...draft, draw: draw + Number(reroll), rerollsLeft: rerolls - Number(reroll), revealed: true});
   }
 
   function choose(player: Player, position: number) {
     if (locked || !available?.placements.get(player.id)?.includes(position)) return;
+    if (friendMode) return void friendAction("pick", {id:player.id, position});
     const ids = [...lineup.ids];
     ids[position - 1] = player.id;
     const next = {...lineup, ids, keeper: lineup.keeper || (player.role === "WK" ? player.id : "")};
     setPending(undefined);
-    if (mode === "practice") {
-      updateLineup(next);
-      if (ids.every(Boolean)) requestAnimationFrame(reviewLineup);
-      return;
-    }
     if (!draft.revealed || !lineup.draft || player.squad !== squad?.id) return;
     save({
       ...draft, draw: draw + 1, revealed: false,
@@ -288,6 +313,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   function canMoveBatter(from: number, to: number) {
     const player = slots[from];
     const other = slots[to];
+    if (friendMode && !full) return false;
     return Boolean(player && playsAt(player, to + 1) && (!other || playsAt(other, from + 1)));
   }
 
@@ -295,15 +321,16 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
     const player = slots[from];
     const other = slots[to];
     if (!player) return;
+    if (friendMode && !full) return "Finish drafting your XI before changing the order.";
     const mismatch = !playsAt(player, to + 1) ? {player, position: to + 1}
       : other && !playsAt(other, from + 1) ? {player: other, position: from + 1} : null;
     if (mismatch) return battingSlotIssue(mismatch.player, mismatch.position);
     const next = [...slots];
     [next[from], next[to]] = [next[to], next[from]];
-    if (!other && !canCompleteDraft(next, fieldMode ? deck.slice(draw) : undefined, lineup.formation)) {
+    if (!other && !canCompleteDraft(next, deck.slice(draw), lineup.formation)) {
       return "That move would leave an open batting slot you can’t fill.";
     }
-    if (fieldMode && !other) {
+    if (!other) {
       setPending(undefined);
       setRole("all");
     }
@@ -317,29 +344,18 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   }
 
   function quickFill() {
-    const players = completeDraft(slots, (player) => playerRatings.get(player.id)?.overall, lineup.formation);
-    if (!players) {
-      setMessage("Replace an earlier pick to leave room for every batting position, a keeper and five bowling options.");
+    if (!freeMode || !lineup.draft || !seed || full) return;
+    const filled = fillRolledDraft(slots, deck, draw, lineup.formation);
+    if (!filled) {
+      setMessage("These rolls can’t finish your XI. Adjust your formation or restart the draft.");
       return;
     }
+    const {players, picks, next} = filled;
     setPending(undefined);
-    updateLineup({...lineup, ids: players.map((player) => player.id),
-      keeper: lineup.keeper || players.find((player) => player.role === "WK")!.id});
-    requestAnimationFrame(reviewLineup);
-  }
-
-  function closeOffer(use?: Lineup) {
-    setOffer(undefined);
-    window.history.replaceState(null, "", "/free");
-    if (use) loadLineup(use);
-  }
-
-  function loadLineup(use: Lineup) {
-    setPending(undefined);
-    setRole("all");
-    setEligibleOnly(false);
-    setOrderTab("batting");
-    save({...newDraft("practice", day, playersById.get(use.ids[0])?.squad), lineup: use});
+    save({...draft, draw: next, revealed: false, lineup: {...lineup,
+      draft: {...lineup.draft, picks: [...lineup.draft.picks, ...picks]},
+      ids: players.map(player => player.id),
+      keeper: lineup.keeper || players.find(player => player.role === "WK")!.id}});
     requestAnimationFrame(reviewLineup);
   }
 
@@ -358,7 +374,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
     try {
       type Reply = {result?: RunResult; error?: string; sessionRequired?: boolean};
       async function submit() {
-        const reply = await gameRequest<Reply>(controller.signal, "", {mode, day, lineup, challenge});
+        const reply = await gameRequest<Reply>(controller.signal, "", {mode, day, lineup: {...lineup, name: undefined}, challenge, draftCode:draft.friend?.code});
         // A gateway may time out after a successful write. A busy queue explicitly
         // returns Retry-After before accepting work and needs no recovery lookup.
         if (mode === "daily" && reply.response.status >= 500 && !reply.response.headers.has("Retry-After")) {
@@ -414,16 +430,16 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
   return <main className="shell draft-page">
     <div className="draft-masthead">
       <div>
-        <p className="eyebrow">THE DRAFT ROOM / {mode === "daily" ? "DAILY" : mode === "practice" ? "FREE" : "SOLO"}</p>
+        <p className="eyebrow">THE DRAFT ROOM / {friendMode ? "FRIENDS" : mode === "daily" ? "DAILY" : mode === "practice" ? "FREE" : "SOLO"}</p>
         <h1>{rival ? "Head-to-head" : inviting ? "Challenge a friend" : headings[mode]}</h1>
-        <p>{rival ? "Build your XI to face the challenger in one match." : inviting ?
-          "Build your XI, appoint a captain and copy the challenge link. Your friend can play whenever they like." : mode === "daily" ? "Same squad order for everyone. Squads that can’t fit your XI are skipped." : fieldMode ? "Roll a squad. Pick one player. Build your playing XI." : "Mix players from any IPL season."}</p></div>
+        <p>{rival ? "Roll a random IPL squad for each pick to face the challenger in one match." : inviting ?
+          "Roll a random squad for each pick, appoint a captain and share your challenge link." : mode === "daily" ? "Same squad order for everyone. Squads that can’t fit your XI are skipped." : freeMode ? "Roll a random squad for each pick. Quick fill rolls the rest." : "Roll a squad. Pick one player. Build your playing XI."}</p></div>
       {mode === "daily" ? <div className="deadline"><Clock3 size={17} /> Resets in <Countdown until={deadline} /></div>
-        : <Link className="outline" href={fieldMode ? "/free" : "/play"}>{fieldMode ? "Free draft" : "Solo draft"}</Link>}
+        : !freeMode && <Link className="outline" href="/free">Free draft</Link>}
     </div>
 
     {canReturn && <div className="resume-run panel">
-      <span><Trophy size={16} /> {lastRun.result.name} · {finished ? lastRun.result.stage
+      <span><Trophy size={16} /> {!finished && lastRun.result.name === anonymous ? ownSide : lastRun.result.name} · {finished ? lastRun.result.stage
         : rival ? "Head-to-head" : `${completed} ${completed === 1 ? "match" : "matches"} completed`}</span>
       <Link className="quiet" href={`/results?mode=${mode}`}>{finished ? "View last scorecard" : rival ? "Resume match" : "Resume tournament"}</Link>
     </div>}
@@ -443,9 +459,12 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
             })}</ol>
           </details>
         </div>
-        <button className="primary" onClick={() => closeOffer(offer)}>{picked.length ? "Replace my XI" : "Use this XI"}</button>
+        <Link className="primary" href={challengeLink(offer)} prefetch={false}>Face this XI</Link>
       </> : <p role="alert">This XI link is invalid or the players are no longer eligible. You can still draft your own team.</p>}
-      <button className="outline" onClick={() => closeOffer()}>Dismiss</button>
+      <button className="outline" onClick={() => {
+        setOffer(undefined);
+        window.history.replaceState(null, "", "/free");
+      }}>Dismiss</button>
     </section>}
     {dailyUnavailable && <section className="panel daily-reconnect">
       <p className="error" role="alert">{dailyRetry
@@ -467,17 +486,24 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
       <MyRanks day={day} />
       <p>Open your scorecards or switch to Solo Draft for another run.</p>
       <button className="primary" onClick={() => openResult(dailyResult, true)}>View your result</button>
-    </section> : <div className="draft-layout arena-layout" aria-busy={playing} inert={playing}>
+    </section> : <div className="draft-layout arena-layout" aria-busy={playing || changing} inert={playing || changing}>
       <div className="draft-column">
       <section className="panel draft-panel">
         <div className="section-heading">
-          <div><h2 ref={rollHeading} tabIndex={-1}>{full ? "Draft complete" : fieldMode ? `Pick ${picked.length + 1} of 11` : "Draft pool"}</h2>
-            {(full || fieldMode) && <p>{full ? "Set your batting and bowling orders and name a captain." : "One player from each squad you roll."}</p>}</div>
-          {fieldMode && !full && <span className="reroll-count">{rerolls} re-roll{rerolls === 1 ? "" : "s"} left</span>}
-          {!fieldMode && !full && <button className="outline" onClick={quickFill}><ListOrdered size={15} /> Quick fill</button>}
+          <div><h2 ref={rollHeading} tabIndex={-1}>{full ? "Draft complete" : `Pick ${picked.length + 1} of 11`}</h2>
+            <p>{full ? "Set your batting and bowling orders and name a captain." : freeMode ? rerollCount : "One player from each squad you roll."}</p></div>
+          {mode !== "practice" && !full && rerollCount}
+          {freeMode && !full && <button className="outline" disabled={needsDraw} onClick={quickFill}><ListOrdered size={15} /> Quick fill</button>}
         </div>
-        {!full && <FormationPicker key={day} players={picked} formation={lineup.formation} onApply={applyFormation} />}
-        {rival && <SeasonPicker formation={lineup.formation} replace={Boolean(picked.length)} onPick={loadLineup} />}
+        {needsDraw && drawError && <div className="daily-reconnect">
+          <p role="alert" className="error">{drawError}</p>
+          <button type="button" className="outline" onClick={() => {
+            setDrawError("");
+            setDrawAttempt(attempt => attempt + 1);
+          }}>Retry draw</button>
+        </div>}
+        {!full && !draft.friend && !needsDraw && <FormationPicker key={day} players={picked} formation={lineup.formation} onApply={applyFormation} />}
+        {friendMode && message && <p className="error" role="alert">{message}</p>}
         {mode === "solo" && !draft.revealed && !picked.length && <div className="difficulty-pick">
           <div className="segments" role="group" aria-label="Draft difficulty">
             <button aria-pressed={!blind} onClick={() => save({...draft, blind: false})}>Classic</button>
@@ -486,12 +512,6 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
           <p>{blind ? "Draft from memory. Season stats and ratings unlock after you play." :
             "Compare ratings and season stats as you draft."}</p>
         </div>}
-        {!fieldMode && !full && <PlayerSearch key={searchVersion} slots={slots} formation={lineup.formation} position={battingSlot} onChoose={(player) => {
-          save({...draft, squadId: player.squad});
-          setRole("all");
-          setOrderTab("batting");
-          setPending(player.id);
-        }} />}
         {full ? <div className="complete-draft">
           <DraftSummary players={picked} lineup={lineup} blind={blind} />
           <p>{rival ? "One T20. A tie goes to a Super Over." : inviting ? "Copy the link below your XI once you’ve named a captain." :
@@ -502,28 +522,19 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
         </p> : !squad ? <div className="roll-stage">
           <div className="roll-prompt" aria-hidden="true"><Dices size={32} /></div>
           <h3>{picked.length ? "Roll for your next pick" : "Draw your first squad"}</h3>
-          <p>Each roll reveals one IPL franchise and season.</p>
-          <button className="primary" onClick={() => openDraw()}><Dices size={19} /> Roll squad</button>
+          <p>{friendMode ? `Each roll gives you a random team and year. ${rerolls} of ${rerollLimit} changes left for your XI.` :
+            "Each roll reveals one IPL franchise and season."}</p>
+          <button className="primary" disabled={needsDraw} onClick={() => openDraw()}><Dices size={19} /> Roll squad</button>
         </div> : <>
           <div className="squad-banner" style={{"--club": clubColors[squad.short]} as CSSProperties}>
             <span className="team-mark">{squad.short}</span>
             <div className="squad-title"><strong>{squad.club}</strong><span>{squad.year} IPL season</span></div>
-            {fieldMode ? <button className="outline roll" disabled={!canReroll}
+            {!friendMode && <button className="outline roll" disabled={!canReroll}
               title={rerolls > 0 && !canReroll ? "Re-rolling would leave no valid XI." : undefined} onClick={() => openDraw(true)}>
-              <RotateCcw size={16} /> Re-roll</button> : <label className="squad-select">
-              <span className="visually-hidden">Franchise and season</span>
-              <select value={squad.id} onChange={(event) => {
-                save({...draft, squadId: event.target.value});
-                setRole("all");
-                setPending(undefined);
-              }}>
-                {[...new Set(squads.map((option) => option.year))].sort((a, b) => b - a).map((year) => <optgroup key={year} label={String(year)}>
-                  {squads.filter((option) => option.year === year).map((option) =>
-                    <option key={option.id} value={option.id}>{option.year} · {option.club}</option>)}
-                </optgroup>)}
-              </select><ChevronsUpDown size={16} />
-            </label>}
+              <RotateCcw size={16} /> Re-roll</button>}
           </div>
+          {friendMode && <SquadChangeButtons squad={squad} left={rerolls} available={draft.friend?.changes}
+            onChange={change => void friendAction("reroll",{change})}/>}
           <div className="eligibility-bar">
             {!full && <select aria-label="Filter by batting slot" ref={slotFilter} value={battingSlot}
               onChange={(event) => filterBySlot(Number(event.target.value))}>
@@ -559,10 +570,9 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
           </div>
           {battingSlot >= lowerOrderStart && <p className="lineup-hint">Nos. 8–11 accept any bowler or all-rounder who played that season.</p>}
           {picked.length === 10 && <p className="lineup-hint">Pick {finalRole} who can bat at No. {slots.findIndex((player) => !player) + 1}.</p>}
-          {fieldMode && rerolls > 0 && !canReroll && <p className="lineup-hint">
+          {!friendMode && rerolls > 0 && !canReroll && <p className="lineup-hint">
             No other squad can complete your XI from here.
           </p>}
-          {!fieldMode && !canPick && <p className="lineup-hint">Try another squad or replace an earlier pick to complete your XI.</p>}
           {!full && canPick && !eligibleCount && !battingSlot && <p className="lineup-hint">Switch to All players to see eligible picks.</p>}
           {roster.length ? <div className="table-scroll roster-scroll">
             <table className="draft-table" aria-label={`${squad.club} ${squad.year} player roster`}>
@@ -582,14 +592,11 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
                   <tr className="draft-role-heading"><th colSpan={blind ? 2 : 6} scope="rowgroup">{`${roleNames[group]}s`}</th></tr>
                   {members.map((player) => {
                     const added = lineup.ids.includes(player.id);
-                    return <PlayerRow key={player.id} player={player} blind={blind} added={added} removable={added && !fieldMode} selected={pending === player.id}
+                    return <PlayerRow key={player.id} player={player} blind={blind} added={added} selected={pending === player.id}
                       unavailable={available?.issues.get(player.id) ?? null} onSelect={() => {
-                        if (added) {
-                          if (!fieldMode) removePlayer(player.id);
-                        } else {
-                          setPending(player.id);
-                          setOrderTab("batting");
-                        }
+                        if (added) return;
+                        setPending(player.id);
+                        setOrderTab("batting");
                       }} />;
                   })}
                 </tbody>;
@@ -603,7 +610,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
           </> : eligibleOnly ? "No eligible players match this filter." : "No players match that role in this squad."}</p>}
         </>}
       </section>
-      {fieldMode && !full && <div className="draft-rankings" hidden={draft.revealed}><Rankings compact /></div>}
+      {mode !== "practice" && !full && <div className="draft-rankings" hidden={draft.revealed}><Rankings compact /></div>}
       </div>
 
       <aside className="panel lineup-panel" id="lineup" ref={lineupPanel} tabIndex={-1}>
@@ -636,7 +643,6 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
               {player.role === "WK" && <button className="icon-action keeper-toggle" title="Designate wicketkeeper"
                 aria-label={`WK · Designate ${player.name} wicketkeeper`} aria-pressed={lineup.keeper === player.id}
                 onClick={() => updateLineup({...lineup, keeper: player.id})}>WK</button>}
-              {!fieldMode && <button className="icon-action remove" aria-label={`Remove ${player.name}`} onClick={() => removePlayer(player.id)}><X size={15} /></button>}
             </>} /> : <>
             <div className="segments bowling-plans" role="group" aria-label="Bowling plan">
               {(Object.keys(bowlingPlans) as BowlingPlan[]).map((key) =>
@@ -657,24 +663,21 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
           <span className={lineup.captain ? "met" : ""}><Flag size={14} /> Captain</span>
         </div>
         <div className="lineup-submit" data-full={full}>
-          {full && <label className="name-field">Team name
-            <input maxLength={32} value={lineup.name} onChange={(event) => updateLineup({...lineup, name: event.target.value})} />
-          </label>}
-          {message && <p className="error" role="alert">{message}</p>}
+          {!friendMode && message && <p className="error" role="alert">{message}</p>}
           {playRetry && <p className="error" role="alert">{playRetry.message} Your XI is safe. Try again at {new Date(playRetry.until).toLocaleTimeString()}.</p>}
           {full && issue && <p className="lineup-hint">{issue}</p>}
-          {mode === "practice" && !rival && !issue && <div className="draft-invite">
+          {freeMode && full && !issue && <Link className="outline" href="/free?invite=1">Start a friend draft</Link>}
+          {inviting && !issue && <div className="draft-invite">
             <ChallengeButton key={lineupCode(lineup)} lineup={lineup} />
           </div>}
-          <button className="primary simulate" onClick={() => mode === "daily" ? confirmation.current?.showModal() : void simulate()}
-            disabled={Boolean(issue) || waiting || playing || !ready}><Trophy size={17} /> {checking ? "Checking result…" : playing ? "Simulating…" : rival ? "Play head-to-head" : "Play tournament"}</button>
+          {!inviting && <button className="primary simulate" onClick={() => mode === "daily" ? confirmation.current?.showModal() : void simulate()}
+            disabled={Boolean(issue) || waiting || playing || !ready}><Trophy size={17} /> {checking ? "Checking result…" : playing ? "Simulating…" : rival ? "Play head-to-head" : "Play tournament"}</button>}
         </div>
         <div className="lineup-actions">
-          {(picked.length > 0 || fieldMode && draft.revealed) && <button className="quiet" onClick={() => {
-            clearRun(mode);
+          {(picked.length > 0 || draft.revealed) && <button className="quiet" onClick={() => {
+            if (!inviting) clearRun(mode);
             setLastRun(undefined);
-            save(newDraft(mode, day, draft.squadId));
-            setSearchVersion((version) => version + 1);
+            save(newDraft(mode, day, friendMode));
             setEligibleOnly(false);
             setPending(undefined);
             setRole("all");
@@ -685,7 +688,7 @@ export function CricketApp({mode, initialChallenge, initialSquad, sharedXI, riva
     </div>}
     <dialog className="dialog" ref={confirmation} aria-labelledby="lock-title">
       <div className="dialog-header"><h2 id="lock-title">Lock your daily XI?</h2><form method="dialog"><button className="icon-action" aria-label="Cancel"><X size={20} /></button></form></div>
-      <p>You get one ranked run today. The boards will show <strong>{lineup.name}</strong> and your result immediately. Your XI becomes public at midnight IST. Leave personal details out of your team name.</p>
+      <p>You get one ranked run today. Your result appears anonymously. If you reach the top 100, you can name your team after the tournament. Your XI becomes public at midnight IST.</p>
       <div className="confirm-actions"><form method="dialog"><button className="outline">Edit XI</button></form>
         <button className="primary" disabled={!ready || playing || locked || waiting} onClick={() => void simulate()}><Trophy size={17} /> Lock and play</button></div>
     </dialog>
@@ -699,14 +702,14 @@ function slotLabel(player: Player) {
   return slots.length ? "Eligible at " + slots.join(", ") : "No eligible batting slot";
 }
 
-function PlayerRow({player, added, removable, selected, unavailable, onSelect, blind}: {
+function PlayerRow({player, added, selected, unavailable, onSelect, blind}: {
   blind: boolean;
-  player: Player; added: boolean; removable: boolean; selected: boolean; unavailable: string | null; onSelect: () => void;
+  player: Player; added: boolean; selected: boolean; unavailable: string | null; onSelect: () => void;
 }) {
   const rating = playerRatings.get(player.id);
-  const blocked = removable ? null : unavailable;
+  const blocked = unavailable;
   const reasonId = blocked ? `pick-issue-${player.id}` : undefined;
-  const action = removable ? `Remove ${player.name}` : added ? `${player.name} already drafted` : `Select ${player.name}`;
+  const action = added ? `${player.name} already drafted` : `Select ${player.name}`;
   return <tr className={selected || added ? "picked" : undefined}>
     <th scope="row" className="player-identity"><strong>{player.name}</strong>
       <span>{roleNames[player.role]}{canBowl(player) && " · Can bowl"}
@@ -723,9 +726,9 @@ function PlayerRow({player, added, removable, selected, unavailable, onSelect, b
       : <span aria-label="Unrated">–</span>}</td></>}
     <td className="draft-action">
       <button className="pick-button" disabled={Boolean(blocked)} onClick={onSelect}
-        title={removable ? "Remove from XI" : blocked ?? "Select player"}
+        title={blocked ?? "Select player"}
         aria-label={action} aria-describedby={reasonId} aria-pressed={selected || added}>
-        {removable ? "Remove" : added ? "Drafted" : selected ? <Check size={16} /> : "Select"}
+        {added ? "Drafted" : selected ? <Check size={16} /> : "Select"}
       </button>
       {reasonId && <span className="visually-hidden" id={reasonId}>{blocked}</span>}
     </td>

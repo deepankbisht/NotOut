@@ -3,7 +3,7 @@ import type {CSSProperties} from "react";
 import {Swords} from "lucide-react";
 import {brandName} from "../lib/brand";
 import {clubColors, playersById, seasonXI} from "../lib/draft";
-import {challengeLink, freeDraftLink} from "../lib/lineup-link";
+import {challengeLink} from "../lib/lineup-link";
 import {lineupRating} from "../lib/ratings";
 import {teamScale} from "../lib/rules";
 
@@ -26,10 +26,9 @@ export function SeasonTeam({year}: {year: number}) {
         <b className="season-rating" aria-label={"Rating " + player.rating?.overall}>{player.rating?.overall}</b>
       </li>;
     })}</ol>
-    <p>Quick fill picks from {year} alone, filling the most restricted positions first. You can face this XI with any other season or build your own.</p>
+    <p>This selection uses only players from {year}. Roll your own XI from across IPL history to face them.</p>
     <div className="season-team-actions">
       <Link href={challengeLink(xi)} prefetch={false} className="primary"><Swords size={17} /> Face the {year} XI</Link>
-      <Link href={freeDraftLink(xi)} prefetch={false} className="outline">Draft with this XI</Link>
     </div>
   </section>;
 }

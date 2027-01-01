@@ -1,7 +1,7 @@
-import {useState} from "react";
+import type {RoomView, SquadChange} from "../lib/multiplayer";
 import {Swords} from "lucide-react";
 import {bowlingPlans} from "../lib/bowling-plan";
-import {playersById, seasonXI, squads, type Formation, type Lineup} from "../lib/draft";
+import {playersById, type Formation, type Lineup} from "../lib/draft";
 import {challengeLink} from "../lib/lineup-link";
 import {lineupRating} from "../lib/ratings";
 import {teamScale} from "../lib/rules";
@@ -12,26 +12,18 @@ export function ChallengeButton({lineup}: {lineup: Lineup}) {
   return <ShareButton key={path} kind="challenge" path={path} />;
 }
 
-const years = [...new Set(squads.map(squad => squad.year))].sort((a, b) => b - a);
-
-export function SeasonPicker({replace, onPick, formation}: {
-  replace: boolean; onPick: (lineup: Lineup) => void; formation?: Formation;
-}) {
-  const [year, setYear] = useState<number>();
-  const xi = year && seasonXI(year, formation);
-  return <div className="season-picker">
-    <label>Or play with a Season XI
-      <select value={year ?? ""} onChange={e => setYear(Number(e.target.value) || undefined)}>
-        <option value="">Choose season</option>
-        {years.map(value => <option key={value} value={value}>IPL {value}</option>)}
-      </select>
-    </label>
-    {year && !xi && <p role="status">This season can’t fill that formation. Choose another year or change your mix.</p>}
-    {xi && <button className="outline" onClick={() => onPick(xi)}>
-      {replace ? "Replace my XI with " : "Use "}{year} XI
-    </button>}
-    {xi && <p>{playersById.get(xi.captain)?.name} (C) · {(teamScale * lineupRating(xi)).toFixed(1)} strength</p>}
-  </div>;
+// Both sides roll on the server. Only the finished XI and tactics go in the invite.
+export async function requestFriendDraft(room: RoomView | undefined, formation: Formation | undefined,
+  action: "roll" | "reroll" | "pick", data: {change?: SquadChange; id?: string; position?: number}, signal: AbortSignal) {
+  const body = room ? {action, code:room.code, revision:room.revision, ...data} : {action:"beginChallenge",formation};
+  const response = await fetch("/api/rooms", {method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(body), signal:AbortSignal.any([signal, AbortSignal.timeout(15000)])});
+  const result: {room?: RoomView; error?: string} = await response.json();
+  // An interrupted request may already have succeeded. A stale retry returns
+  // the saved state so that no second change or pick is made.
+  if (result.room && (response.ok || response.status === 409)) return result.room;
+  if (response.status === 404 || response.status === 410) throw new Error("Your draft expired. Restart your XI to roll again.");
+  throw new Error(result.error || "Couldn't reach your draft. Try again.");
 }
 
 export function RivalPreview({rival, leave}: {rival: Lineup; leave: () => void}) {
