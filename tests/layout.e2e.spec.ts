@@ -81,7 +81,13 @@ for (const theme of ["night", "pavilion"]) test(`${theme} keeps the selected dra
   await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2);
   await page.clock.fastForward(500);
   expect(await start.getAttribute("href")).toBe("/play");
+  // Resting on Daily must still switch the preview.
+  await modes.nth(1).hover();
+  await page.clock.fastForward(600);
+  await expect(start).toHaveAttribute("href", "/daily");
   await page.clock.resume();
+  await start.click();
+  await expect(page).toHaveURL(/\/daily$/);
 });
 
 test("Dark mode keeps the selected draft while crossing another row to its start button", async ({page}) => {
