@@ -75,10 +75,13 @@ export function GameModes({seasons, squads}: {seasons: number; squads: number}) 
         <p>Roll the dice. Pick your favourites. Challenge a mate.<br /> There’s more than one way to play.</p>
       </div>
       <div className="draft-selection-grid">
-        <section className="home-play" aria-label="Game modes">
+        <section className="home-play" aria-label="Game modes" onMouseLeave={() => {
+          cancelHover();
+          previewX.current = undefined;
+        }}>
           {modes.map(({href, name, Icon, text}, index) => <Link key={href} className="mode-row" href={href}
             data-preview={index === preview}
-            onFocus={() => { cancelHover(); setPreview(index); }}
+            onFocus={() => { cancelHover(); previewX.current = undefined; setPreview(index); }}
             onMouseMove={event => previewOnHover(index, event.clientX)} onMouseLeave={cancelHover}>
             <span className="mode-number">0{index + 1}</span>
             <div className="mode-row-copy"><strong>{name}</strong><span className="mode-text">{text}</span></div>
