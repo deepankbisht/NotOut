@@ -124,6 +124,9 @@ test("four independent captains draft, reorder, play and review the entire cup",
           await expect(button(p,"Back to draft")).toBeInViewport();
           await button(p,"Back to draft").tap();
           await expect(p.locator(".mp-franchise")).toBeInViewport({ratio:0.98});
+          const turn = (await p.locator(".mp-turn").boundingBox())!;
+          const squad = (await p.locator(".mp-franchise").boundingBox())!;
+          expect(squad.y).toBeGreaterThanOrEqual(turn.y + turn.height);
         }
         await shot(p,"draft-"+n);
       }
