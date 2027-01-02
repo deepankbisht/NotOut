@@ -54,6 +54,36 @@ test("Dark mode previews the focused or hovered mode and starts the matching dra
   await expect(page).toHaveURL(/\/free$/);
 });
 
+for (const theme of ["night", "pavilion"]) test(`${theme} keeps the selected draft during a slow crossing to its start button`, async ({page}) => {
+  // Use a fixed layout when measuring the precise path through the second row.
+  await page.emulateMedia({reducedMotion: "reduce"});
+  await page.clock.install();
+  await page.setViewportSize({width: 1366, height: 768});
+  await page.goto("/");
+  if (theme === "pavilion") await page.getByRole("button", {name: "Switch to Light mode"}).click();
+  const modes = page.getByRole("region", {name: "Game modes"}).getByRole("link");
+  const solo = modes.first();
+  const start = page.locator(".mode-detail a");
+  await expect(start).toHaveAttribute("href", "/play");
+  await page.locator(".draft-selection-grid").scrollIntoViewIfNeeded();
+  await solo.hover();
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000));
+  const origin = (await solo.boundingBox())!;
+  const daily = (await modes.nth(1).boundingBox())!;
+  const target = (await start.boundingBox())!;
+  const x = origin.x + origin.width / 2, y = origin.y + origin.height / 2;
+  const crossed = daily.y + daily.height / 3;
+  const at = (crossed - y) / (target.y + target.height / 2 - y);
+  await page.mouse.move(x + (target.x + target.width / 2 - x) * at, crossed);
+  expect(await modes.nth(1).evaluate(el => el.matches(":hover"))).toBe(true);
+  await page.clock.fastForward(180);
+  expect(await start.getAttribute("href")).toBe("/play");
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2);
+  await page.clock.fastForward(500);
+  expect(await start.getAttribute("href")).toBe("/play");
+  await page.clock.resume();
+});
+
 test("Dark mode keeps the selected draft while crossing another row to its start button", async ({page}) => {
   await page.setViewportSize({width: 1366, height: 768});
   await page.goto("/");
