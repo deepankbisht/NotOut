@@ -68,6 +68,14 @@ export function Draft({room,send}: {room:RoomView;send:Send}) {
   const last = room.lastPick && playersById.get(room.lastPick.id);
   const [filter,setFilter] = useState("All");
   const draft = useRef<HTMLElement>(null);
+  const backToDraft = useRef<HTMLButtonElement>(null);
+
+  // Move keyboard focus with the viewport, without adding a history entry per pick.
+  function jumpTo(control: HTMLElement | null) {
+    control?.focus({preventScroll:true});
+    control?.closest("section")?.scrollIntoView({block:"start",behavior:"instant"});
+  }
+
   useEffect(()=>{
     setFilter("All");
     if (mine && !room.squad && (draft.current?.getBoundingClientRect().top ?? 0) < 0) {
@@ -79,7 +87,14 @@ export function Draft({room,send}: {room:RoomView;send:Send}) {
       <div className="mp-split mp-turn">
         <div><p className="eyebrow">Pick {active.lineup.ids.filter(Boolean).length + 1} / 11</p>
           <h2 aria-live="polite">{mine ? "Your turn" : active.lineup.name + " is picking"}</h2></div>
-        <div className="mp-turn-tools"><Timer room={room} /><a className="quiet" href="#my-room-xi">View my XI</a></div>
+        <div className="mp-turn-tools">
+          <Timer room={room} />
+          <a className="quiet" href="#my-room-xi" onClick={event=>{
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            jumpTo(backToDraft.current);
+          }}>View my XI</a>
+        </div>
       </div>
       {last && room.lastPick && <p className="mp-note" role="status">Last pick · {room.seats[room.lastPick.team].lineup.name} took {last.name} ({last.club} {last.year}) at No. {room.lastPick.position}</p>}
       {!squad ? <div className="mp-roll">
@@ -121,7 +136,7 @@ export function Draft({room,send}: {room:RoomView;send:Send}) {
     <aside className="mp-side">
       <section className="mp-card" id="my-room-xi">
         <div className="mp-split"><h2>Your XI</h2><b>{own.length} / 11</b></div>
-        <button className="quiet mp-return" onClick={()=>draft.current?.scrollIntoView({block:"start"})}>Back to draft</button>
+        <button className="quiet mp-return" ref={backToDraft} onClick={()=>draft.current?.scrollIntoView({block:"start"})}>Back to draft</button>
         <p className="mp-note">{own.filter(p=>p.role==="WK").length} WK · {own.filter(canBowl).length} bowling options · {own.filter(p=>p.overseas).length}/4 overseas</p>
         {xi.formation && <p className="mp-note">{Object.entries(xi.formation).map(([role,n])=>n+" "+role).join(" · ")}</p>}
         <BattingList ids={xi.ids}/>
