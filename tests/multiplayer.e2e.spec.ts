@@ -62,6 +62,31 @@ test("private lobby handles invalid links, reconnection, setup edits, host hando
   } finally {await phone.close();}
 });
 
+test("mobile XI navigation moves focus between the draft and the lineup", async ({page}) => {
+  const room = newRoom("ABCDEFG", "host", {size: 2, seconds: 30, blind: false});
+  const play = (seat: number, action: string, fields = {}) =>
+    changeRoom(room, seat, {action, ...fields}, async () => {throw new Error("Unexpected match");}, "guest");
+  await play(-1, "join");
+  for (const seat of [0, 1]) await play(seat, "ready", {plan: "balanced"});
+  await play(0, "start");
+  await play(0, "roll");
+  await page.route("**/api/rooms?*", route => route.fulfill({json: {room: roomView(room, 0)}}));
+  await page.setViewportSize({width: 375, height: 812});
+  await page.goto("/multiplayer?room=ABCDEFG");
+  const view = page.getByRole("link", {name: "View my XI"});
+  const back = button(page, "Back to draft");
+  for (const theme of ["night", "pavilion"]) {
+    if (theme === "pavilion") await button(page,"Switch to Light mode").click();
+    await view.focus();
+    await page.keyboard.press("Enter");
+    await expect(back).toBeInViewport();
+    await expect(back).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(view).toBeFocused();
+    expect(new URL(page.url()).hash).toBe("");
+  }
+});
+
 test("a returning player sees who locked a cricketer from another season and can only pick someone else", async ({page}) => {
   const room = newRoom("ABCDEFG", "host", {size: 2, seconds: 30, blind: true});
   room.seed = "locked-0";
