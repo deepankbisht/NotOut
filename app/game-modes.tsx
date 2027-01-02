@@ -19,6 +19,7 @@ export function GameModes({seasons, squads}: {seasons: number; squads: number}) 
   ];
   const [preview, setPreview] = useState(0);
   const hoverTimer = useRef<number>(undefined);
+  const previewX = useRef<number>(undefined);
   const detail = useRef<HTMLDivElement>(null);
   const cancelHover = () => window.clearTimeout(hoverTimer.current);
   useEffect(() => cancelHover, []);
@@ -30,9 +31,20 @@ export function GameModes({seasons, squads}: {seasons: number; squads: number}) 
     return () => animation?.cancel();
   }, [preview]);
 
-  function previewOnHover(index: number) {
+  function previewOnHover(index: number, x: number) {
     cancelHover();
-    if (index !== preview) hoverTimer.current = window.setTimeout(() => setPreview(index), 100);
+    if (index === preview) {
+      previewX.current = x;
+      return;
+    }
+    // The path to the start button can cross several rows. Allow a longer
+    // pause while travelling right, but keep vertical browsing responsive.
+    const towardDetail = previewX.current !== undefined && x > previewX.current &&
+      detail.current && x < detail.current.getBoundingClientRect().left;
+    hoverTimer.current = window.setTimeout(() => {
+      previewX.current = x;
+      setPreview(index);
+    }, towardDetail ? 450 : 100);
   }
   const active = modes[preview];
   return <div className="home-game">
@@ -67,7 +79,7 @@ export function GameModes({seasons, squads}: {seasons: number; squads: number}) 
           {modes.map(({href, name, Icon, text}, index) => <Link key={href} className="mode-row" href={href}
             data-preview={index === preview}
             onFocus={() => { cancelHover(); setPreview(index); }}
-            onMouseMove={() => previewOnHover(index)} onMouseLeave={cancelHover}>
+            onMouseMove={event => previewOnHover(index, event.clientX)} onMouseLeave={cancelHover}>
             <span className="mode-number">0{index + 1}</span>
             <div className="mode-row-copy"><strong>{name}</strong><span className="mode-text">{text}</span></div>
             <Icon className="mode-icon" size={20} aria-hidden="true" />
