@@ -62,7 +62,7 @@ test("private lobby handles invalid links, reconnection, setup edits, host hando
   } finally {await phone.close();}
 });
 
-test("mobile XI navigation moves focus between the draft and the lineup", async ({page}) => {
+test("mobile XI navigation returns the keyboard and the whole squad heading to the draft", async ({page}) => {
   const room = newRoom("ABCDEFG", "host", {size: 2, seconds: 30, blind: false});
   const play = (seat: number, action: string, fields = {}) =>
     changeRoom(room, seat, {action, ...fields}, async () => {throw new Error("Unexpected match");}, "guest");
@@ -82,7 +82,12 @@ test("mobile XI navigation moves focus between the draft and the lineup", async 
     await expect(back).toBeInViewport();
     await expect(back).toBeFocused();
     await page.keyboard.press("Enter");
+    await expect(page.locator(".mp-franchise")).toBeInViewport({ratio: 0.99});
     await expect(view).toBeFocused();
+    await expect.poll(() => page.evaluate(() => document.querySelector(".mp-franchise")!.getBoundingClientRect().top >=
+      document.querySelector(".mp-turn")!.getBoundingClientRect().bottom)).toBe(true);
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".mp-draft :focus")).toHaveCount(1);
     expect(new URL(page.url()).hash).toBe("");
   }
 });
